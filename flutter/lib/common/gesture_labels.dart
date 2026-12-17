@@ -1,0 +1,51 @@
+import 'dart:io';
+
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+
+const _zhGestureLabels = <String, String>{
+  'Touch and gestures': '触控与手势',
+  'Scrolling': '滚动',
+  'Scroll gesture': '滚动手势',
+  'Choose how many fingers swipe to send the mouse wheel. Pick a finger count your phone does not reserve for system gestures.':
+      '选择用几根手指滑动来发送鼠标滚轮。请选一个手机没有保留给系统手势的指法。',
+  'Two-Finger Swipe': '两指滑动',
+  'Three-Finger Swipe': '三指滑动',
+  'Four-Finger Swipe': '四指滑动',
+  'Scroll direction': '滚动方向',
+  'Standard': '标准',
+  'Reverse': '反向',
+  'Scroll axis': '滚动轴向',
+  'Vertical': '垂直',
+  'Horizontal': '水平',
+  'Both axes': '双轴',
+  'Scroll speed': '滚动速度',
+  'Slow': '慢',
+  'Normal': '标准',
+  'Fast': '快',
+  'Touch actions': '触控操作',
+  'Long press': '长按',
+  'Middle Mouse': '鼠标中键',
+  'Canvas gestures': '画布手势',
+  'Two-finger move and zoom': '双指移动和缩放',
+  'Two-finger canvas gestures are paused while two fingers are used for scrolling.':
+      '两指用于滚动时，双指画布手势会暂停。',
+  'Long press applies when controlling a desktop. Android devices keep native long-press dragging.':
+      '长按操作仅在控制桌面端时生效，安卓被控端保留原生长按拖动。',
+  'Restore defaults': '恢复默认',
+  'Two fingers': '两指',
+  'Three fingers': '三指',
+  'Four fingers': '四指',
+  'Switch to landscape': '切换到横屏',
+  'Switch to portrait': '切换到竖屏',
+};
+
+String translateGesture(String key) {
+  final translated = translate(key);
+  if (translated != key) return translated;
+  if ((Platform.isAndroid || Platform.isIOS) &&
+      localeName.toLowerCase().startsWith('zh')) {
+    return _zhGestureLabels[key] ?? translated;
+  }
+  return translated;
+}

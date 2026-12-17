@@ -1,0 +1,316 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/gesture_labels.dart';
+import 'package:flutter_hbb/models/gesture_model.dart';
+import 'package:settings_ui/settings_ui.dart';
+
+class TouchGestureSettingsPage extends StatefulWidget {
+  const TouchGestureSettingsPage({Key? key, this.settings}) : super(key: key);
+
+  final TouchGestureSettings? settings;
+
+  @override
+  State<TouchGestureSettingsPage> createState() =>
+      _TouchGestureSettingsPageState();
+}
+
+class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
+  TouchGestureSettings get _settings =>
+      widget.settings ?? TouchGestureSettings.instance;
+
+  String _fingersLabel(int count) {
+    switch (count) {
+      case 0:
+        return translateGesture('Off');
+      case 2:
+        return translateGesture('Two fingers');
+      case 4:
+        return translateGesture('Four fingers');
+      default:
+        return translateGesture('Three fingers');
+    }
+  }
+
+  String _mouseLabel(GestureTapAction action) {
+    switch (action) {
+      case GestureTapAction.left:
+        return translateGesture('Left Mouse');
+      case GestureTapAction.right:
+        return translateGesture('Right Mouse');
+      case GestureTapAction.middle:
+        return translateGesture('Middle Mouse');
+    }
+  }
+
+  String _longPressLabel(GestureLongPressAction action) {
+    switch (action) {
+      case GestureLongPressAction.right:
+        return translateGesture('Right Mouse');
+      case GestureLongPressAction.middle:
+        return translateGesture('Middle Mouse');
+      case GestureLongPressAction.off:
+        return translateGesture('Off');
+    }
+  }
+
+  String _axisLabel(ScrollAxis axis) {
+    switch (axis) {
+      case ScrollAxis.vertical:
+        return translateGesture('Vertical');
+      case ScrollAxis.horizontal:
+        return translateGesture('Horizontal');
+      case ScrollAxis.both:
+        return translateGesture('Both axes');
+    }
+  }
+
+  String _speedText(double value) {
+    final text = value == value.roundToDouble()
+        ? value.toStringAsFixed(1)
+        : value.toString();
+    return '${text}x';
+  }
+
+  String _speedLabel(double value) {
+    final text = _speedText(value);
+    if (value == 0.5) return '$text (${translateGesture('Slow')})';
+    if (value == 1.0) return '$text (${translateGesture('Normal')})';
+    if (value == 2.0) return '$text (${translateGesture('Fast')})';
+    return text;
+  }
+
+  Future<void> _choose<T>({
+    required String title,
+    required T current,
+    required List<_GestureChoice<T>> choices,
+    required Future<void> Function(T value) onSelected,
+  }) async {
+    final selected = await showDialog<T>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return SimpleDialog(
+          title: Text(title),
+          children: [
+            for (final choice in choices)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, choice.value),
+                child: Row(
+                  children: [
+                    Icon(
+                      choice.value == current
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: choice.value == current
+                          ? theme.colorScheme.primary
+                          : theme.hintColor,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(choice.label)),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+    if (selected == null) return;
+    await onSelected(selected);
+    if (mounted) setState(() {});
+  }
+
+  SettingsTile _choiceTile<T>(
+    BuildContext context, {
+    required String title,
+    String? description,
+    required String value,
+    required VoidCallback? onPressed,
+  }) {
+    return SettingsTile(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          if (description != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                description,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
+      enabled: onPressed != null,
+      onPressed: onPressed == null ? null : (_) => onPressed(),
+      value: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(value),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _settings;
+    final scrollEnabled = settings.scrollFingerCount != 0;
+    final twoFingerScrolling = settings.scrollFingerCount == 2;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(translateGesture('Touch and gestures')),
+      ),
+      body: SettingsList(
+        sections: [
+          SettingsSection(
+            title: Text(translateGesture('Scrolling')),
+            tiles: [
+              _choiceTile<int>(
+                context,
+                title: translateGesture('Scroll gesture'),
+                description: translateGesture(
+                    'Choose how many fingers swipe to send the mouse wheel. Pick a finger count your phone does not reserve for system gestures.'),
+                value: _fingersLabel(settings.scrollFingerCount),
+                onPressed: () => _choose<int>(
+                  title: translateGesture('Scroll gesture'),
+                  current: settings.scrollFingerCount,
+                  choices: [
+                    for (final count in kGestureScrollFingerChoices)
+                      _GestureChoice(count, _fingersLabel(count)),
+                  ],
+                  onSelected: settings.setScrollFingers,
+                ),
+              ),
+              _choiceTile<bool>(
+                context,
+                title: translateGesture('Scroll direction'),
+                value: translateGesture(
+                    settings.scrollInverted ? 'Reverse' : 'Standard'),
+                onPressed: !scrollEnabled
+                    ? null
+                    : () => _choose<bool>(
+                          title: translateGesture('Scroll direction'),
+                          current: settings.scrollInverted,
+                          choices: [
+                            _GestureChoice(false, translateGesture('Standard')),
+                            _GestureChoice(true, translateGesture('Reverse')),
+                          ],
+                          onSelected: settings.setScrollInverted,
+                        ),
+              ),
+              _choiceTile<ScrollAxis>(
+                context,
+                title: translateGesture('Scroll axis'),
+                value: _axisLabel(settings.scrollAxis),
+                onPressed: !scrollEnabled
+                    ? null
+                    : () => _choose<ScrollAxis>(
+                          title: translateGesture('Scroll axis'),
+                          current: settings.scrollAxis,
+                          choices: [
+                            _GestureChoice(ScrollAxis.vertical,
+                                translateGesture('Vertical')),
+                            _GestureChoice(ScrollAxis.horizontal,
+                                translateGesture('Horizontal')),
+                            _GestureChoice(
+                                ScrollAxis.both, translateGesture('Both axes')),
+                          ],
+                          onSelected: settings.setScrollAxis,
+                        ),
+              ),
+              _choiceTile<double>(
+                context,
+                title: translateGesture('Scroll speed'),
+                value: _speedLabel(settings.scrollSensitivity),
+                onPressed: !scrollEnabled
+                    ? null
+                    : () => _choose<double>(
+                          title: translateGesture('Scroll speed'),
+                          current: settings.scrollSensitivity,
+                          choices: [
+                            for (final speed in kGestureScrollSpeedChoices)
+                              _GestureChoice(speed, _speedLabel(speed)),
+                          ],
+                          onSelected: settings.setScrollSensitivity,
+                        ),
+              ),
+            ],
+          ),
+          SettingsSection(
+            title: Text(translateGesture('Touch actions')),
+            tiles: [
+              _choiceTile<GestureTapAction>(
+                context,
+                title: translateGesture('One-Finger Tap'),
+                value: _mouseLabel(settings.tapAction),
+                onPressed: () => _choose<GestureTapAction>(
+                  title: translateGesture('One-Finger Tap'),
+                  current: settings.tapAction,
+                  choices: [
+                    for (final action in GestureTapAction.values)
+                      _GestureChoice(action, _mouseLabel(action)),
+                  ],
+                  onSelected: settings.setTapAction,
+                ),
+              ),
+              _choiceTile<GestureLongPressAction>(
+                context,
+                title: translateGesture('Long press'),
+                description: translateGesture(
+                    'Long press applies when controlling a desktop. Android devices keep native long-press dragging.'),
+                value: _longPressLabel(settings.longPressAction),
+                onPressed: () => _choose<GestureLongPressAction>(
+                  title: translateGesture('Long press'),
+                  current: settings.longPressAction,
+                  choices: [
+                    for (final action in GestureLongPressAction.values)
+                      _GestureChoice(action, _longPressLabel(action)),
+                  ],
+                  onSelected: settings.setLongPressAction,
+                ),
+              ),
+            ],
+          ),
+          SettingsSection(
+            title: Text(translateGesture('Canvas gestures')),
+            tiles: [
+              SettingsTile.switchTile(
+                initialValue:
+                    settings.canvasGesturesEnabled && !twoFingerScrolling,
+                enabled: !twoFingerScrolling,
+                title: Text(translateGesture('Two-finger move and zoom')),
+                description: twoFingerScrolling
+                    ? Text(translateGesture(
+                        'Two-finger canvas gestures are paused while two fingers are used for scrolling.'))
+                    : null,
+                onToggle: (value) async {
+                  await settings.setCanvasGesturesEnabled(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
+          SettingsSection(
+            tiles: [
+              SettingsTile(
+                title: Text(translateGesture('Restore defaults')),
+                leading: const Icon(Icons.restore),
+                onPressed: (_) async {
+                  await settings.restoreDefaults();
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GestureChoice<T> {
+  final T value;
+  final String label;
+
+  const _GestureChoice(this.value, this.label);
+}

@@ -1402,13 +1402,19 @@ class InputModel {
     await sendMouse('up', button);
   }
 
-  /// Send scroll event with scroll distance [y].
-  Future<void> scroll(int y) async {
+  /// Send scroll event with horizontal distance [x] and vertical distance [y].
+  Future<void> scroll(int y, {int x = 0}) async {
     if (isViewCamera) return;
+    final evt = <String, dynamic>{
+      'id': id,
+      'type': 'wheel',
+      'y': y.toString(),
+    };
+    if (x != 0) {
+      evt['x'] = x.toString();
+    }
     await bind.sessionSendMouse(
-        sessionId: sessionId,
-        msg: json
-            .encode(modify({'id': id, 'type': 'wheel', 'y': y.toString()})));
+        sessionId: sessionId, msg: json.encode(modify(evt)));
   }
 
   /// Reset key modifiers to false, including [shift], [ctrl], [alt] and [command].

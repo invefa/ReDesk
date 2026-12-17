@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
+import '../../common/gesture_labels.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 import '../../consts.dart';
@@ -23,6 +24,7 @@ import '../widgets/dialog.dart';
 import 'home_page.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import 'scan_page.dart';
+import 'touch_gesture_settings_page.dart';
 
 class SettingsPage extends StatefulWidget implements PageShape {
   @override
@@ -928,6 +930,21 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     context,
                     MaterialPageRoute(
                       builder: (_) => const MobileKeyboardShortcutsPage(),
+                    )).then((_) {
+                  if (mounted) setState(() {});
+                });
+              },
+            ),
+          if (isAndroid)
+            SettingsTile.navigation(
+              leading: Icon(Icons.gesture),
+              title: Text(translateGesture('Touch and gestures')),
+              trailing: Icon(Icons.arrow_forward_ios),
+              onPressed: (context) {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const TouchGestureSettingsPage(),
                     )).then((_) {
                   if (mounted) setState(() {});
                 });

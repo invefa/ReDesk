@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/gesture_labels.dart';
+import 'package:flutter_hbb/models/gesture_model.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
@@ -42,12 +44,14 @@ class GestureHelp extends StatefulWidget {
       required this.touchMode,
       required this.onTouchModeChange,
       required this.virtualMouseMode,
-      this.inputModel})
+      this.inputModel,
+      this.gestureSettings})
       : super(key: key);
   final bool touchMode;
   final OnTouchModeChange onTouchModeChange;
   final VirtualMouseMode virtualMouseMode;
   final InputModel? inputModel;
+  final TouchGestureSettings? gestureSettings;
 
   @override
   State<StatefulWidget> createState() =>
@@ -58,6 +62,41 @@ class _GestureHelpState extends State<GestureHelp> {
   late int _selectedIndex;
   late bool _touchMode;
   final VirtualMouseMode _virtualMouseMode;
+  TouchGestureSettings get _gestureSettings =>
+      widget.gestureSettings ?? TouchGestureSettings.instance;
+
+  String _mouseName(GestureTapAction action) {
+    switch (action) {
+      case GestureTapAction.left:
+        return 'Left Mouse';
+      case GestureTapAction.right:
+        return 'Right Mouse';
+      case GestureTapAction.middle:
+        return 'Middle Mouse';
+    }
+  }
+
+  String _longPressName(GestureLongPressAction action) {
+    switch (action) {
+      case GestureLongPressAction.right:
+        return 'Right Mouse';
+      case GestureLongPressAction.middle:
+        return 'Middle Mouse';
+      case GestureLongPressAction.off:
+        return 'Off';
+    }
+  }
+
+  String _scrollName(int fingerCount) {
+    switch (fingerCount) {
+      case 2:
+        return 'Two-Finger Swipe';
+      case 4:
+        return 'Four-Finger Swipe';
+      default:
+        return 'Three-Finger Swipe';
+    }
+  }
 
   _GestureHelpState(bool touchMode, VirtualMouseMode virtualMouseMode)
       : _virtualMouseMode = virtualMouseMode {
@@ -76,6 +115,7 @@ class _GestureHelpState extends State<GestureHelp> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    final gestureSettings = _gestureSettings;
     final space = 12.0;
     var width = size.width - 2 * space;
     final minWidth = 90;
@@ -279,71 +319,45 @@ class _GestureHelpState extends State<GestureHelp> {
                     child: Wrap(
                   spacing: space,
                   runSpacing: 2 * space,
-                  children: _touchMode
-                      ? [
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconMobileTouch,
-                              translate("One-Finger Tap"),
-                              translate("Left Mouse")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGesturePressHold,
-                              translate("One-Long Tap"),
-                              translate("Right Mouse")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFSwipeRight,
-                              translate("One-Finger Move"),
-                              translate("Mouse Drag")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFThreeFingers,
-                              translate("Three-Finger vertically"),
-                              translate("Mouse Wheel")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFDrag,
-                              translate("Two-Finger Move"),
-                              translate("Canvas Move")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGesturePinch,
-                              translate("Pinch to Zoom"),
-                              translate("Canvas Zoom")),
-                        ]
-                      : [
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconMobileTouch,
-                              translate("One-Finger Tap"),
-                              translate("Left Mouse")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGesturePressHold,
-                              translate("One-Long Tap"),
-                              translate("Right Mouse")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFSwipeRight,
-                              translate("Double Tap & Move"),
-                              translate("Mouse Drag")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFThreeFingers,
-                              translate("Three-Finger vertically"),
-                              translate("Mouse Wheel")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGestureFDrag,
-                              translate("Two-Finger Move"),
-                              translate("Canvas Move")),
-                          GestureInfo(
-                              width,
-                              GestureIcons.iconGesturePinch,
-                              translate("Pinch to Zoom"),
-                              translate("Canvas Zoom")),
-                        ],
+                  children: [
+                    GestureInfo(
+                        width,
+                        GestureIcons.iconMobileTouch,
+                        translate("One-Finger Tap"),
+                        translateGesture(
+                            _mouseName(gestureSettings.tapAction))),
+                    if (gestureSettings.longPressAction !=
+                        GestureLongPressAction.off)
+                      GestureInfo(
+                          width,
+                          GestureIcons.iconGesturePressHold,
+                          translate("One-Long Tap"),
+                          translateGesture(
+                              _longPressName(gestureSettings.longPressAction))),
+                    GestureInfo(
+                        width,
+                        GestureIcons.iconGestureFSwipeRight,
+                        translate(_touchMode
+                            ? "One-Finger Move"
+                            : "Double Tap & Move"),
+                        translate("Mouse Drag")),
+                    if (gestureSettings.scrollFingerCount > 0)
+                      GestureInfo(
+                          width,
+                          Icons.swipe,
+                          translateGesture(
+                              _scrollName(gestureSettings.scrollFingerCount)),
+                          translate("Mouse Wheel")),
+                    if (gestureSettings.canUseTwoFingerCanvas) ...[
+                      GestureInfo(
+                          width,
+                          GestureIcons.iconGestureFDrag,
+                          translate("Two-Finger Move"),
+                          translate("Canvas Move")),
+                      GestureInfo(width, GestureIcons.iconGesturePinch,
+                          translate("Pinch to Zoom"), translate("Canvas Zoom")),
+                    ],
+                  ],
                 )),
               ],
             )));

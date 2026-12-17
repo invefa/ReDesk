@@ -10,6 +10,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/input_model.dart';
+import 'package:flutter_hbb/models/gesture_model.dart';
 
 import './gestures.dart';
 
@@ -62,6 +63,7 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
   final Widget child;
   final FFI ffi;
   final bool isCamera;
+  final TouchGestureSettings? gestureSettings;
   late final InputModel inputModel = ffi.inputModel;
   late final FfiModel ffiModel = ffi.ffiModel;
 
@@ -69,6 +71,7 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
     required this.child,
     required this.ffi,
     this.isCamera = false,
+    this.gestureSettings,
   });
 
   @override
@@ -90,7 +93,8 @@ class _RawTouchGestureDetectorRegionState
   Offset _cacheLongPressPosition = Offset(0, 0);
   // Timestamp of the last long press event.
   int _cacheLongPressPositionTs = 0;
-  double _mouseScrollIntegral = 0; // mouse scroll speed controller
+  final ScrollGestureAccumulator _scrollAccumulator =
+      ScrollGestureAccumulator();
   double _scale = 1;
 
   // Workaround tap down event when two fingers are used to scale(mobile)
@@ -114,9 +118,53 @@ class _RawTouchGestureDetectorRegionState
   FFI get ffi => widget.ffi;
   FfiModel get ffiModel => widget.ffiModel;
   InputModel get inputModel => widget.inputModel;
+  TouchGestureSettings get gestureSettings =>
+      widget.gestureSettings ?? TouchGestureSettings.instance;
   bool get handleTouch => (isDesktop || isWebDesktop) || ffiModel.touchMode;
   SessionID get sessionId => ffi.sessionId;
   bool get canvasLocked => isMobile && ffi.canvasModel.locked;
+
+  MouseButtons get _tapButton => switch (gestureSettings.tapAction) {
+        GestureTapAction.left => MouseButtons.left,
+        GestureTapAction.right => MouseButtons.right,
+        GestureTapAction.middle => MouseButtons.wheel,
+      };
+
+  MouseButtons? get _longPressButton =>
+      switch (gestureSettings.longPressAction) {
+        GestureLongPressAction.right => MouseButtons.right,
+        GestureLongPressAction.middle => MouseButtons.wheel,
+        GestureLongPressAction.off => null,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    gestureSettings.addListener(_onGestureSettingsChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant RawTouchGestureDetectorRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldSettings =
+        oldWidget.gestureSettings ?? TouchGestureSettings.instance;
+    if (oldSettings != gestureSettings) {
+      oldSettings.removeListener(_onGestureSettingsChanged);
+      gestureSettings.addListener(_onGestureSettingsChanged);
+      _scrollAccumulator.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    gestureSettings.removeListener(_onGestureSettingsChanged);
+    super.dispose();
+  }
+
+  void _onGestureSettingsChanged() {
+    _scrollAccumulator.reset();
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,9 +217,9 @@ class _RawTouchGestureDetectorRegionState
       if (isMoved) {
         // If pan already handled 'down', don't send it again.
         if (lastTapDownDetails != null && !_touchModePanStarted) {
-          await inputModel.tapDown(MouseButtons.left);
+          await inputModel.tapDown(_tapButton);
         }
-        await inputModel.tapUp(MouseButtons.left);
+        await inputModel.tapUp(_tapButton);
       }
     }
   }
@@ -192,7 +240,7 @@ class _RawTouchGestureDetectorRegionState
         return;
       }
       // Mobile, "Mouse mode"
-      await inputModel.tap(MouseButtons.left);
+      await inputModel.tap(_tapButton);
     }
   }
 
@@ -267,6 +315,8 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     if (!ffi.ffiModel.isPeerMobile) {
+      final longPressButton = _longPressButton;
+      if (longPressButton == null) return;
       if (handleTouch) {
         final isMoved = await ffi.cursorModel
             .move(_cacheLongPressPosition.dx, _cacheLongPressPosition.dy);
@@ -278,7 +328,7 @@ class _RawTouchGestureDetectorRegionState
           return;
         }
       }
-      await inputModel.tap(MouseButtons.right);
+      await inputModel.tap(longPressButton);
     } else {
       // It's better to send a message to tell the controlled device that the long press event is triggered.
       // We're now using a `TimerTask` in `InputService.kt` to decide whether to trigger the long press event.
@@ -518,18 +568,33 @@ class _RawTouchGestureDetectorRegionState
     }
   }
 
-  get onThreeFingerVerticalDragUpdate => ffi.ffiModel.isPeerAndroid
-      ? null
-      : (d) {
-          _mouseScrollIntegral += d.delta.dy / 4;
-          if (_mouseScrollIntegral > 1) {
-            inputModel.scroll(1);
-            _mouseScrollIntegral = 0;
-          } else if (_mouseScrollIntegral < -1) {
-            inputModel.scroll(-1);
-            _mouseScrollIntegral = 0;
-          }
-        };
+  Future<void> onScrollDragStart(DragStartDetails d) async {
+    _scrollAccumulator.reset();
+    _scale = 1;
+    _lastTapDownDetails = null;
+    if (!_touchModePanStarted) return;
+    _touchModePanStarted = false;
+    if (!inputModel.relativeMouseMode.value) {
+      await inputModel.sendMouse('up', MouseButtons.left);
+    }
+  }
+
+  Future<void> onScrollDragUpdate(DragUpdateDetails d) async {
+    if (ffi.ffiModel.isPeerAndroid) return;
+    final step = _scrollAccumulator.add(
+      d.delta,
+      axis: gestureSettings.scrollAxis,
+      sensitivity: gestureSettings.scrollSensitivity,
+      invert: gestureSettings.scrollInverted,
+    );
+    if (step != null) {
+      await inputModel.scroll(step.y, x: step.x);
+    }
+  }
+
+  void onScrollDragEnd(DragEndDetails d) {
+    _scrollAccumulator.reset();
+  }
 
   makeGestures(BuildContext context) {
     return <Type, GestureRecognizerFactory>{
@@ -577,6 +642,7 @@ class _RawTouchGestureDetectorRegionState
       CustomTouchGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<CustomTouchGestureRecognizer>(
               () => CustomTouchGestureRecognizer(), (instance) {
+        final settings = gestureSettings;
         instance.onOneFingerPanStart =
             (DragStartDetails d) => onOneFingerPanStart(context, d);
         instance
@@ -586,7 +652,11 @@ class _RawTouchGestureDetectorRegionState
           ..onTwoFingerScaleStart = onTwoFingerScaleStart
           ..onTwoFingerScaleUpdate = onTwoFingerScaleUpdate
           ..onTwoFingerScaleEnd = onTwoFingerScaleEnd
-          ..onThreeFingerVerticalDragUpdate = onThreeFingerVerticalDragUpdate;
+          ..scrollFingerCount = settings.scrollFingerCount
+          ..twoFingerCanvasEnabled = settings.canUseTwoFingerCanvas
+          ..onScrollDragStart = onScrollDragStart
+          ..onScrollDragUpdate = onScrollDragUpdate
+          ..onScrollDragEnd = onScrollDragEnd;
       }),
     };
   }
