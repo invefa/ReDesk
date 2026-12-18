@@ -101,7 +101,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _iosKeyboardWorkaroundTimer;
 
   final _blockableOverlayState = BlockableOverlayState();
-  double? _floatingDragDx;
+  Offset? _floatingDragPosition;
 
   final keyboardVisibilityController = KeyboardVisibilityController();
   late final StreamSubscription<bool> keyboardSubscription;
@@ -764,58 +764,93 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       ),
     );
     if (!toolbar.floatingToolbar) return bar;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final barWidth = _floatingToolbarWidth(screenWidth - 24, toolbar, ffiModel);
-    final maxOffset =
-        ((screenWidth - barWidth) / 2 - 12).clamp(0.0, double.infinity);
-    final offset = (_floatingDragDx ?? toolbar.floatingAlignment * maxOffset)
-        .clamp(-maxOffset, maxOffset);
+    final screen = MediaQuery.of(context).size;
+    final padding = MediaQuery.of(context).padding;
+    final barWidth =
+        _floatingToolbarWidth(screen.width - 24, toolbar, ffiModel);
+    const margin = 10.0;
+    final minX = margin;
+    final maxX =
+        (screen.width - barWidth - margin).clamp(minX, double.infinity);
+    final minY = padding.top + 8;
+    final maxY = (screen.height - padding.bottom - 58 - margin)
+        .clamp(minY, double.infinity);
+    final saved = Offset(
+      minX + toolbar.floatingXFrac * (maxX - minX),
+      minY + toolbar.floatingYFrac * (maxY - minY),
+    );
+    final position = _floatingDragPosition ?? saved;
     return SizedBox(
-      width: screenWidth,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Transform.translate(
-            offset: Offset(offset, 0),
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragUpdate: maxOffset <= 0
-                  ? null
-                  : (details) {
-                      setState(() {
-                        _floatingDragDx = (offset + details.delta.dx)
-                            .clamp(-maxOffset, maxOffset)
-                            .toDouble();
-                      });
-                    },
-              onHorizontalDragEnd: maxOffset <= 0
-                  ? null
-                  : (_) async {
-                      final side = offset >= 0 ? 1.0 : -1.0;
-                      _floatingDragDx = null;
-                      await toolbar.setFloatingAlignment(side);
-                    },
-              onHorizontalDragCancel: () {
-                _floatingDragDx = null;
-                setState(() {});
-              },
-              child: SizedBox(
-                width: barWidth,
-                height: 58,
-                child: Material(
-                  elevation: 8,
-                  borderRadius: BorderRadius.circular(14),
-                  clipBehavior: Clip.antiAlias,
-                  color: (toolbar.backgroundOverride ?? MyTheme.accent)
-                      .withOpacity(toolbar.opacityFactor),
-                  child: bar.child,
-                ),
-              ),
+      width: screen.width,
+      height: screen.height,
+      child: Stack(children: [
+        AnimatedPositioned(
+          duration: _floatingDragPosition == null
+              ? const Duration(milliseconds: 400)
+              : Duration.zero,
+          curve: Curves.easeInOut,
+          left: position.dx,
+          top: position.dy,
+          width: barWidth,
+          height: 58,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) {
+              setState(() => _floatingDragPosition = position);
+            },
+            onPanUpdate: (details) {
+              setState(() {
+                final from = _floatingDragPosition ?? position;
+                _floatingDragPosition = Offset(
+                  (from.dx + details.delta.dx).clamp(minX, maxX).toDouble(),
+                  (from.dy + details.delta.dy).clamp(minY, maxY).toDouble(),
+                );
+              });
+            },
+            onPanEnd: (_) async {
+              final current = _floatingDragPosition ?? position;
+              final distances = [
+                current.dx - minX,
+                maxX - current.dx,
+                current.dy - minY,
+                maxY - current.dy,
+              ];
+              var edge = 0;
+              for (var i = 1; i < distances.length; i++) {
+                if (distances[i] < distances[edge]) edge = i;
+              }
+              final snapped = Offset(
+                edge == 0
+                    ? minX
+                    : edge == 1
+                        ? maxX
+                        : current.dx,
+                edge == 2
+                    ? minY
+                    : edge == 3
+                        ? maxY
+                        : current.dy,
+              );
+              await toolbar.setFloatingPosition(
+                maxX > minX ? (snapped.dx - minX) / (maxX - minX) : 0.5,
+                maxY > minY ? (snapped.dy - minY) / (maxY - minY) : 0,
+              );
+              if (mounted) setState(() => _floatingDragPosition = null);
+            },
+            onPanCancel: () {
+              setState(() => _floatingDragPosition = null);
+            },
+            child: Material(
+              elevation: 8,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              color: (toolbar.backgroundOverride ?? MyTheme.accent)
+                  .withOpacity(toolbar.opacityFactor),
+              child: bar.child,
             ),
           ),
         ),
-      ),
+      ]),
     );
   }
 

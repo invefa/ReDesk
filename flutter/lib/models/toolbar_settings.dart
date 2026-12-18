@@ -14,6 +14,8 @@ const _kOptionToolbarOpacity = 'toolbar-opacity';
 const _kOptionToolbarFloatingAlignment = 'toolbar-floating-alignment';
 const _kOptionToolbarCustomBackground = 'toolbar-custom-background';
 const _kOptionToolbarCustomIcon = 'toolbar-custom-icon';
+const _kOptionToolbarFloatX = 'toolbar-floating-x';
+const _kOptionToolbarFloatY = 'toolbar-floating-y';
 
 const Map<String, Color> kToolbarBackgroundColors = {
   'theme': Color(0xFF2196F3),
@@ -54,6 +56,8 @@ class ToolbarSettings extends ChangeNotifier {
   double _floatingAlignment = 0;
   int _customBackground = 0xFF2196F3;
   int _customIcon = 0xFFFFFFFF;
+  double _floatingXFrac = 0.5;
+  double _floatingYFrac = 1.0;
 
   bool get showDisplaySettings => _showDisplaySettings;
   bool get showKeyboard => _showKeyboard;
@@ -64,6 +68,8 @@ class ToolbarSettings extends ChangeNotifier {
   String get backgroundStyle => _backgroundStyle;
   String get iconStyle => _iconStyle;
   int get opacity => _opacity;
+  double get floatingXFrac => _floatingXFrac;
+  double get floatingYFrac => _floatingYFrac;
   double get floatingAlignment => _floatingAlignment;
   Color? get backgroundOverride => _backgroundStyle == 'theme'
       ? null
@@ -107,6 +113,10 @@ class ToolbarSettings extends ChangeNotifier {
     _customBackground =
         int.tryParse(read(_kOptionToolbarCustomBackground)) ?? 0xFF2196F3;
     _customIcon = int.tryParse(read(_kOptionToolbarCustomIcon)) ?? 0xFFFFFFFF;
+    _floatingXFrac =
+        (double.tryParse(read(_kOptionToolbarFloatX)) ?? 0.5).clamp(0.0, 1.0);
+    _floatingYFrac =
+        (double.tryParse(read(_kOptionToolbarFloatY)) ?? 1.0).clamp(0.0, 1.0);
     notifyListeners();
   }
 
@@ -173,6 +183,14 @@ class ToolbarSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setFloatingPosition(double xFraction, double yFraction) async {
+    _floatingXFrac = xFraction.clamp(0.0, 1.0).toDouble();
+    _floatingYFrac = yFraction.clamp(0.0, 1.0).toDouble();
+    await _writer?.call(_kOptionToolbarFloatX, '$_floatingXFrac');
+    await _writer?.call(_kOptionToolbarFloatY, '$_floatingYFrac');
+    notifyListeners();
+  }
+
   Future<void> restoreDefaults() async {
     await setShowDisplaySettings(true);
     await setShowKeyboard(true);
@@ -188,5 +206,6 @@ class ToolbarSettings extends ChangeNotifier {
     await _writer?.call(_kOptionToolbarCustomIcon, '${0xFFFFFFFF}');
     _customBackground = 0xFF2196F3;
     _customIcon = 0xFFFFFFFF;
+    await setFloatingPosition(0.5, 1.0);
   }
 }
