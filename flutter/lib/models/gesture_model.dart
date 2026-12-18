@@ -270,21 +270,17 @@ class ScrollGestureAccumulator {
     _vertical += delta;
     if (_vertical.abs() < threshold) return null;
     final direction = _vertical.isNegative ? -1 : 1;
-    _vertical -= direction * threshold;
-    if (_vertical.abs() >= threshold) {
-      _vertical = (direction * threshold).toDouble();
-    }
-    return ScrollStep(x: 0, y: invert ? -direction : direction);
+    final count = (_vertical.abs() / threshold).floor();
+    _vertical -= direction * threshold * count;
+    return ScrollStep(x: 0, y: (invert ? -direction : direction) * count);
   }
 
   ScrollStep? _horizontalStep(double delta, double threshold, bool invert) {
     _horizontal += delta;
     if (_horizontal.abs() < threshold) return null;
     final direction = _horizontal.isNegative ? -1 : 1;
-    _horizontal -= direction * threshold;
-    if (_horizontal.abs() >= threshold) {
-      _horizontal = (direction * threshold).toDouble();
-    }
-    return ScrollStep(x: invert ? direction : -direction, y: 0);
+    final count = (_horizontal.abs() / threshold).floor();
+    _horizontal -= direction * threshold * count;
+    return ScrollStep(x: (invert ? direction : -direction) * count, y: 0);
   }
 }

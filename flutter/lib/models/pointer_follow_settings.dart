@@ -33,6 +33,33 @@ Offset clampCanvasToInsetZone({
           targetY - cursorViewportPosition.dy);
 }
 
+Offset clampCanvasToDirectionalZone({
+  required Offset canvasOffset,
+  required Offset cursorViewportPosition,
+  required Size viewport,
+  required double left,
+  required double top,
+  required double right,
+  required double bottom,
+  bool constrainX = true,
+  bool constrainY = true,
+}) {
+  final minX = left.clamp(0, viewport.width).toDouble();
+  final maxX = (viewport.width - right).clamp(minX, viewport.width).toDouble();
+  final minY = top.clamp(0, viewport.height).toDouble();
+  final maxY =
+      (viewport.height - bottom).clamp(minY, viewport.height).toDouble();
+  final targetX = constrainX
+      ? cursorViewportPosition.dx.clamp(minX, maxX)
+      : cursorViewportPosition.dx;
+  final targetY = constrainY
+      ? cursorViewportPosition.dy.clamp(minY, maxY)
+      : cursorViewportPosition.dy;
+  return canvasOffset +
+      Offset(targetX - cursorViewportPosition.dx,
+          targetY - cursorViewportPosition.dy);
+}
+
 class PointerFollowSettings extends ChangeNotifier {
   static final PointerFollowSettings instance = PointerFollowSettings();
 

@@ -2858,17 +2858,22 @@ class CanvasModel with ChangeNotifier {
   void _keepCursorWithinFollowZone() {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
-    final inset = PointerFollowSettings.instance.effectiveInset;
+    final bottomInset = ToolbarSettings.instance.floatingToolbar
+        ? kPointerEdgeMargin
+        : PointerFollowSettings.instance.effectiveInset;
     final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
     final imageRect = parent.target?.ffiModel.rect;
     if (imageRect == null) return;
     final minX = _size.width + (imageRect.left - imageRect.right) * _scale;
     final minY = _size.height + (imageRect.top - imageRect.bottom) * _scale;
-    final clamped = clampCanvasToInsetZone(
+    final clamped = clampCanvasToDirectionalZone(
       canvasOffset: Offset(_x, _y),
       cursorViewportPosition: cursorPosition,
       viewport: _size,
-      inset: inset,
+      left: kPointerEdgeMargin,
+      top: kPointerEdgeMargin,
+      right: kPointerEdgeMargin,
+      bottom: bottomInset,
       constrainX: minX < 0,
       constrainY: minY < 0,
     );

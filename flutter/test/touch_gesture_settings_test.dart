@@ -206,5 +206,12 @@ void main() {
       }
       expect(add(slow, const Offset(0, 4), sensitivity: 0.5)?.y, 1);
     });
+
+    test('a fast drag emits several wheel steps proportionally', () {
+      final accumulator = ScrollGestureAccumulator();
+      final step = add(accumulator, const Offset(0, 72), sensitivity: 2.0);
+      expect(step?.y, 6);
+      expect(add(accumulator, const Offset(0, 11), sensitivity: 2.0), isNull);
+    });
   });
 }

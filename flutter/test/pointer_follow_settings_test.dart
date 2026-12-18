@@ -66,4 +66,17 @@ void main() {
     );
     expect(disabled, canvas);
   });
+
+  test('directional inset leaves unblocked sides near the edge', () {
+    final result = clampCanvasToDirectionalZone(
+      canvasOffset: const Offset(10, 20),
+      cursorViewportPosition: const Offset(2, 570),
+      viewport: const Size(400, 600),
+      left: 8,
+      top: 8,
+      right: 8,
+      bottom: 68,
+    );
+    expect(result, const Offset(16, -18));
+  });
 }
