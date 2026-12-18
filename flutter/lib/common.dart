@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:back_button_interceptor/back_button_interceptor.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -1123,10 +1122,11 @@ class CustomAlertDialog extends StatelessWidget {
             child: content,
           ),
           actions: actions,
-          titlePadding: titlePadding ?? MyTheme.dialogTitlePadding(),
+          insetPadding: isMobile ? const EdgeInsets.symmetric(horizontal: 18, vertical: 16) : null,
+          titlePadding: titlePadding ?? (isMobile ? const EdgeInsets.fromLTRB(20, 18, 20, 0) : MyTheme.dialogTitlePadding()),
           contentPadding:
-              MyTheme.dialogContentPadding(actions: actions is List),
-          actionsPadding: MyTheme.dialogActionsPadding(),
+              isMobile ? const EdgeInsets.fromLTRB(20, 14, 20, 16) : MyTheme.dialogContentPadding(actions: actions is List),
+          actionsPadding: isMobile ? const EdgeInsets.fromLTRB(12, 0, 12, 12) : MyTheme.dialogActionsPadding(),
           buttonPadding: MyTheme.dialogButtonPadding),
     );
   }

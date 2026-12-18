@@ -143,10 +143,8 @@ Future<void> showKeyboardEditor(
                                             },
                                             onChanged: (v) =>
                                                 update(() => key['icon'] = v))),
-                                    const Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text('按键宽度')),
                                     RdSlider(
+                                        stacked: true,
                                         title: '按键宽度',
                                         unit: '倍',
                                         digits: 1,
@@ -226,7 +224,7 @@ Future<void> showKeyboardEditor(
                               MediaQuery.viewInsetsOf(context).bottom + 24),
                           children: [
                         RdSection('输入方式', [
-                          _LayoutChoices(
+                          RdSegments(
                               options: const ['组合输入', '仅输入法', '仅电脑按键'],
                               index:
                                   const ['both', 'ime', 'panel'].indexOf(mode),
@@ -238,13 +236,13 @@ Future<void> showKeyboardEditor(
                               onChanged: (v) =>
                                   refresh(() => data['shared'] = v)),
                           if (!data['shared'])
-                            _LayoutChoices(
+                            RdSegments(
                                 options: const ['竖屏', '横屏'],
                                 index: wide ? 1 : 0,
                                 select: (i) => refresh(() => wide = i == 1))
                         ]),
                         RdSection('布局预设', [
-                          _LayoutChoices(
+                          RdSegments(
                               options: [for (final p in profiles) p['name']],
                               index: index,
                               select: (i) => refresh(() => data[slot] = i)),
@@ -341,61 +339,21 @@ Future<void> showKeyboardEditor(
                             Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 14),
-                                child: Row(children: [
-                                  Text(e.value.$1),
-                                  Expanded(
-                                      child: RdSlider(
-                                          title: e.value.$1,
-                                          min: e.value.$2,
-                                          max: e.value.$3,
-                                          unit: e.key == 'opacity' ? '%' : 'dp',
-                                          value: profile[e.key] *
-                                              (e.key == 'opacity'
-                                                  ? 100.0
-                                                  : 1.0),
-                                          onChanged: (v) => refresh(() =>
-                                              profile[e.key] =
-                                                  e.key == 'opacity'
-                                                      ? v / 100
-                                                      : v)))
-                                ]))
+                                child: RdSlider(
+                                    stacked: true,
+                                    title: e.value.$1,
+                                    min: e.value.$2,
+                                    max: e.value.$3,
+                                    unit: e.key == 'opacity' ? '%' : 'dp',
+                                    value: profile[e.key] *
+                                        (e.key == 'opacity' ? 100.0 : 1.0),
+                                    onChanged: (v) => refresh(() =>
+                                        profile[e.key] =
+                                            e.key == 'opacity' ? v / 100 : v)))
                         ])
                       ]))
                 ]));
           }));
-}
-
-class _LayoutChoices extends StatelessWidget {
-  const _LayoutChoices(
-      {required this.options, required this.index, required this.select});
-  final List<String> options;
-  final int index;
-  final ValueChanged<int> select;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-        padding: const EdgeInsets.all(8),
-        child: Wrap(spacing: 4, runSpacing: 4, children: [
-          for (var i = 0; i < options.length; i++)
-            Semantics(
-                selected: index == i,
-                child: TextButton(
-                    style: TextButton.styleFrom(
-                        backgroundColor:
-                            (index == i ? colors.primary : colors.onSurface)
-                                .withOpacity(index == i ? 0.13 : .045),
-                        foregroundColor:
-                            index == i ? colors.primary : colors.onSurface,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(7)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        minimumSize: const Size(44, 36)),
-                    onPressed: () => select(i),
-                    child: Text(options[i].isEmpty ? '未命名' : options[i],
-                        overflow: TextOverflow.ellipsis)))
-        ]));
-  }
 }
 
 class _KeyCap extends StatelessWidget {

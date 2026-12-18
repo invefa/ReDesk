@@ -3,6 +3,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('switch hides state text and accepts taps and drags',
+      (tester) async {
+    var value = false;
+    await tester.pumpWidget(MaterialApp(
+        theme: rdMobileTheme(ThemeData.dark()),
+        home: Scaffold(
+            body: StatefulBuilder(
+                builder: (context, update) => RdSwitchTile(
+                    title: const Text('控制按钮'),
+                    value: value,
+                    onChanged: (next) => update(() => value = next))))));
+    expect(find.text('关'), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(value, isTrue);
+    expect(find.text('开'), findsNothing);
+    await tester.drag(find.byType(Switch), const Offset(-45, 0));
+    await tester.pumpAndSettle();
+    expect(value, isFalse);
+  });
   testWidgets('numeric entry validates, steps and cancels without writing',
       (tester) async {
     final writes = <double>[];

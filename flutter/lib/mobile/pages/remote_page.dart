@@ -1,3 +1,4 @@
+import '../widgets/rd_ui.dart';
 import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'dart:async';
 import '../widgets/session_controls.dart';
@@ -1360,18 +1361,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           .asMap()
           .entries
           .map((e) => PopupMenuItem<int>(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              height: RdStyle.menuHeight,
+              padding: RdStyle.menuPadding,
               child: e.value.getChild(),
               value: e.key))
           .toList(),
-      if (mobileActionMenus.isNotEmpty) PopupMenuDivider(),
+      if (mobileActionMenus.isNotEmpty) const PopupMenuDivider(height: 9),
       ...menus
           .asMap()
           .entries
           .map((e) => PopupMenuItem<int>(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              height: RdStyle.menuHeight,
+              padding: RdStyle.menuPadding,
               child: e.value.getChild(),
               value: e.key + mobileActionMenus.length))
           .toList(),
@@ -1383,7 +1384,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         context: context,
         position: _menuPosition(_actionsKey, more.length),
         items: more,
-        elevation: 8,
+        elevation: 5,
       );
       if (index != null) {
         if (index < mobileActionMenus.length) {
@@ -1855,7 +1856,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           tool(Icons.swap_horiz, '切换布局', () => action('切换布局', data, slot),
               hold: () async {
             final List profiles = data['profiles'];
-            final index = await showModalBottomSheet<int>(
+            final index = await rdSheet<int>(
                 context: context,
                 builder: (ctx) => SafeArea(
                         child: ListView(shrinkWrap: true, children: [
@@ -2159,14 +2160,14 @@ void showOptions(
     final cursorTogglesList = cursorToggles
         .asMap()
         .entries
-        .map((e) => Obx(() => CheckboxListTile(
+        .map((e) => Obx(() => RdSwitchTile(
             contentPadding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
             value: rxCursorToggleValues[e.key].value,
             onChanged: e.value.onChanged != null
                 ? (v) {
                     e.value.onChanged?.call(v);
-                    if (v != null) rxCursorToggleValues[e.key].value = v;
+                    rxCursorToggleValues[e.key].value = v;
                   }
                 : null,
             title: e.value.child)))
@@ -2176,14 +2177,14 @@ void showOptions(
     final displayTogglesList = displayToggles
         .asMap()
         .entries
-        .map((e) => Obx(() => CheckboxListTile(
+        .map((e) => Obx(() => RdSwitchTile(
             contentPadding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
             value: rxToggleValues[e.key].value,
             onChanged: e.value.onChanged != null
                 ? (v) {
                     e.value.onChanged?.call(v);
-                    if (v != null) rxToggleValues[e.key].value = v;
+                    rxToggleValues[e.key].value = v;
                   }
                 : null,
             title: e.value.child)))

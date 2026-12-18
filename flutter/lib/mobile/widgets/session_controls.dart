@@ -23,6 +23,10 @@ const _labels = {
 
 Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
   final modifiers = <String>{};
+  var query = '';
+  var category = 0;
+  bool matches(String key) => key.toLowerCase().contains(query);
+  const groups = ['全部', '鼠标', '键盘', '功能'];
   final keys = [
     'Esc',
     'Tab',
@@ -53,9 +57,22 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
                   maxHeight: MediaQuery.sizeOf(context).height * .78),
               child: ListView(
                   shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                      14, 0, 14, MediaQuery.viewInsetsOf(context).bottom + 16),
                   children: [
-                    if (keyboard)
+                    TextField(
+                        decoration: const InputDecoration(
+                            hintText: '搜索动作或按键',
+                            prefixIcon: Icon(Icons.search, size: 20)),
+                        onChanged: (v) =>
+                            refresh(() => query = v.trim().toLowerCase())),
+                    RdSegments(
+                        options: groups,
+                        index: category,
+                        select: (i) => refresh(() => category = i)),
+                    if (keyboard && (category == 0 || category == 3))
                       Wrap(spacing: 6, children: [
                         for (final k in [
                           'Ctrl',
@@ -82,40 +99,50 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
                           ',',
                           '.'
                         ])
-                          ActionChip(
-                              label: Text(k),
-                              onPressed: () => Navigator.pop(context, k))
+                          if (matches(k))
+                            ActionChip(
+                                label: Text(k),
+                                onPressed: () => Navigator.pop(context, k))
                       ]),
                     Wrap(spacing: 6, children: [
                       for (final e in _labels.entries)
-                        if (!keyboard || e.key != 'dragLock')
+                        if ((!keyboard || e.key != 'dragLock') &&
+                            (category == 0 ||
+                                category ==
+                                    (['chat', 'resetCanvas'].contains(e.key)
+                                        ? 3
+                                        : 1)) &&
+                            (matches(e.value) || matches(e.key)))
                           ActionChip(
                               label: Text(e.value),
                               onPressed: () => Navigator.pop(context, e.key))
                     ]),
-                    const ListTile(
-                        title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
-                    Wrap(spacing: 6, children: [
-                      for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
-                        FilterChip(
-                            label: Text(key),
-                            selected: modifiers.contains(key),
-                            onSelected: (v) => refresh(() {
-                                  if (v) {
-                                    modifiers.add(key);
-                                  } else {
-                                    modifiers.remove(key);
-                                  }
-                                }))
-                    ]),
-                    const Divider(),
-                    Wrap(spacing: 6, children: [
-                      for (final key in keys)
-                        ActionChip(
-                            label: Text(key),
-                            onPressed: () => Navigator.pop(
-                                context, [...modifiers, key].join('+')))
-                    ])
+                    if (category == 0 || category == 2) ...[
+                      const ListTile(
+                          title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
+                      Wrap(spacing: 6, children: [
+                        for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
+                          FilterChip(
+                              label: Text(key),
+                              selected: modifiers.contains(key),
+                              onSelected: (v) => refresh(() {
+                                    if (v) {
+                                      modifiers.add(key);
+                                    } else {
+                                      modifiers.remove(key);
+                                    }
+                                  }))
+                      ]),
+                      const Divider(),
+                      Wrap(spacing: 6, children: [
+                        for (final key in keys)
+                          if (matches([...modifiers, key].join('+')))
+                            ActionChip(
+                                label: Text(key),
+                                onPressed: () => Navigator.pop(
+                                    context, [...modifiers, key].join('+')))
+                      ])
+                    ]
                   ]))));
 }
 
@@ -191,9 +218,10 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                             title: const Text('显示控制按钮'),
                             value: pad.enabled,
                             onChanged: pad.setEnabled),
-                        ListTile(
-                          title: const Text('控制按钮大小'),
-                          subtitle: RdSlider(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: RdSlider(
+                            stacked: true,
                             title: '控制按钮大小',
                             unit: 'dp',
                             min: ControlPadSettings.minButtonSize.toDouble(),
@@ -260,9 +288,11 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                               title: const Text('展开键盘时避让鼠标'),
                               value: pad.focusInput,
                               onChanged: pad.setFocusInput),
-                          ListTile(
-                              title: const Text('键盘上下留边'),
-                              subtitle: RdSlider(
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: RdSlider(
+                                  stacked: true,
                                   title: '键盘上下留边',
                                   unit: 'dp',
                                   min: 0,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
@@ -338,7 +339,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 RdSection('应用', [
                   RdTile(Icons.palette_outlined, '外观与语言', () => open('外观与语言')),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
-                  RdTile(
+                  if (kDebugMode) RdTile(
                       Icons.widgets_outlined,
                       '界面预览',
                       () => Navigator.push(context,

@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+
+class RdStyle {
+  static const menuRadius = BorderRadius.all(Radius.circular(11));
+  static const controlRadius = BorderRadius.all(Radius.circular(8));
+  static const dialogRadius = BorderRadius.all(Radius.circular(16));
+  static const motion = Duration(milliseconds: 160);
+  static const menuHeight = 38.0;
+  static const menuPadding = EdgeInsets.symmetric(horizontal: 12);
+}
+
+ThemeData rdMobileTheme(ThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  final surface = dark ? const Color(0xff22252a) : Colors.white;
+  final page = dark ? const Color(0xff17191d) : const Color(0xfff5f6f8);
+  final muted = dark ? const Color(0xff2b2f35) : const Color(0xffeef0f3);
+  final border = dark ? const Color(0xff353940) : const Color(0xffe3e6eb);
+  final ink = dark ? const Color(0xfff1f3f6) : const Color(0xff171a20);
+  final secondary = dark ? const Color(0xffa6adb8) : const Color(0xff69717d);
+  final accent = dark ? const Color(0xff91baff) : const Color(0xff093eb0);
+  final title = theme.textTheme.titleMedium
+      ?.copyWith(color: ink, fontWeight: FontWeight.w600, fontSize: 18);
+  const control = RoundedRectangleBorder(borderRadius: RdStyle.controlRadius);
+  const field = UnderlineInputBorder(
+      borderRadius: RdStyle.controlRadius, borderSide: BorderSide.none);
+  return theme.copyWith(
+    colorScheme: theme.colorScheme.copyWith(
+        surface: surface,
+        onSurface: ink,
+        onSurfaceVariant: secondary,
+        primary: accent,
+        onPrimary: dark ? const Color(0xff092651) : Colors.white),
+    scaffoldBackgroundColor: page,
+    cardColor: surface,
+    dividerColor: border,
+    textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
+    appBarTheme: theme.appBarTheme.copyWith(
+        backgroundColor: page,
+        foregroundColor: ink,
+        titleTextStyle: title,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent),
+    switchTheme: rdSwitchTheme(theme),
+    iconTheme: theme.iconTheme.copyWith(color: ink),
+    dialogTheme: theme.dialogTheme.copyWith(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        titleTextStyle: title,
+        shape:
+            const RoundedRectangleBorder(borderRadius: RdStyle.dialogRadius)),
+    popupMenuTheme: theme.popupMenuTheme.copyWith(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 5,
+        shape: RoundedRectangleBorder(
+            borderRadius: RdStyle.menuRadius, side: BorderSide(color: border)),
+        textStyle: TextStyle(fontSize: 14, color: ink)),
+    bottomSheetTheme: theme.bottomSheetTheme.copyWith(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: secondary.withOpacity(.45),
+        dragHandleSize: const Size(36, 4)),
+    inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        filled: true,
+        fillColor: muted,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        border: field,
+        enabledBorder: field,
+        focusedBorder:
+            field.copyWith(borderSide: BorderSide(color: accent, width: 2)),
+        errorBorder: field.copyWith(
+            borderSide: BorderSide(color: theme.colorScheme.error)),
+        focusedErrorBorder: field.copyWith(
+            borderSide: BorderSide(color: theme.colorScheme.error, width: 2)),
+        hintStyle: TextStyle(color: secondary, fontSize: 14),
+        errorMaxLines: 3),
+    textSelectionTheme: TextSelectionThemeData(
+        cursorColor: accent,
+        selectionColor: accent.withOpacity(.24),
+        selectionHandleColor: accent),
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+            shape: control, minimumSize: const Size(72, 40))),
+    textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(shape: control, foregroundColor: accent)),
+    sliderTheme: theme.sliderTheme.copyWith(
+        trackHeight: 4,
+        activeTrackColor: accent,
+        inactiveTrackColor: ink.withOpacity(.12),
+        thumbColor: accent,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
+        tickMarkShape: SliderTickMarkShape.noTickMark),
+    chipTheme: theme.chipTheme.copyWith(
+        shape: control,
+        backgroundColor: muted,
+        selectedColor: accent.withOpacity(.16),
+        side: BorderSide.none),
+    snackBarTheme: theme.snackBarTheme.copyWith(
+        behavior: SnackBarBehavior.floating,
+        shape: control,
+        backgroundColor: ink,
+        contentTextStyle: TextStyle(color: surface, fontSize: 14)),
+  );
+}
+
+SwitchThemeData rdSwitchTheme(ThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  final edge = dark ? const Color(0xffa9b0be) : const Color(0xff626b79);
+  final accent = dark ? const Color(0xff22edf4) : const Color(0xff007b89);
+  return SwitchThemeData(
+    trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.selected) ? Colors.transparent : edge),
+    trackOutlineWidth: const WidgetStatePropertyAll(1),
+    thumbColor: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.selected)
+            ? (dark ? const Color(0xff002439) : Colors.white)
+            : edge),
+    trackColor: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.selected) ? accent : Colors.transparent),
+  );
+}

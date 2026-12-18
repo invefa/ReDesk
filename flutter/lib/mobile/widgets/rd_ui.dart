@@ -1,6 +1,13 @@
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../ui/controls.dart';
+import '../ui/slider.dart';
+import '../ui/theme.dart';
+export '../ui/controls.dart';
+export '../ui/slider.dart';
+export '../ui/theme.dart';
+
 class RdSection extends StatelessWidget {
   const RdSection(this.title, this.children, {super.key, this.inset = 0});
   final String title;
@@ -24,7 +31,7 @@ class RdSection extends StatelessWidget {
                             ? const Color(0xffa4afbf)
                             : const Color(0xff626f83)))),
           Material(
-              color: dark ? const Color(0xff1f232b) : Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -84,14 +91,13 @@ class _PreviewState extends State<RdPreview> {
   double speed = 1;
   @override
   Widget build(BuildContext context) => Theme(
-      data: ThemeData(
+      data: rdMobileTheme(ThemeData(
           useMaterial3: true,
           brightness: dark ? Brightness.dark : Brightness.light,
-          colorSchemeSeed: const Color(0xff093eb0)),
+          colorSchemeSeed: const Color(0xff093eb0))),
       child: Builder(
           builder: (context) => Scaffold(
-              backgroundColor:
-                  dark ? const Color(0xff15181e) : const Color(0xfff8f9fc),
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               appBar: AppBar(title: const Text('界面预览')),
               body: ListView(children: [
                 RdSection('外观', [
@@ -100,11 +106,23 @@ class _PreviewState extends State<RdPreview> {
                       value: dark,
                       onChanged: (v) => setState(() => dark = v))
                 ]),
+                const RdSection(
+                    '输入和状态',
+                    [
+                      TextField(decoration: InputDecoration(labelText: '设备名称')),
+                      TextField(
+                          decoration: InputDecoration(
+                              labelText: '服务器地址', errorText: '请填写地址')),
+                      RdSwitchTile(
+                          title: Text('禁用状态'), value: false, onChanged: null),
+                      LinearProgressIndicator(value: .65),
+                    ],
+                    inset: 12),
                 RdSection('设备与操作', [
                   RdTile(
                       Icons.desktop_windows_outlined,
                       '工作站',
-                      () => showModalBottomSheet<void>(
+                      () => rdSheet<void>(
                           context: context,
                           builder: (c) => SafeArea(
                                   child: RdSection('设备操作', [
@@ -159,9 +177,8 @@ class RdSettingsList extends StatelessWidget {
   final List<AbstractSettingsSection> sections;
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
-        color: dark ? const Color(0xff15181e) : const Color(0xfff8f9fc),
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: ListView(
             padding: const EdgeInsets.only(top: 4, bottom: 32),
             children: [
@@ -277,9 +294,7 @@ Future<T?> rdSheet<T>(
         isScrollControlled: isScrollControlled,
         showDragHandle: true,
         clipBehavior: Clip.antiAlias,
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xff1f232b)
-            : Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
         builder: (ctx) => Theme(
@@ -296,315 +311,3 @@ Future<T?> rdSheet<T>(
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
             child: Builder(builder: builder)));
-
-ThemeData rdMobileTheme(ThemeData theme) =>
-    theme.copyWith(switchTheme: _switchTheme(theme));
-SwitchThemeData _switchTheme(ThemeData theme) {
-  final dark = theme.brightness == Brightness.dark;
-  final edge = dark ? const Color(0xffa9b0be) : const Color(0xff626b79);
-  final accent = dark ? const Color(0xff22edf4) : const Color(0xff007b89);
-  return SwitchThemeData(
-    trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? Colors.transparent : edge),
-    trackOutlineWidth: const WidgetStatePropertyAll(1),
-    thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected)
-            ? (dark ? const Color(0xff002439) : Colors.white)
-            : edge),
-    trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? accent : Colors.transparent),
-  );
-}
-
-class RdSwitch extends StatelessWidget {
-  const RdSwitch({super.key, required this.value, required this.onChanged});
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = _switchTheme(Theme.of(context));
-    final states = <WidgetState>{if (value) WidgetState.selected};
-    const duration = Duration(milliseconds: 150);
-    return Opacity(
-        opacity: onChanged == null ? .45 : 1,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          ExcludeSemantics(
-              child: Text(value ? '开' : '关',
-                  style: Theme.of(context).textTheme.bodySmall)),
-          const SizedBox(width: 6),
-          Stack(alignment: Alignment.center, children: [
-            AnimatedContainer(
-                duration: duration,
-                width: 42,
-                height: 21,
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: theme.trackColor!.resolve(states),
-                    border: Border.all(
-                        color: theme.trackOutlineColor!.resolve(states)!)),
-                child: AnimatedAlign(
-                    duration: duration,
-                    curve: Curves.easeOut,
-                    alignment: value
-                        ? AlignmentDirectional.centerEnd
-                        : AlignmentDirectional.centerStart,
-                    child: Container(
-                        width: 13,
-                        height: 13,
-                        decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: theme.thumbColor!.resolve(states))))),
-            // Delegate touch, keyboard and accessibility actions to the native switch.
-            SizedBox(
-                width: 50,
-                height: 42,
-                child: Opacity(
-                    opacity: 0,
-                    alwaysIncludeSemantics: true,
-                    child: Switch(value: value, onChanged: onChanged)))
-          ])
-        ]));
-  }
-}
-
-class RdSwitchTile extends StatelessWidget {
-  const RdSwitchTile(
-      {super.key,
-      required this.title,
-      required this.value,
-      required this.onChanged,
-      this.subtitle,
-      this.secondary,
-      this.contentPadding,
-      this.visualDensity});
-  final Widget title;
-  final Widget? subtitle, secondary;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final EdgeInsetsGeometry? contentPadding;
-  final VisualDensity? visualDensity;
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-      child: ListTile(
-          title: title,
-          subtitle: subtitle,
-          leading: secondary,
-          contentPadding: contentPadding,
-          visualDensity: visualDensity,
-          enabled: onChanged != null,
-          onTap: onChanged == null ? null : () => onChanged!(!value),
-          trailing: RdSwitch(value: value, onChanged: onChanged)));
-}
-
-class RdSelect extends StatelessWidget {
-  const RdSelect(
-      {super.key,
-      required this.value,
-      required this.options,
-      required this.onChanged,
-      this.icons = const {}});
-  final String value;
-  final Map<String, String> options;
-  final Map<String, IconData> icons;
-  final ValueChanged<String> onChanged;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget label(String key) => Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icons[key] != null) ...[
-            Icon(icons[key], size: 17),
-            const SizedBox(width: 8)
-          ],
-          Flexible(
-              child: Text(options[key] ?? key,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14)))
-        ]);
-    return PopupMenuButton<String>(
-        position: PopupMenuPosition.under,
-        elevation: 4,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: colors.onSurface.withOpacity(.12))),
-        onSelected: onChanged,
-        itemBuilder: (_) => [
-              for (final key in options.keys)
-                PopupMenuItem(
-                    value: key,
-                    height: 40,
-                    child: Row(children: [
-                      Expanded(child: label(key)),
-                      if (key == value)
-                        Icon(Icons.check, size: 18, color: colors.primary)
-                    ]))
-            ],
-        child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-                color: colors.onSurface.withOpacity(.06),
-                borderRadius: BorderRadius.circular(8)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: label(value)),
-              const SizedBox(width: 6),
-              const Icon(Icons.expand_more, size: 17)
-            ])));
-  }
-}
-
-class RdSlider extends StatelessWidget {
-  const RdSlider(
-      {super.key,
-      required this.title,
-      required this.value,
-      required this.min,
-      required this.max,
-      required this.onChanged,
-      this.unit = '',
-      this.digits = 0});
-  final String title, unit;
-  final double value, min, max;
-  final int digits;
-  final ValueChanged<double> onChanged;
-  @override
-  Widget build(BuildContext context) {
-    final divisions = ((max - min) * (digits == 1 ? 10 : 1)).round();
-    return Row(children: [
-      Expanded(
-          child: Slider(
-              min: min,
-              max: max,
-              divisions: divisions,
-              value: value,
-              onChanged: (v) =>
-                  onChanged(double.parse(v.toStringAsFixed(digits))))),
-      RdNumberButton(
-          title: title,
-          value: value,
-          min: min,
-          max: max,
-          unit: unit,
-          digits: digits,
-          onChanged: onChanged)
-    ]);
-  }
-}
-
-class RdNumberButton extends StatelessWidget {
-  const RdNumberButton(
-      {super.key,
-      required this.title,
-      required this.value,
-      required this.min,
-      required this.max,
-      required this.onChanged,
-      this.unit = '',
-      this.digits = 0});
-  final String title, unit;
-  final double value, min, max;
-  final int digits;
-  final ValueChanged<double> onChanged;
-  @override
-  Widget build(BuildContext context) => TextButton(
-      style: TextButton.styleFrom(
-          minimumSize: const Size(46, 36),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          backgroundColor:
-              Theme.of(context).colorScheme.primary.withOpacity(.08),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-      onPressed: () async {
-        final result = await showDialog<double>(
-            context: context, builder: (_) => _NumberDialog(this));
-        if (result != null && context.mounted) onChanged(result);
-      },
-      child: Text([value.toStringAsFixed(digits), if (unit.isNotEmpty) unit]
-          .join(' ')));
-}
-
-class _NumberDialog extends StatefulWidget {
-  const _NumberDialog(this.field);
-  final RdNumberButton field;
-  @override
-  State<_NumberDialog> createState() => _NumberDialogState();
-}
-
-class _NumberDialogState extends State<_NumberDialog> {
-  RdNumberButton get field => widget.field;
-  late final controller =
-      TextEditingController(text: field.value.toStringAsFixed(field.digits));
-  @override
-  void initState() {
-    super.initState();
-    controller.selection =
-        TextSelection(baseOffset: 0, extentOffset: controller.text.length);
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final input = controller.text.trim().replaceAll(',', '.');
-    final number = double.tryParse(input);
-    final valid = number != null &&
-        number >= field.min &&
-        number <= field.max &&
-        RegExp(r'^[0-9]+([.][0-9]+)?$').hasMatch(input) &&
-        (!input.contains('.') || input.split('.').last.length <= field.digits);
-    Widget step(int direction) => IconButton(
-        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-        onPressed: !valid
-            ? null
-            : () {
-                final next =
-                    (number + direction * (field.digits == 1 ? 0.1 : 1))
-                        .clamp(field.min, field.max);
-                setState(
-                    () => controller.text = next.toStringAsFixed(field.digits));
-              });
-    void submit() {
-      if (valid) Navigator.pop(context, number);
-    }
-
-    final range = [
-      field.min.toStringAsFixed(field.digits),
-      field.max.toStringAsFixed(field.digits)
-    ].join(' – ');
-    return AlertDialog(
-        title: Text(field.title),
-        scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            step(-1),
-            Expanded(
-                child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.numberWithOptions(
-                        decimal: field.digits > 0),
-                    decoration: InputDecoration(suffixText: field.unit),
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => submit())),
-            step(1)
-          ]),
-          Text(valid ? range : '请输入范围内的有效数值  $range',
-              style: TextStyle(
-                  fontSize: 13,
-                  color: valid ? null : Theme.of(context).colorScheme.error))
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(
-              onPressed: valid ? submit : null, child: const Text('确定'))
-        ]);
-  }
-}

@@ -615,7 +615,7 @@ class _PeerCardState extends State<_PeerCard>
           ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
           : null,
       items: await super.widget.popupMenuEntryBuilder(context),
-      elevation: 8,
+      elevation: isMobile ? 5 : 8,
     );
   }
 
@@ -645,7 +645,7 @@ abstract class BasePeerCard extends StatelessWidget {
     // The menu route captures this theme for both the row and its action.
     return TextButtonTheme(
       data: TextButtonThemeData(style: TextButton.styleFrom(
-        minimumSize: const Size(0, 36),
+        minimumSize: const Size(0, 38),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       )),

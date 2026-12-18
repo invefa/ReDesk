@@ -1,3 +1,4 @@
+import '../widgets/rd_ui.dart';
 import '../../common/widgets/peers_view.dart';
 import 'dart:async';
 
@@ -148,13 +149,13 @@ class _ConnectionPageState extends State<ConnectionPage> {
     FocusScope.of(context).unfocus();
     _idController.clear();
     _idEditingController.clear();
-    final id = await showModalBottomSheet<String>(
+    final id = await rdSheet<String>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
         builder: (ctx) => Padding(
             padding: EdgeInsets.fromLTRB(
-                16, 18, 16, MediaQuery.viewInsetsOf(ctx).bottom + 16),
+                16, 0, 16, MediaQuery.viewInsetsOf(ctx).bottom + 16),
             child: SingleChildScrollView(
                 child: Column(
                     mainAxisSize: MainAxisSize.min,

@@ -236,6 +236,7 @@ TextFormField serverSettingsTextFormField({
     controller: controller,
     decoration: InputDecoration(
       labelText: showLabelText ? label : null,
+      floatingLabelBehavior: showLabelText ? FloatingLabelBehavior.always : null,
       errorText: errorMsg.isEmpty ? null : errorMsg,
       contentPadding: contentPadding,
     ),
