@@ -7,7 +7,7 @@ import 'package:flutter_hbb/models/model.dart';
 
 const _padButtonSize = 40.0;
 const _padMargin = 10.0;
-const _padColor = Color(0xEE20262E);
+const _padColor = Color(0xFF20262E);
 const _padActiveColor = Color(0xFFF4B95F);
 
 class FloatingControlPad extends StatefulWidget {
@@ -218,8 +218,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   Widget _buildButton(int slot, Size viewport, Offset position) {
     final action = _actionFor(_settings.commandAt(slot));
     final active = action.command == 'dragLock' && _dragLocked;
-    final content = AnimatedContainer(
-      duration: const Duration(milliseconds: 90),
+    final content = Container(
       width: _padButtonSize,
       height: _padButtonSize,
       alignment: Alignment.center,
@@ -230,10 +229,6 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
           color: active ? _padActiveColor : Colors.white24,
           width: 1,
         ),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x44000000), blurRadius: 6, offset: Offset(0, 2)),
-        ],
       ),
       child: Icon(
         action.icon,

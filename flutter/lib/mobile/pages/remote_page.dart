@@ -861,11 +861,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     final color = (toolbar.backgroundOverride ?? MyTheme.accent)
         .withOpacity(toolbar.opacityFactor);
-    return AnimatedPositioned(
-      duration: _floatingDragPosition == null
-          ? const Duration(milliseconds: 400)
-          : Duration.zero,
-      curve: Curves.easeInOut,
+    return Positioned(
       left: position.dx,
       top: position.dy,
       width: size,
@@ -901,12 +897,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
-              boxShadow: const [
-                BoxShadow(
-                    color: Color(0x55000000),
-                    blurRadius: 8,
-                    offset: Offset(0, 2)),
-              ],
             ),
             child:
                 Icon(Icons.drag_indicator, color: toolbar.iconColor, size: 22),
@@ -939,11 +929,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .withOpacity(toolbar.opacityFactor);
     return Positioned.fill(
       child: Stack(children: [
-        AnimatedPositioned(
-          duration: _floatingDragPosition == null
-              ? const Duration(milliseconds: 400)
-              : Duration.zero,
-          curve: Curves.easeInOut,
+        Positioned(
           left: position.dx,
           top: position.dy,
           width: barWidth,
