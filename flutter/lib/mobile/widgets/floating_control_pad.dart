@@ -639,31 +639,37 @@ class _MouseButtonIcon extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 22, size.height / 24);
-    final outline = Paint()
-      ..color = Colors.white
+    final stroke = Paint()
+      ..color = const Color(0xffedf2fa)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            const Rect.fromLTWH(2, 1, 18, 22), const Radius.circular(7)),
-        outline);
-    canvas.drawLine(const Offset(2, 12), const Offset(20, 12), outline);
-    canvas.drawLine(const Offset(11, 1), const Offset(11, 12), outline);
-    final highlight = Paint()..color = const Color(0xFFFFCE65);
+      ..strokeWidth = 1.55
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = const Color(0xffa6d4ff);
+    final shell = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(3, 1.4, 16, 21.2), const Radius.circular(7.4));
     if (button == 'middle') {
       canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTWH(8, 3, 6, 8), const Radius.circular(3)),
-          highlight);
+          RRect.fromRectAndRadius(const Rect.fromLTWH(8.8, 3.5, 4.4, 7),
+              const Radius.circular(2.2)),
+          fill);
     } else {
       canvas.save();
-      canvas.clipRect(Rect.fromLTWH(button == 'left' ? 2 : 12, 1, 8, 10));
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTWH(3, 2, 16, 20), const Radius.circular(6)),
-          highlight);
+      if (button == 'right') {
+        canvas.translate(22, 0);
+        canvas.scale(-1, 1);
+      }
+      final cap = Path()
+        ..moveTo(4.7, 10.1)
+        ..lineTo(4.7, 8.8)
+        ..quadraticBezierTo(4.7, 3.4, 10.1, 3.05)
+        ..lineTo(10.1, 10.1)
+        ..close();
+      canvas.drawPath(cap, fill);
       canvas.restore();
+      canvas.drawLine(const Offset(11, 2), const Offset(11, 11.8), stroke);
     }
+    canvas.drawLine(const Offset(3.2, 11.9), const Offset(18.8, 11.9), stroke);
+    canvas.drawRRect(shell, stroke);
     canvas.restore();
   }
 

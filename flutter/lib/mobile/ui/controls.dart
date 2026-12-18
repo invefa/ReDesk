@@ -35,7 +35,7 @@ class _RdSwitchState extends State<RdSwitch> {
                 child: Stack(alignment: Alignment.center, children: [
                   AnimatedContainer(
                       duration: duration,
-                      width: 42,
+                      width: 38,
                       height: 21,
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       decoration: BoxDecoration(
