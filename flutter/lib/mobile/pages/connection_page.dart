@@ -128,8 +128,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                       tooltip: '添加设备',
                       onPressed: _addDevice,
                       style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xff093eb0),
-                          foregroundColor: Colors.white,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.primary,
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onPrimary,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10))),
                       icon: const Icon(Icons.add))
@@ -431,8 +433,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                     padding: const EdgeInsets.only(right: 7),
                     child: IconButton.filled(
                         style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xff093eb0),
-                            foregroundColor: Colors.white,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primary,
+                            foregroundColor:
+                                Theme.of(context).colorScheme.onPrimary,
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(9))),
                         tooltip: translate('Connect'),

@@ -27,7 +27,7 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   final title = theme.textTheme.titleMedium
       ?.copyWith(color: ink, fontWeight: FontWeight.w600, fontSize: 18);
   const control = RoundedRectangleBorder(borderRadius: RdStyle.controlRadius);
-  const field = UnderlineInputBorder(
+  const field = OutlineInputBorder(
       borderRadius: RdStyle.controlRadius, borderSide: BorderSide.none);
   return theme.copyWith(
     colorScheme: theme.colorScheme.copyWith(
@@ -49,6 +49,32 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         surfaceTintColor: Colors.transparent),
     switchTheme: rdSwitchTheme(theme, accent),
     iconTheme: theme.iconTheme.copyWith(color: ink),
+    primaryColor: accent,
+    dividerTheme: DividerThemeData(color: border, space: 12, thickness: .6),
+    listTileTheme: theme.listTileTheme.copyWith(
+        iconColor: secondary,
+        selectedColor: accent,
+        horizontalTitleGap: 12,
+        minLeadingWidth: 20,
+        titleTextStyle:
+            theme.textTheme.bodyMedium?.copyWith(color: ink, fontSize: 15),
+        subtitleTextStyle: theme.textTheme.bodySmall
+            ?.copyWith(color: secondary, fontSize: 13)),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+            shape: control,
+            elevation: 0,
+            backgroundColor: muted,
+            foregroundColor: ink)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+            shape: control,
+            side: BorderSide(color: border),
+            foregroundColor: accent)),
+    checkboxTheme: theme.checkboxTheme.copyWith(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+    progressIndicatorTheme:
+        ProgressIndicatorThemeData(color: accent, linearTrackColor: muted),
     dialogTheme: theme.dialogTheme.copyWith(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
@@ -77,8 +103,8 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
             const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         border: field,
         enabledBorder: field,
-        focusedBorder:
-            field.copyWith(borderSide: BorderSide(color: accent, width: 2)),
+        focusedBorder: field.copyWith(
+            borderSide: BorderSide(color: accent.withOpacity(.55), width: 1)),
         errorBorder: field.copyWith(
             borderSide: BorderSide(color: theme.colorScheme.error)),
         focusedErrorBorder: field.copyWith(

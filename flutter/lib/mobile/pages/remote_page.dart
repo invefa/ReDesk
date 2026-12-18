@@ -1,3 +1,4 @@
+import '../widgets/display_panel.dart';
 import '../widgets/rd_ui.dart';
 import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'dart:async';
@@ -645,7 +646,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         : Icons.expand_less,
                     color: Colors.white,
                   ),
-                  backgroundColor: MyTheme.accent,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   onPressed: () {
                     _updateToolbar(() {
                       if (keyboardIsVisible) {
@@ -927,12 +928,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                     IconButton(
                                       key: _chatKey,
                                       color: _toolbarInk(toolbar),
-                                      icon: SvgPicture.asset('assets/chat.svg',
-                                          width: iconSize * 1.16,
-                                          height: iconSize * 1.16,
-                                          colorFilter: ColorFilter.mode(
-                                              _toolbarInk(toolbar),
-                                              BlendMode.srcIn)),
+                                      icon: Obx(() => Badge(
+                                          isLabelVisible:
+                                              gFFI.chatModel.remoteUnread.value,
+                                          child: Icon(
+                                              Icons.chat_bubble_outline_rounded,
+                                              size: iconSize))),
                                       onPressed: () => _voiceAvailable
                                           ? showChatOptions(widget.id)
                                           : onPressedTextChat(widget.id),
@@ -1511,7 +1512,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       return;
     }
     final menus = [
-      makeTextMenu('Text chat', Icon(Icons.message, color: MyTheme.accent),
+      makeTextMenu(
+          'Text chat',
+          Icon(Icons.message, color: Theme.of(context).colorScheme.primary),
           () => onPressedTextChat(widget.id)),
       isInVoice
           ? makeTextMenu(
@@ -1527,7 +1530,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               'Voice call',
               SvgPicture.asset(
                 'assets/call_wait.svg',
-                colorFilter: ColorFilter.mode(MyTheme.accent, BlendMode.srcIn),
+                colorFilter: ColorFilter.mode(
+                    Theme.of(context).colorScheme.primary, BlendMode.srcIn),
               ),
               onPressVoiceCall),
     ];
@@ -2109,49 +2113,15 @@ void showOptions(
       pi.currentDisplay != kAllDisplayValue &&
       (privacyModeState.isEmpty ||
           allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value))) {
-    final cur = pi.currentDisplay;
-    final children = <Widget>[];
-    final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
-    final numColorSelected = Colors.white;
-    final numColorUnselected = isDarkTheme ? Colors.grey : Colors.black87;
-    // We can't use `Theme.of(context).primaryColor` here, the color is:
-    // - light theme: 0xff2196f3 (Colors.blue)
-    // - dark theme: 0xff212121 (the canvas color?)
-    final numBgSelected =
-        Theme.of(context).colorScheme.primary.withOpacity(0.6);
-    for (var i = 0; i < pi.displays.length; ++i) {
-      children.add(InkWell(
-          onTap: () {
-            if (i == cur) return;
-            openMonitorInTheSameTab(i, gFFI, pi);
-            gFFI.dialogManager.dismissAll();
-          },
-          child: Ink(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).hintColor),
-                  borderRadius: BorderRadius.circular(2),
-                  color: i == cur ? numBgSelected : null),
-              child: Center(
-                  child: Text((i + 1).toString(),
-                      style: TextStyle(
-                          color:
-                              i == cur ? numColorSelected : numColorUnselected,
-                          fontWeight: FontWeight.bold))))));
-    }
-    displays.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          children: children,
-        )));
+    displays.add(RdSegments(
+        options: [for (var i = 1; i <= pi.displays.length; i++) '屏幕 $i'],
+        index: pi.currentDisplay,
+        select: (i) {
+          if (i == pi.currentDisplay) return;
+          openMonitorInTheSameTab(i, gFFI, pi);
+          dialogManager.dismissAll();
+        }));
   }
-  if (displays.isNotEmpty) {
-    displays.add(const Divider(color: MyTheme.border));
-  }
-
   List<TRadioMenu<String>> viewStyleRadios =
       await toolbarViewStyle(context, id, gFFI);
   List<TRadioMenu<String>> imageQualityRadios =
@@ -2179,142 +2149,39 @@ void showOptions(
   }
 
   dialogManager.show((setState, close, context) {
-    var viewStyle =
-        (viewStyleRadios.isNotEmpty ? viewStyleRadios[0].groupValue : '').obs;
-    var imageQuality =
-        (imageQualityRadios.isNotEmpty ? imageQualityRadios[0].groupValue : '')
-            .obs;
-    var codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
-    final radios = [
-      for (var e in viewStyleRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            viewStyle.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) viewStyle.value = v;
-                  }
-                : null)),
-      // Show custom scale controls when custom view style is selected
-      Obx(() => viewStyle.value == kRemoteViewStyleCustom
-          ? MobileCustomScaleControls(ffi: gFFI)
-          : const SizedBox.shrink()),
-      const Divider(color: MyTheme.border),
-      for (var e in imageQualityRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            imageQuality.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) imageQuality.value = v;
-                  }
-                : null)),
-      const Divider(color: MyTheme.border),
-      for (var e in codecRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            codec.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) codec.value = v;
-                  }
-                : null)),
-      if (codecRadios.isNotEmpty) const Divider(color: MyTheme.border),
-    ];
-    final rxCursorToggleValues = cursorToggles.map((e) => e.value.obs).toList();
-    final cursorTogglesList = cursorToggles
-        .asMap()
-        .entries
-        .map((e) => Obx(() => RdSwitchTile(
-            contentPadding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            value: rxCursorToggleValues[e.key].value,
-            onChanged: e.value.onChanged != null
-                ? (v) {
-                    e.value.onChanged?.call(v);
-                    rxCursorToggleValues[e.key].value = v;
-                  }
-                : null,
-            title: e.value.child)))
-        .toList();
-
-    final rxToggleValues = displayToggles.map((e) => e.value.obs).toList();
-    final displayTogglesList = displayToggles
-        .asMap()
-        .entries
-        .map((e) => Obx(() => RdSwitchTile(
-            contentPadding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            value: rxToggleValues[e.key].value,
-            onChanged: e.value.onChanged != null
-                ? (v) {
-                    e.value.onChanged?.call(v);
-                    rxToggleValues[e.key].value = v;
-                  }
-                : null,
-            title: e.value.child)))
-        .toList();
-    final toggles = [
-      ...cursorTogglesList,
-      if (cursorToggles.isNotEmpty) const Divider(color: MyTheme.border),
-      ...displayTogglesList,
-    ];
-
-    Widget privacyModeWidget = Offstage();
-    if (privacyModeList.length > 1) {
-      privacyModeWidget = ListTile(
-        contentPadding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        title: Text(translate('Privacy mode')),
-        onTap: () => setPrivacyModeDialog(
-            dialogManager, privacyModeList, privacyModeState),
-      );
-    }
-
-    var popupDialogMenus = List<Widget>.empty(growable: true);
     final resolution = getResolutionMenu(gFFI, id);
-    if (resolution != null) {
-      popupDialogMenus.add(ListTile(
-        contentPadding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        title: resolution.child,
-        onTap: () {
-          close();
-          resolution.onPressed?.call();
-        },
-      ));
-    }
-    final virtualDisplayMenu = getVirtualDisplayMenu(gFFI, id);
-    if (virtualDisplayMenu != null) {
-      popupDialogMenus.add(ListTile(
-        contentPadding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        title: virtualDisplayMenu.child,
-        onTap: () {
-          close();
-          virtualDisplayMenu.onPressed?.call();
-        },
-      ));
-    }
-    if (popupDialogMenus.isNotEmpty) {
-      popupDialogMenus.add(const Divider(color: MyTheme.border));
-    }
-
-    return CustomAlertDialog(
-      content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: displays +
-              radios +
-              popupDialogMenus +
-              toggles +
-              [privacyModeWidget]),
-    );
+    final virtual = getVirtualDisplayMenu(gFFI, id);
+    final links = [
+      for (final menu in [resolution, virtual])
+        if (menu != null)
+          ListTile(
+              title: menu.child,
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () {
+                close();
+                menu.onPressed?.call();
+              }),
+      if (privacyModeList.length > 1)
+        ListTile(
+            title: Text(translate('Privacy mode')),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => setPrivacyModeDialog(
+                dialogManager, privacyModeList, privacyModeState))
+    ];
+    return RdPanel(title: '画面设置', close: () => close(), children: [
+      if (displays.isNotEmpty) RdSection('当前显示', displays, inset: 8),
+      if (viewStyleRadios.isNotEmpty)
+        RdDisplayGroup('缩放模式', viewStyleRadios,
+            extra: (mode) => mode == kRemoteViewStyleCustom
+                ? MobileCustomScaleControls(ffi: gFFI)
+                : const SizedBox.shrink()),
+      if (imageQualityRadios.isNotEmpty)
+        RdDisplayGroup('图像质量', imageQualityRadios),
+      if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
+      if (links.isNotEmpty) RdSection('显示管理', links),
+      if (cursorToggles.isNotEmpty) RdDisplayToggles('鼠标与指针', cursorToggles),
+      if (displayToggles.isNotEmpty) RdDisplayToggles('显示选项', displayToggles),
+    ]);
   }, clickMaskDismiss: true, backDismiss: true).then((value) {
     _disableAndroidSoftKeyboard();
   });
@@ -2329,13 +2196,10 @@ TTextMenu? getVirtualDisplayMenu(FFI ffi, String id) {
     onPressed: () {
       ffi.dialogManager.show((setState, close, context) {
         final children = getVirtualDisplayMenuChildren(ffi, id, close);
-        return CustomAlertDialog(
-          title: Text(translate('Virtual display')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
-        );
+        return RdPanel(
+            title: translate('Virtual display'),
+            close: () => close(),
+            children: [RdSection('', children)]);
       }, clickMaskDismiss: true, backDismiss: true).then((value) {
         _disableAndroidSoftKeyboard();
       });
@@ -2358,7 +2222,7 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
     onPressed: () {
       ffi.dialogManager.show((setState, close, context) {
         final children = resolutions
-            .map((e) => getRadio<String>(
+            .map((e) => RdChoice<String>(
                   Text('${e.width}x${e.height}'),
                   '${e.width}x${e.height}',
                   '${display.width}x${display.height}',
@@ -2373,13 +2237,10 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
                   },
                 ))
             .toList();
-        return CustomAlertDialog(
-          title: Text(translate('Resolution')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
-        );
+        return RdPanel(
+            title: translate('Resolution'),
+            close: () => close(),
+            children: [RdSection('', children)]);
       }, clickMaskDismiss: true, backDismiss: true).then((value) {
         _disableAndroidSoftKeyboard();
       });

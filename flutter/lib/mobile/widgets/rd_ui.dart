@@ -2,6 +2,8 @@ import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/controls.dart';
+import '../ui/panel.dart';
+export '../ui/panel.dart';
 import '../ui/slider.dart';
 import '../ui/theme.dart';
 export '../ui/controls.dart';
@@ -145,6 +147,23 @@ class _PreviewState extends State<RdPreview> {
                           max: 2,
                           onChanged: (v) => setState(() => speed = v)))
                 ]),
+                RdSection('面板', [
+                  RdTile(
+                      Icons.tune,
+                      '画面设置',
+                      () => showDialog<void>(
+                          context: context,
+                          builder: (ctx) => RdPanel(
+                                  title: '画面设置',
+                                  close: () => Navigator.pop(ctx),
+                                  children: [
+                                    RdSection('图像质量', [
+                                      for (final v in ['均衡', '高清'])
+                                        RdChoice(Text(v), v, '均衡',
+                                            (_) => Navigator.pop(ctx))
+                                    ])
+                                  ])))
+                ]),
                 RdSection(
                     '操作反馈',
                     [
@@ -219,7 +238,7 @@ class _RdSetting extends StatelessWidget {
         tile.enabled && (!isSwitch || toggle != null || press != null);
     final value = tile.initialValue ?? false;
     final trailing = tile.trailing;
-    final inline = trailing is Icon;
+    final inline = trailing is Icon || trailing is RdSelect;
     final secondary = theme.textTheme.bodySmall!.copyWith(
         fontSize: 13,
         height: 1.45,
@@ -267,7 +286,7 @@ class _RdSetting extends StatelessWidget {
                           onChanged: active && toggle != null
                               ? (v) => toggle(v)
                               : null)
-                    else if (inline)
+                    else if (inline && trailing != null)
                       IconTheme.merge(
                           data: const IconThemeData(size: 16), child: trailing)
                     else if (press != null && trailing == null)

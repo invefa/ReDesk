@@ -6,7 +6,6 @@ import 'package:flutter_hbb/models/gesture_model.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
-import 'package:toggle_switch/toggle_switch.dart';
 
 class GestureIcons {
   static const String _family = 'gestureicons';
@@ -135,25 +134,16 @@ class _GestureHelpState extends State<GestureHelp> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ToggleSwitch(
-                        initialLabelIndex: _selectedIndex,
-                        activeFgColor: Colors.white,
-                        inactiveFgColor: Colors.white60,
-                        activeBgColor: [MyTheme.accent],
-                        inactiveBgColor: Theme.of(context).hintColor,
-                        totalSwitches: 2,
-                        minWidth: 150,
-                        fontSize: 15,
-                        iconSize: 18,
-                        labels: [
+                      RdSegments(
+                        index: _selectedIndex,
+                        options: [
                           translate("Mouse mode"),
                           translate("Touch mode")
                         ],
-                        icons: [Icons.mouse, Icons.touch_app],
-                        onToggle: (index) {
+                        select: (index) {
                           setState(() {
                             if (_selectedIndex != index) {
-                              _selectedIndex = index ?? 0;
+                              _selectedIndex = index;
                               _touchMode = index == 0 ? false : true;
                               widget.onTouchModeChange(_touchMode);
                               // Exit relative mouse mode when switching to touch mode
@@ -217,7 +207,8 @@ class _GestureHelpState extends State<GestureHelp> {
                                       ),
                                       Expanded(
                                         child: RdSlider(
-                                          title: translate('Virtual mouse size'),
+                                          title:
+                                              translate('Virtual mouse size'),
                                           digits: 1,
                                           unit: '倍',
                                           value: _virtualMouseMode
@@ -378,7 +369,6 @@ class GestureInfo extends StatelessWidget {
   final double width;
 
   final iconSize = 35.0;
-  final iconColor = MyTheme.accent;
 
   @override
   Widget build(BuildContext context) {
@@ -389,7 +379,7 @@ class GestureInfo extends StatelessWidget {
             Icon(
               icon,
               size: iconSize,
-              color: iconColor,
+              color: Theme.of(context).colorScheme.primary,
             ),
             SizedBox(height: 6),
             Text(fromText,

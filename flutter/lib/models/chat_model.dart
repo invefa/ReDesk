@@ -59,6 +59,7 @@ class ChatModel with ChangeNotifier {
   static final clientModeID = -1;
 
   OverlayEntry? chatIconOverlayEntry;
+  final remoteUnread = false.obs;
   OverlayEntry? chatWindowOverlayEntry;
 
   bool isConnManager = false;
@@ -237,6 +238,7 @@ class ChatModel with ChangeNotifier {
     });
     overlayState.insert(overlay);
     chatWindowOverlayEntry = overlay;
+    remoteUnread.value = false;
     if (isMobile && !requestSoftKeyboard) {
       inputNode.addListener(_updateChatInputControl);
       _updateChatInputControl();
@@ -405,6 +407,9 @@ class ChatModel with ChangeNotifier {
     }
     // show chat page
     await showChatPage(messagekey);
+    if (isMobile && id == clientModeID && chatWindowOverlayEntry == null) {
+      remoteUnread.value = true;
+    }
     late final ChatUser chatUser;
     if (id == clientModeID) {
       chatUser = ChatUser(

@@ -337,14 +337,32 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     RdTile(Icons.tune, '进阶手势', () => remote('进阶手势'))
                   ]),
                 RdSection('应用', [
-                  ListTile(leading:const Icon(Icons.color_lens_outlined,size:21),title:const Text('主题色'),trailing:RdSelect(value:(pad.appearance['accent']??0).toString(),options:const {'0':'默认蓝','4278218099':'青绿','4284437943':'紫罗兰','4289618944':'琥珀','4289734520':'玫红'},onChanged:(v)=>pad.updateStyle('accent',v=='0'?null:int.parse(v)))),
+                  ListTile(
+                      leading: Icon(Icons.color_lens_outlined,
+                          size: 21,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: const Text('主题色'),
+                      trailing: RdSelect(
+                          value: (pad.appearance['accent'] ?? 0).toString(),
+                          options: const {
+                            '0': '默认蓝',
+                            '4278218099': '青绿',
+                            '4284437943': '紫罗兰',
+                            '4289618944': '琥珀',
+                            '4289734520': '玫红'
+                          },
+                          onChanged: (v) => pad.updateStyle(
+                              'accent', v == '0' ? null : int.parse(v)))),
                   RdTile(Icons.palette_outlined, '外观与语言', () => open('外观与语言')),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
-                  if (kDebugMode) RdTile(
-                      Icons.widgets_outlined,
-                      '界面预览',
-                      () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const RdPreview())))
+                  if (kDebugMode)
+                    RdTile(
+                        Icons.widgets_outlined,
+                        '界面预览',
+                        () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const RdPreview())))
                 ]),
                 RdSection('连接与服务', [
                   if (!bind.isDisableSettings() && !_hideNetwork)
@@ -1257,16 +1275,17 @@ void showLanguageSettings(OverlayDialogManager dialogManager) async {
 
       final isOptFixed = isOptionFixed(kCommConfKeyLang);
       return CustomAlertDialog(
+        title: Text(translate('Language')),
         content: Column(
           children: [
-                getRadio(Text(translate('Default')), defaultOptionLang, lang,
+                RdChoice(Text(translate('Default')), defaultOptionLang, lang,
                     isOptFixed ? null : setLang),
                 Divider(color: MyTheme.border),
               ] +
               langs.map((e) {
                 final key = e[0] as String;
                 final name = e[1] as String;
-                return getRadio(Text(translate(name)), key, lang,
+                return RdChoice(Text(translate(name)), key, lang,
                     isOptFixed ? null : setLang);
               }).toList(),
         ),
@@ -1293,12 +1312,13 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
 
     final isOptFixed = isOptionFixed(kCommConfKeyTheme);
     return CustomAlertDialog(
+      title: Text(translate('Theme')),
       content: Column(children: [
-        getRadio(Text(translate('Light')), ThemeMode.light, themeMode,
+        RdChoice(Text(translate('Light')), ThemeMode.light, themeMode,
             isOptFixed ? null : setTheme),
-        getRadio(Text(translate('Dark')), ThemeMode.dark, themeMode,
+        RdChoice(Text(translate('Dark')), ThemeMode.dark, themeMode,
             isOptFixed ? null : setTheme),
-        getRadio(Text(translate('Follow System')), ThemeMode.system, themeMode,
+        RdChoice(Text(translate('Follow System')), ThemeMode.system, themeMode,
             isOptFixed ? null : setTheme)
       ]),
     );
@@ -1555,7 +1575,7 @@ SettingsTile _getPopupDialogRadioEntry({
           content: Obx(
         () => Column(children: [
           ...list
-              .map((e) => getRadio(Text(translate(e.label)), e.value,
+              .map((e) => RdChoice(Text(translate(e.label)), e.value,
                   groupValue.value, onChanged))
               .toList(),
           Offstage(

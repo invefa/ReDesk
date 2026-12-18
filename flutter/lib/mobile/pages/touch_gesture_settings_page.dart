@@ -155,32 +155,8 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
           title: Text(title),
           children: [
             for (final choice in choices)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialogContext, choice.value),
-                child: Row(
-                  children: [
-                    Icon(
-                      choice.value == current
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      size: 20,
-                      color: choice.value == current
-                          ? theme.colorScheme.primary
-                          : theme.hintColor,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        child: Text(choice.label,
-                            style: TextStyle(
-                                color: choice.value == current
-                                    ? theme.colorScheme.primary
-                                    : null,
-                                fontWeight: choice.value == current
-                                    ? FontWeight.w600
-                                    : FontWeight.normal))),
-                  ],
-                ),
-              ),
+              RdChoice<T>(Text(choice.label), choice.value, current,
+                  (value) => Navigator.pop(dialogContext, value)),
           ],
         );
       },
@@ -487,8 +463,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 SettingsTile.switchTile(
                   initialValue: toolbar.floatingToolbar,
                   title: Text(translateGesture('Floating toolbar')),
-                  description: Text(translateGesture(
-                      'Show the blue remote toolbar as a floating panel over the session.')),
+                  description: const Text('在远程画面上拖动工具栏调整位置'),
                   onToggle: (value) async {
                     await toolbar.setFloatingToolbar(value);
                     if (mounted) setState(() {});
@@ -571,20 +546,18 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         : toolbar.setIconStyle(value),
                   ),
                 ),
-                _choiceTile<int>(
-                  context,
-                  title: translateGesture('Background opacity'),
-                  value: '${toolbar.opacity}%',
-                  onPressed: () => _choose<int>(
-                    title: translateGesture('Background opacity'),
-                    current: toolbar.opacity,
-                    choices: [
-                      for (var value = 30; value <= 100; value += 5)
-                        _GestureChoice(value, '$value%'),
-                    ],
-                    onSelected: toolbar.setOpacity,
-                  ),
-                ),
+                SettingsTile(
+                    title: Text(translateGesture('Background opacity')),
+                    trailing: RdSlider(
+                        title: translateGesture('Background opacity'),
+                        min: 30,
+                        max: 100,
+                        unit: '%',
+                        value: toolbar.opacity.toDouble(),
+                        onChanged: (v) async {
+                          await toolbar.setOpacity(v.round());
+                          if (mounted) setState(() {});
+                        })),
               ],
             ),
           if (widget.section == null || widget.section == '控制按钮')

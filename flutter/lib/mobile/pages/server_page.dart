@@ -351,16 +351,10 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
         child: SingleChildScrollView(
           child: Container(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  Color(0xffe242bc),
-                  Color(0xfff4727c),
-                ],
-              ),
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            padding: EdgeInsets.all(25.0),
+            padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,15 +363,15 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   children: [
                     Icon(
                       Icons.warning_amber_sharp,
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onErrorContainer,
                     ),
                     SizedBox(width: 10),
                     Text(
                       translate("Warning"),
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onErrorContainer,
                         fontWeight: FontWeight.bold,
-                        fontSize: 20.0,
+                        fontSize: 18,
                       ),
                     ),
                   ],
@@ -394,7 +388,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   translate("scam_title"),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onErrorContainer,
                     fontWeight: FontWeight.bold,
                     fontSize: 22.0,
                   ),
@@ -403,7 +397,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                 Text(
                   "${translate("scam_text1")}\n\n${translate("scam_text2")}\n",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onErrorContainer,
                     fontWeight: FontWeight.bold,
                     fontSize: 16.0,
                   ),
@@ -421,15 +415,16 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                     Text(
                       translate("Don't show again"),
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onErrorContainer,
                         fontWeight: FontWeight.bold,
                         fontSize: 15.0,
                       ),
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  runSpacing: 6,
                   children: [
                     Container(
                       constraints: BoxConstraints(maxWidth: 150),
@@ -445,7 +440,10 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                                 }
                               },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.surface,
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onSurface,
                         ),
                         child: Text(
                           isButtonLocked
@@ -468,7 +466,10 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                           Navigator.of(context).pop();
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.surface,
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onSurface,
                         ),
                         child: Text(
                           translate("Decline"),

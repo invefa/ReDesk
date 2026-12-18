@@ -612,7 +612,7 @@ class _PeerCardState extends State<_PeerCard>
       context: context,
       position: _menuPos,
       shape: isMobile
-          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+          ? Theme.of(context).popupMenuTheme.shape
           : null,
       items: await super.widget.popupMenuEntryBuilder(context),
       elevation: isMobile ? 5 : 8,

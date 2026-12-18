@@ -1,3 +1,5 @@
+import 'rd_ui.dart';
+import 'display_panel.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -136,7 +138,8 @@ void showServerSettingsWithValue(
       }
 
       return serverSettingsTextFormField(
-        keyboardType: controller == keyCtrl ? TextInputType.text : TextInputType.url,
+        keyboardType:
+            controller == keyCtrl ? TextInputType.text : TextInputType.url,
         label: label,
         controller: controller,
         errorMsg: errorMsg,
@@ -152,11 +155,12 @@ void showServerSettingsWithValue(
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 500),
+        constraints: BoxConstraints(minWidth: isMobile ? 280 : 500),
         child: Form(
           child: Obx(() => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (isMobile) const SizedBox(height: 6),
                   buildField(translate('ID Server'), idCtrl, idServerMsg.value,
                       autofocus: true),
                   SizedBox(height: 8),
@@ -191,6 +195,7 @@ void showServerSettingsWithValue(
                     ),
                   ),
                   SizedBox(height: 8),
+                  if (isMobile) const Divider(height: 20),
                   buildField('Key', keyCtrl, ''),
                   if (isInProgress)
                     Padding(
@@ -236,7 +241,8 @@ TextFormField serverSettingsTextFormField({
     controller: controller,
     decoration: InputDecoration(
       labelText: showLabelText ? label : null,
-      floatingLabelBehavior: showLabelText ? FloatingLabelBehavior.always : null,
+      floatingLabelBehavior:
+          showLabelText ? FloatingLabelBehavior.always : null,
       errorText: errorMsg.isEmpty ? null : errorMsg,
       contentPadding: contentPadding,
     ),
@@ -260,19 +266,9 @@ void setPrivacyModeDialog(
 ) async {
   dialogManager.dismissAll();
   dialogManager.show((setState, close, context) {
-    return CustomAlertDialog(
-      title: Text(translate('Privacy mode')),
-      content: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: privacyModeList
-              .map((value) => CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    title: value.child,
-                    value: value.value,
-                    onChanged: value.onChanged,
-                  ))
-              .toList()),
-    );
+    return RdPanel(
+        title: translate('Privacy mode'),
+        close: () => close(),
+        children: [RdDisplayToggles('', privacyModeList)]);
   }, backDismiss: true, clickMaskDismiss: true);
 }

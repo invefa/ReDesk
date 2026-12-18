@@ -379,17 +379,9 @@ class _PeerTabPageState extends State<PeerTabPage>
         enabled: !isOptVisiableFixed,
         child: Row(
           children: [
-            Checkbox(
-                value: model.isVisibleEnabled[i],
-                onChanged: isOptVisiableFixed
-                    ? null
-                    : (_) {
-                        model.setTabVisible(i, !model.isVisibleEnabled[i]);
-                        if (Navigator.canPop(context)) {
-                          Navigator.pop(context);
-                        }
-                      }),
             Expanded(child: Text(model.tabTooltip(i))),
+            if (model.isVisibleEnabled[i])
+              Icon(Icons.check_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
           ],
         ),
       ));

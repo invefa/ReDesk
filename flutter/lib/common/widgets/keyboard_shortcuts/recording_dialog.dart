@@ -375,6 +375,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
     final saveLabel = hasConflict ? 'Replace' : 'Save';
 
     return AlertDialog(
+      scrollable: isMobile,
       title: Text(
         '${translate('Set shortcut')}: ${widget.actionLabel}',
       ),
@@ -384,7 +385,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
         onKeyEvent: _onKeyEvent,
         onKey: _onRawKeyEvent,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 380),
+          constraints: BoxConstraints(minWidth: isMobile ? 240 : 380),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,7 +398,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
                     const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
                 decoration: BoxDecoration(
                   border: Border.all(color: Theme.of(context).dividerColor),
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(isMobile ? 8 : 4),
                 ),
                 child: Text(
                   _formatCombo(),

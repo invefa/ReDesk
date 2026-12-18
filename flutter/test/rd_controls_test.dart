@@ -3,6 +3,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets(
+      'display panel adapts to width and keeps checked choices actionable',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? picked;
+    for (final size in [const Size(360, 740), const Size(740, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: RdPanel(title: '画面设置', close: () {}, children: [
+        RdSection('图像质量', [
+          for (final label in ['均衡', '高清'])
+            RdChoice(Text(label), label, '均衡', (v) => picked = v)
+        ])
+      ]))));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(tester.getTopLeft(find.text('画面设置')).dx,
+          size.width > size.height ? greaterThan(300) : lessThan(60));
+      await tester.tap(find.text('高清'));
+      expect(picked, '高清');
+      picked = null;
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('landscape number entry fits above the IME', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(720, 320);

@@ -751,7 +751,7 @@ Future<void> windowOnTop(int? id) async {
   }
 }
 
-typedef DialogBuilder = CustomAlertDialog Function(
+typedef DialogBuilder = Widget Function(
     StateSetter setState, void Function([dynamic]) close, BuildContext context);
 
 class Dialog<T> {
@@ -912,8 +912,8 @@ class OverlayDialogManager {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 30),
-                  const Center(child: CircularProgressIndicator()),
+                  SizedBox(height:isMobile?12:30),
+                  Center(child:SizedBox.square(dimension:isMobile?28:36,child:const CircularProgressIndicator(strokeWidth:2.5))),
                   const SizedBox(height: 20),
                   Center(
                       child: Text(translate(text),
@@ -928,8 +928,8 @@ class OverlayDialogManager {
                                   style: flatButtonStyle,
                                   onPressed: cancel,
                                   child: Text(translate('Cancel'),
-                                      style: const TextStyle(
-                                          color: MyTheme.accent)))))
+                                      style: TextStyle(
+                                          color: Theme.of(context).colorScheme.primary)))))
                 ])),
         onCancel: showCancel ? cancel : null,
       );
@@ -1115,6 +1115,9 @@ class CustomAlertDialog extends StatelessWidget {
         return KeyEventResult.ignored;
       },
       child: AlertDialog(
+          actionsAlignment:isMobile?MainAxisAlignment.end:null,
+          actionsOverflowButtonSpacing:isMobile?6:null,
+          contentTextStyle:isMobile?Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize:14,height:1.4):null,
           scrollable: true,
           title: title,
           content: ConstrainedBox(
@@ -3070,6 +3073,9 @@ Widget dialogButton(String text,
               label: Text(translate(text), style: style),
             );
     }
+  } else if(isMobile && !isOutline && (text=='OK'||text=='Confirm'||text=='Connect'||text=='Delete'||text=='Disconnect'||text=='Save')) {
+    final destructive=text=='Delete'||text=='Disconnect';
+    return FilledButton(style:buttonStyle??(destructive?FilledButton.styleFrom(backgroundColor:const Color(0xffb52030),foregroundColor:Colors.white):null),onPressed:onPressed,child:Text(translate(text),style:style));
   } else {
     return TextButton(
       onPressed: onPressed,

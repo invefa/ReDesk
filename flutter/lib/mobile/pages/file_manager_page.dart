@@ -1,3 +1,4 @@
+import '../widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -5,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_breadcrumb/flutter_breadcrumb.dart';
 import 'package:flutter_hbb/models/file_model.dart';
 import 'package:get/get.dart';
-import 'package:toggle_switch/toggle_switch.dart';
 
 import '../../common.dart';
 import '../../common/widgets/dialog.dart';
@@ -322,22 +322,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                 onPressed: () => clientClose(gFFI.sessionId, gFFI)),
           ]),
           centerTitle: true,
-          title: ToggleSwitch(
-            initialLabelIndex: showLocal ? 0 : 1,
-            activeBgColor: [MyTheme.idColor],
-            inactiveBgColor: Theme.of(context).brightness == Brightness.light
-                ? MyTheme.grayBg
-                : null,
-            inactiveFgColor: Theme.of(context).brightness == Brightness.light
-                ? Colors.black54
-                : null,
-            totalSwitches: 2,
-            minWidth: 100,
-            fontSize: 15,
-            iconSize: 18,
-            labels: [translate("Local"), translate("Remote")],
-            icons: [Icons.phone_android_sharp, Icons.screen_share],
-            onToggle: (index) {
+          title: RdSegments(index: showLocal ? 0 : 1,options: [translate("Local"), translate("Remote")],
+            select: (index) {
               final current = showLocal ? 0 : 1;
               if (index != current) {
                 setState(() => showLocal = !showLocal);
@@ -579,18 +565,18 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     selectedItems?.isLocal == true &&
                     selectedItems?.items.isNotEmpty == true) ...[
                   if (selectedItems!.items.length == 1 &&
-                      selectedItems!.items.single.isFile)
+                      selectedItems.items.single.isFile)
                     IconButton(
                       tooltip: translate("Save as"),
                       icon: Icon(Icons.save_alt),
                       onPressed: () =>
-                          _exportFile(selectedItems!.items.single),
+                          _exportFile(selectedItems.items.single),
                     )
                   else
                     IconButton(
                       tooltip: translate("Export"),
                       icon: Icon(Icons.drive_folder_upload),
-                      onPressed: () => _exportItems(selectedItems!),
+                      onPressed: () => _exportItems(selectedItems),
                     ),
                 ],
                 IconButton(
@@ -787,7 +773,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                     ? null
                     : Text(
                         "${entries[index].lastModified().toString().replaceAll(".000", "")}   $sizeStr",
-                        style: TextStyle(fontSize: 12, color: MyTheme.darkGray),
+                        style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                 trailing: entries[index].isDrive
                     ? null
@@ -962,14 +948,14 @@ class _FileManagerViewState extends State<FileManagerView> {
               padding: EdgeInsets.fromLTRB(30, 5, 30, 0),
               child: Text(
                 AndroidDocuments.displayPath(controller.directory.value.path),
-                style: TextStyle(color: MyTheme.darkGray),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
             Padding(
               padding: EdgeInsets.all(2),
               child: Text(
                 "${translate("Total")}: ${controller.directory.value.entries.length} ${translate("items")}",
-                style: TextStyle(color: MyTheme.darkGray),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             )
           ],
@@ -1026,7 +1012,7 @@ class BottomSheetBody extends StatelessWidget {
             : viewBottomPadding;
         return Container(
             decoration: BoxDecoration(
-                color: MyTheme.accent50,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(10))),
             child: SafeArea(
               top: false,

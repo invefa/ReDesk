@@ -1,3 +1,5 @@
+import '../widgets/display_panel.dart';
+import '../widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -213,7 +215,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
                         : Icons.expand_less,
                     color: Colors.white,
                   ),
-                  backgroundColor: MyTheme.accent,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   onPressed: () {
                     setState(() {
                       if (keyboardIsVisible) {
@@ -296,64 +298,71 @@ class _ViewCameraPageState extends State<ViewCameraPage>
 
   Widget getBottomAppBar() {
     return BottomAppBar(
-      elevation: 10,
-      color: MyTheme.accent,
+      elevation: 4,
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      color: Theme.of(context).colorScheme.surface,
       child: Row(
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Row(
-              children: <Widget>[
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.clear),
-                      onPressed: () {
-                        clientClose(sessionId, gFFI);
-                      },
-                    ),
-                    if (bind.mainGetBuildinOption(
-                            key: kOptionHideToolbarDisplaySettings) !=
-                        'Y')
-                      IconButton(
-                        color: Colors.white,
-                        icon: Icon(Icons.tv),
-                        onPressed: () {
-                          setState(() => _showEdit = false);
-                          showOptions(context, widget.id, gFFI.dialogManager);
-                        },
-                      )
-                  ] +
-                  (isWeb
-                      ? []
-                      : <Widget>[
-                          futureBuilder(
-                              future: gFFI.invokeMethod(
-                                  "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
-                              hasData: (isSupportVoiceCall) => IconButton(
-                                    color: Colors.white,
-                                    icon: isAndroid && isSupportVoiceCall
-                                        ? SvgPicture.asset('assets/chat.svg',
-                                            colorFilter: ColorFilter.mode(
-                                                Colors.white, BlendMode.srcIn))
-                                        : Icon(Icons.message),
-                                    onPressed: () =>
-                                        isAndroid && isSupportVoiceCall
-                                            ? showChatOptions(widget.id)
-                                            : onPressedTextChat(widget.id),
-                                  ))
-                        ]) +
-                  [
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.more_vert),
-                      onPressed: () {
-                        setState(() => _showEdit = false);
-                        showActions(widget.id);
-                      },
-                    ),
-                  ]),
+          Expanded(
+              child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                      children: <Widget>[
+                            IconButton(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              icon: Icon(Icons.clear),
+                              onPressed: () {
+                                clientClose(sessionId, gFFI);
+                              },
+                            ),
+                            if (bind.mainGetBuildinOption(
+                                    key: kOptionHideToolbarDisplaySettings) !=
+                                'Y')
+                              IconButton(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                icon: Icon(Icons.tv),
+                                onPressed: () {
+                                  setState(() => _showEdit = false);
+                                  showOptions(
+                                      context, widget.id, gFFI.dialogManager);
+                                },
+                              )
+                          ] +
+                          (isWeb
+                              ? []
+                              : <Widget>[
+                                  IconButton(
+                                      icon: const Icon(
+                                          Icons.chat_bubble_outline,
+                                          size: 21),
+                                      onPressed: () async {
+                                        final voice = isAndroid &&
+                                            await gFFI.invokeMethod('get_value',
+                                                    'KEY_IS_SUPPORT_VOICE_CALL') ==
+                                                true;
+                                        if (!mounted) return;
+                                        if (voice) {
+                                          showChatOptions(widget.id);
+                                        } else {
+                                          onPressedTextChat(widget.id);
+                                        }
+                                      })
+                                ]) +
+                          [
+                            IconButton(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              icon: Icon(Icons.more_vert),
+                              onPressed: () {
+                                setState(() => _showEdit = false);
+                                showActions(widget.id);
+                              },
+                            ),
+                          ]))),
           Obx(() => IconButton(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 icon: Icon(Icons.expand_more),
                 onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
                     ? null
@@ -528,7 +537,9 @@ class _ViewCameraPageState extends State<ViewCameraPage>
       return;
     }
     final menus = [
-      makeTextMenu('Text chat', Icon(Icons.message, color: MyTheme.accent),
+      makeTextMenu(
+          'Text chat',
+          Icon(Icons.message, color: Theme.of(context).colorScheme.primary),
           () => onPressedTextChat(widget.id)),
       isInVoice
           ? makeTextMenu(
@@ -544,7 +555,8 @@ class _ViewCameraPageState extends State<ViewCameraPage>
               'Voice call',
               SvgPicture.asset(
                 'assets/call_wait.svg',
-                colorFilter: ColorFilter.mode(MyTheme.accent, BlendMode.srcIn),
+                colorFilter: ColorFilter.mode(
+                    Theme.of(context).colorScheme.primary, BlendMode.srcIn),
               ),
               onPressVoiceCall),
     ];
@@ -594,49 +606,15 @@ void showOptions(
     displays.add(Padding(padding: const EdgeInsets.only(top: 8), child: image));
   }
   if (pi.displays.length > 1 && pi.currentDisplay != kAllDisplayValue) {
-    final cur = pi.currentDisplay;
-    final children = <Widget>[];
-    final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
-    final numColorSelected = Colors.white;
-    final numColorUnselected = isDarkTheme ? Colors.grey : Colors.black87;
-    // We can't use `Theme.of(context).primaryColor` here, the color is:
-    // - light theme: 0xff2196f3 (Colors.blue)
-    // - dark theme: 0xff212121 (the canvas color?)
-    final numBgSelected =
-        Theme.of(context).colorScheme.primary.withOpacity(0.6);
-    for (var i = 0; i < pi.displays.length; ++i) {
-      children.add(InkWell(
-          onTap: () {
-            if (i == cur) return;
-            openMonitorInTheSameTab(i, gFFI, pi);
-            gFFI.dialogManager.dismissAll();
-          },
-          child: Ink(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).hintColor),
-                  borderRadius: BorderRadius.circular(2),
-                  color: i == cur ? numBgSelected : null),
-              child: Center(
-                  child: Text((i + 1).toString(),
-                      style: TextStyle(
-                          color:
-                              i == cur ? numColorSelected : numColorUnselected,
-                          fontWeight: FontWeight.bold))))));
-    }
-    displays.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          children: children,
-        )));
+    displays.add(RdSegments(
+        options: [for (var i = 1; i <= pi.displays.length; i++) '屏幕 $i'],
+        index: pi.currentDisplay,
+        select: (i) {
+          if (i == pi.currentDisplay) return;
+          openMonitorInTheSameTab(i, gFFI, pi);
+          dialogManager.dismissAll();
+        }));
   }
-  if (displays.isNotEmpty) {
-    displays.add(const Divider(color: MyTheme.border));
-  }
-
   List<TRadioMenu<String>> viewStyleRadios =
       await toolbarViewStyle(context, id, gFFI);
   List<TRadioMenu<String>> imageQualityRadios =
@@ -646,81 +624,14 @@ void showOptions(
       await toolbarDisplayToggle(context, id, gFFI);
 
   dialogManager.show((setState, close, context) {
-    var viewStyle =
-        (viewStyleRadios.isNotEmpty ? viewStyleRadios[0].groupValue : '').obs;
-    var imageQuality =
-        (imageQualityRadios.isNotEmpty ? imageQualityRadios[0].groupValue : '')
-            .obs;
-    var codec = (codecRadios.isNotEmpty ? codecRadios[0].groupValue : '').obs;
-    final radios = [
-      for (var e in viewStyleRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            viewStyle.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) viewStyle.value = v;
-                  }
-                : null)),
-      const Divider(color: MyTheme.border),
-      for (var e in imageQualityRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            imageQuality.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) imageQuality.value = v;
-                  }
-                : null)),
-      const Divider(color: MyTheme.border),
-      for (var e in codecRadios)
-        Obx(() => getRadio<String>(
-            e.child,
-            e.value,
-            codec.value,
-            e.onChanged != null
-                ? (v) {
-                    e.onChanged?.call(v);
-                    if (v != null) codec.value = v;
-                  }
-                : null)),
-      if (codecRadios.isNotEmpty) const Divider(color: MyTheme.border),
-    ];
-
-    final rxToggleValues = displayToggles.map((e) => e.value.obs).toList();
-    final displayTogglesList = displayToggles
-        .asMap()
-        .entries
-        .map((e) => Obx(() => CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            value: rxToggleValues[e.key].value,
-            onChanged: e.value.onChanged != null
-                ? (v) {
-                    e.value.onChanged?.call(v);
-                    if (v != null) rxToggleValues[e.key].value = v;
-                  }
-                : null,
-            title: e.value.child)))
-        .toList();
-    final toggles = [
-      ...displayTogglesList,
-    ];
-
-    var popupDialogMenus = List<Widget>.empty(growable: true);
-    if (popupDialogMenus.isNotEmpty) {
-      popupDialogMenus.add(const Divider(color: MyTheme.border));
-    }
-
-    return CustomAlertDialog(
-      content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: displays + radios + popupDialogMenus + toggles),
-    );
+    return RdPanel(title: '画面设置', close: () => close(), children: [
+      if (displays.isNotEmpty) RdSection('当前显示', displays, inset: 8),
+      if (viewStyleRadios.isNotEmpty) RdDisplayGroup('缩放模式', viewStyleRadios),
+      if (imageQualityRadios.isNotEmpty)
+        RdDisplayGroup('图像质量', imageQualityRadios),
+      if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
+      if (displayToggles.isNotEmpty) RdDisplayToggles('显示选项', displayToggles),
+    ]);
   }, clickMaskDismiss: true, backDismiss: true).then((value) {
     _disableAndroidSoftKeyboard();
   });

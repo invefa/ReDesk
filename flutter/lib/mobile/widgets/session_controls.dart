@@ -309,24 +309,79 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                           title: Text(keyboard ? '添加按键' : '添加控制按钮'),
                           onTap: () => edit()),
                       for (final e in actions.entries)
-                        ListTile(
-                            title: Text(_labels[e.value] ?? e.value),
-                            leading: IconButton(
-                                tooltip: '外观与大小',
-                                icon: Icon(
-                                    padIcons[pad.styleFor(e.key)['icon']] ??
-                                        Icons.palette_outlined),
-                                onPressed: () =>
-                                    _editAppearance(context, pad, e.key)),
-                            onTap: () => edit(e.key),
-                            trailing: !keyboard && e.key < 6
-                                ? RdSwitch(
-                                    value: visibility[e.key],
-                                    onChanged: toggles[e.key])
-                                : IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed: () =>
-                                        pad.editButton(e.key, null))),
+                        if (!(e.key == 4 &&
+                            actions[3] == 'scrollUp' &&
+                            actions[4] == 'scrollDown'))
+                          ListTile(
+                              leading: Icon(
+                                  padIcons[pad.styleFor(e.key)['icon']] ??
+                                      Icons.gamepad_outlined),
+                              title: Text(e.key == 3 &&
+                                      e.value == 'scrollUp' &&
+                                      actions[4] == 'scrollDown'
+                                  ? '滚轮'
+                                  : pad.styleFor(e.key)['label'] ??
+                                      _labels[e.value] ??
+                                      e.value),
+                              subtitle: pad.styleFor(e.key)['label'] != null
+                                  ? Text(_labels[e.value] ?? e.value)
+                                  : null,
+                              onTap: () async {
+                                final wheel = e.key == 3 &&
+                                    e.value == 'scrollUp' &&
+                                    actions[4] == 'scrollDown';
+                                final action = await rdSheet<String>(
+                                    context: context,
+                                    builder: (ctx) =>
+                                        ListView(shrinkWrap: true, children: [
+                                          ListTile(
+                                              title: Text(
+                                                  wheel
+                                                      ? '滚轮'
+                                                      : _labels[e.value] ??
+                                                          e.value,
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .titleMedium)),
+                                          RdTile(
+                                              Icons.palette_outlined,
+                                              '外观与大小',
+                                              () =>
+                                                  Navigator.pop(ctx, 'style')),
+                                          RdTile(
+                                              Icons.edit_outlined,
+                                              wheel ? '上滑动作' : '绑定动作',
+                                              () =>
+                                                  Navigator.pop(ctx, 'action'),
+                                              value:
+                                                  _labels[e.value] ?? e.value),
+                                          if (wheel)
+                                            RdTile(
+                                                Icons.edit_outlined,
+                                                '下滑动作',
+                                                () =>
+                                                    Navigator.pop(ctx, 'down'),
+                                                value: '向下滚动'),
+                                          if (e.key >= 6)
+                                            RdTile(
+                                                Icons.delete_outline,
+                                                '删除按钮',
+                                                () => Navigator.pop(
+                                                    ctx, 'delete')),
+                                        ]));
+                                if (!context.mounted) return;
+                                if (action == 'style')
+                                  await _editAppearance(context, pad, e.key);
+                                if (action == 'action') await edit(e.key);
+                                if (action == 'down') await edit(4);
+                                if (action == 'delete')
+                                  await pad.editButton(e.key, null);
+                              },
+                              trailing: e.key < 6
+                                  ? RdSwitch(
+                                      value: visibility[e.key],
+                                      onChanged: toggles[e.key])
+                                  : const Icon(Icons.chevron_right, size: 18)),
                     ]);
               })));
 }

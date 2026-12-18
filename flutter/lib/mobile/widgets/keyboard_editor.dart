@@ -109,7 +109,7 @@ Future<void> showKeyboardEditor(
                                   borderRadius: BorderRadius.circular(16)),
                               insetPadding: const EdgeInsets.symmetric(
                                   horizontal: 18, vertical: 16),
-                              title: Text(key['key']),
+                              scrollable:true,title: Text(key['key']),
                               content: SingleChildScrollView(
                                   child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -131,7 +131,7 @@ Future<void> showKeyboardEditor(
                                         child: const Text('更换动作')),
                                     ListTile(
                                         contentPadding: EdgeInsets.zero,
-                                        title: const Text('键面'),
+                                        title: const Text('显示方式'),
                                         trailing: RdSelect(
                                             value: key['icon'],
                                             icons: panelIcons,

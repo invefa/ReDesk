@@ -55,7 +55,7 @@ class _ScanPageState extends State<ScanPage> {
       key: qrKey,
       onQRViewCreated: _onQRViewCreated,
       overlay: QrScannerOverlayShape(
-        borderColor: Colors.red,
+        borderColor: Theme.of(context).colorScheme.primary,
         borderRadius: 10,
         borderLength: 30,
         borderWidth: 10,
@@ -112,16 +112,18 @@ class _ScanPageState extends State<ScanPage> {
     return IconButton(
       color: Colors.white,
       icon: Icon(Icons.image_search),
-      iconSize: 32.0,
+      style: IconButton.styleFrom(backgroundColor:Colors.black54),
+      iconSize: 23,
       onPressed: _pickImage,
     );
   }
 
   Widget _buildFlashToggleButton() {
     return IconButton(
-      color: Colors.yellow,
+      color: Colors.white,
       icon: Icon(Icons.flash_on),
-      iconSize: 32.0,
+      style: IconButton.styleFrom(backgroundColor:Colors.black54),
+      iconSize: 23,
       onPressed: () async {
         await controller?.toggleFlash();
       },
@@ -132,7 +134,8 @@ class _ScanPageState extends State<ScanPage> {
     return IconButton(
       color: Colors.white,
       icon: Icon(Icons.switch_camera),
-      iconSize: 32.0,
+      style: IconButton.styleFrom(backgroundColor:Colors.black54),
+      iconSize: 23,
       onPressed: () async {
         await controller?.flipCamera();
       },
