@@ -937,13 +937,13 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           if (isAndroid)
             SettingsTile.navigation(
               leading: Icon(Icons.gesture),
-              title: Text(translateGesture('ReDesk customization')),
+              title: const Text('远程控制'),
               trailing: Icon(Icons.arrow_forward_ios),
               onPressed: (context) {
                 Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const TouchGestureSettingsPage(),
+                      builder: (_) => const RemotePreferencesPage(),
                     )).then((_) {
                   if (mounted) setState(() {});
                 });

@@ -18,12 +18,14 @@ import './gestures.dart';
 
 class RawKeyFocusScope extends StatelessWidget {
   final FocusNode? focusNode;
+  final bool localAndroidBack;
   final ValueChanged<bool>? onFocusChange;
   final InputModel inputModel;
   final Widget child;
 
   RawKeyFocusScope({
     this.focusNode,
+    this.localAndroidBack = false,
     this.onFocusChange,
     required this.inputModel,
     required this.child,
@@ -48,8 +50,13 @@ class RawKeyFocusScope extends StatelessWidget {
                 : null,
             onKeyEvent: useRawKeyEvents
                 ? null
-                : (FocusNode node, KeyEvent event) =>
-                    inputModel.handleKeyEvent(event),
+                : (FocusNode node, KeyEvent event) {
+                    if (localAndroidBack &&
+                        (event.logicalKey == LogicalKeyboardKey.goBack ||
+                            event.logicalKey == LogicalKeyboardKey.browserBack))
+                      return KeyEventResult.ignored;
+                    return inputModel.handleKeyEvent(event);
+                  },
             child: child));
   }
 }

@@ -27,8 +27,19 @@ Offset clampCanvasOffsetToViewport({
   required Size scaledContent,
   required Offset offset,
   bool free = false,
+  double? travel,
 }) {
   if (free && !viewport.isEmpty && !scaledContent.isEmpty) {
+    if (travel != null) {
+      double limit(double v, double content, double p) {
+        final gap = v - content;
+        final extra = math.min(travel, math.min(content, v) / 2);
+        return p.clamp(math.min(0.0, gap) - extra, math.max(0.0, gap) + extra);
+      }
+
+      return Offset(limit(viewport.width, scaledContent.width, offset.dx),
+          limit(viewport.height, scaledContent.height, offset.dy));
+    }
     return Offset(
         offset.dx.clamp(
             viewport.width / 2 - scaledContent.width, viewport.width / 2),
@@ -173,8 +184,13 @@ class PointerFollowSettings extends ChangeNotifier {
   required bool floatingToolbar,
   required int dockEdge,
   required double dockThickness,
+  double? keyboardMargin,
 }) {
   const margin = kPointerEdgeMargin;
+  if (keyboardMargin != null) {
+    final edge = math.min(keyboardMargin, viewport.height / 5);
+    return (left: margin, right: margin, top: edge, bottom: edge);
+  }
   if (floatingToolbar && dockEdge >= 0) {
     final reserve = dockThickness + margin;
     return (

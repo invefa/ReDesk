@@ -254,9 +254,18 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                                 ],
                                 onChanged: (v) => pad.setFreePan(v!))),
                         SwitchListTile(
-                            title: const Text('展开键盘时定位鼠标'),
+                            title: const Text('展开键盘时避让鼠标'),
                             value: pad.focusInput,
                             onChanged: pad.setFocusInput),
+                        ListTile(
+                            title: Text('键盘上下留边  ${pad.keyboardMargin} dp'),
+                            subtitle: Slider(
+                                min: 0,
+                                max: 80,
+                                divisions: 20,
+                                value: pad.keyboardMargin.toDouble(),
+                                onChanged: (v) =>
+                                    pad.setKeyboardMargin(v.round()))),
                       ],
                       const Divider(),
                       ListTile(

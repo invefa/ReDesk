@@ -62,6 +62,9 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> Function(String key, String value)? _writer;
 
   String freePan = 'keyboard';
+  int keyboardMargin = 24;
+  Future<void> setKeyboardMargin(int value) => _apply('keyboard-margin',
+      value.clamp(0, 80).toString(), () => keyboardMargin = value.clamp(0, 80));
   bool compact = true;
   bool focusInput = true;
   Future<void> setFreePan(String v) =>
@@ -177,6 +180,7 @@ class ControlPadSettings extends ChangeNotifier {
           .hasMatch(value);
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
+    keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 24).clamp(0, 80);
     compact = read('toolbar-compact') != 'N';
     focusInput = read('focus-input') != 'N';
     final policy = read('canvas-free-pan');
@@ -316,6 +320,9 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() async {
+    await setKeyboardMargin(24);
+    await setFreePan('keyboard');
+    await setCompact(true);
     await setEnabled(false);
     for (final id in custom.keys.toList()) {
       await editButton(id, null);

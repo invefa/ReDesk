@@ -2293,6 +2293,8 @@ class CanvasModel with ChangeNotifier {
             parent.target?.cursorModel.lastKeyboardIsVisible == true);
   }
 
+  double get keyboardTravel => min(
+      _size.height / 5, ControlPadSettings.instance.keyboardMargin.toDouble());
   double panelBottom = 0;
   Rect? floatingPanel;
   Timer? _timerMobileFocusCanvasCursor;
@@ -2785,6 +2787,9 @@ class CanvasModel with ChangeNotifier {
       scaledContent: scaledContent,
       offset: Offset(_x, _y),
       free: freePan,
+      travel: parent.target?.cursorModel.lastKeyboardIsVisible == true
+          ? keyboardTravel
+          : null,
     );
     if (next.dx == _x && next.dy == _y) return;
     _x = next.dx;
@@ -2940,6 +2945,7 @@ class CanvasModel with ChangeNotifier {
       floatingToolbar: false,
       dockEdge: overlay.dockEdge,
       dockThickness: overlay.dockThickness,
+      keyboardMargin: keyboard ? keyboardTravel : null,
     );
     final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
     final imageRect = parent.target?.ffiModel.rect;
@@ -2955,15 +2961,19 @@ class CanvasModel with ChangeNotifier {
       right: insets.right,
       bottom: insets.bottom,
       constrainX: minX < 0,
-      constrainY: minY < 0,
+      constrainY: minY < 0 || keyboard && freePan,
     );
     var nextX = clamped.dx;
     var nextY = clamped.dy;
-    if (_focusInput && keyboard)
-      nextY = _y + _size.height * 0.45 - cursorPosition.dy;
+    if (keyboard && !notify && !_focusInput) nextY = _y;
     if (minX < 0) nextX = nextX.clamp(minX, 0.0);
     if (freePan) {
-      nextY = nextY.clamp(minY - _size.height / 2, _size.height / 2);
+      if (keyboard) {
+        final extra = min(keyboardTravel, _size.height * 0.5 - minY * 0.5);
+        nextY = nextY.clamp(min(0.0, minY) - extra, max(0.0, minY) + extra);
+      } else {
+        nextY = nextY.clamp(minY - _size.height / 2, _size.height / 2);
+      }
     } else if (minY < 0) {
       nextY = nextY.clamp(minY, 0.0);
     } else {

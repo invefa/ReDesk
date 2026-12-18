@@ -118,7 +118,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _handleBack() {
-    if (keyboardVisibilityController.isVisible) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0 &&
+        _mobileFocusNode.hasFocus) {
       _mobileFocusNode.unfocus();
       SystemChannels.textInput.invokeMethod('TextInput.hide');
       return;
@@ -324,7 +325,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       _restoreImmersive();
       trySyncClipboard();
     } else {
-      _backWindow?.cancel();
+      if (state == AppLifecycleState.paused) _backWindow?.cancel();
     }
   }
 
@@ -726,6 +727,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       // The "Delete" key on the soft keyboard may be grabbed when inputting the password dialog.
       child: gFFI.ffiModel.pi.isSet.isTrue
           ? RawKeyFocusScope(
+              localAndroidBack: isAndroid,
               focusNode: _physicalFocusNode,
               inputModel: inputModel,
               child: child)

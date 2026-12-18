@@ -4,6 +4,29 @@ import 'package:flutter_hbb/models/pointer_follow_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('keyboard uses symmetric measured margins and bounded free travel', () {
+    for (final height in [80.0, 240.0, 600.0]) {
+      final size = Size(400, height);
+      final insets = pointerViewportInsets(
+          viewport: size,
+          customInsetDp: 60,
+          floatingToolbar: false,
+          dockEdge: -1,
+          dockThickness: 0,
+          keyboardMargin: 24);
+      expect(insets.top, insets.bottom);
+      expect(insets.top, height == 80 ? 16 : 24);
+      for (final sign in [-1, 1]) {
+        final p = clampCanvasOffsetToViewport(
+            viewport: size,
+            scaledContent: size,
+            offset: Offset(0, sign * 900.0),
+            free: true,
+            travel: insets.top);
+        expect(p.dy, sign * insets.top);
+      }
+    }
+  });
   test('free movement allows positive offsets and keeps content reachable', () {
     for (final height in [120.0, 600.0]) {
       Offset clamp(double y) => clampCanvasOffsetToViewport(
