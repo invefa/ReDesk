@@ -486,23 +486,27 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
           SettingsSection(
             title: Text(translateGesture('Pointer following')),
             tiles: [
-              _choiceTile<int>(
-                context,
-                title: translateGesture('Pointer follow range'),
-                description: translateGesture(
-                    'Keep the pointer inside the central area before the view pans. Set 0% to restore immediate follow behavior.'),
-                value: '${pointerFollow.rangePercent}%',
-                onPressed: () => _choose<int>(
-                  title: translateGesture('Pointer follow range'),
-                  current: pointerFollow.rangePercent,
-                  choices: [
-                    for (var percent = 0;
-                        percent <= kMaxPointerFollowPercent;
-                        percent++)
-                      _GestureChoice(percent,
-                          percent == 0 ? translateGesture('Off') : '$percent%'),
-                  ],
-                  onSelected: pointerFollow.setRangePercent,
+              SettingsTile(
+                title: Text(translateGesture('Pointer edge inset')),
+                description: Text(translateGesture(
+                    'Move the view when the pointer crosses this inset from any edge. The pointer keeps an additional 8 dp margin.')),
+                value: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text('${pointerFollow.insetDp} dp'),
+                ),
+                trailing: SizedBox(
+                  width: 150,
+                  child: Slider(
+                    min: 0,
+                    max: kMaxPointerFollowInset.toDouble(),
+                    divisions: kMaxPointerFollowInset,
+                    value: pointerFollow.insetDp.toDouble(),
+                    label: '${pointerFollow.insetDp} dp',
+                    onChanged: (value) async {
+                      await pointerFollow.setInsetDp(value.round());
+                      if (mounted) setState(() {});
+                    },
+                  ),
                 ),
               ),
             ],

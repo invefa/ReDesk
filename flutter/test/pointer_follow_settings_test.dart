@@ -10,59 +10,59 @@ class _Store {
 }
 
 void main() {
-  test('follow range defaults to ten percent and restores cleanly', () async {
+  test('edge inset defaults to sixty dp plus the pointer margin and restores',
+      () async {
     final store = _Store();
     final settings = PointerFollowSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
-    expect(settings.rangePercent, 10);
-    expect(settings.deadZoneFraction, closeTo(0.1, 0.0001));
-    await settings.setRangePercent(40);
-    expect(store.values[kPointerFollowOption], '40');
+    expect(settings.insetDp, 60);
+    expect(settings.effectiveInset, 68);
+    await settings.setInsetDp(45);
+    expect(store.values[kPointerFollowOption], '45');
     await settings.restoreDefaults();
-    expect(settings.rangePercent, 10);
-    await settings.setRangePercent(0);
-    expect(settings.deadZoneFraction, 0);
+    expect(settings.insetDp, 60);
+    await settings.setInsetDp(0);
+    expect(settings.effectiveInset, 0);
   });
 
-  test('invalid saved follow range falls back to the default', () {
-    final store = _Store()..values[kPointerFollowOption] = '99';
+  test('invalid saved inset falls back to the default', () {
+    final store = _Store()..values[kPointerFollowOption] = '999';
     final settings = PointerFollowSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
-    expect(settings.rangePercent, kDefaultPointerFollowPercent);
+    expect(settings.insetDp, kDefaultPointerFollowInset);
   });
 
-  test('canvas pans only enough to bring the pointer back to the inner range',
-      () {
+  test('canvas pans only enough to bring the pointer inside the dp inset', () {
     const viewport = Size(1000, 600);
     const canvas = Offset(100, 80);
-    final left = clampCanvasToFollowZone(
+    final left = clampCanvasToInsetZone(
       canvasOffset: canvas,
       cursorViewportPosition: const Offset(50, 300),
       viewport: viewport,
-      fraction: 0.2,
+      inset: 64,
     );
-    expect(left, const Offset(250, 80));
-    final corner = clampCanvasToFollowZone(
+    expect(left, const Offset(114, 80));
+    final corner = clampCanvasToInsetZone(
       canvasOffset: canvas,
       cursorViewportPosition: const Offset(950, 550),
       viewport: viewport,
-      fraction: 0.2,
+      inset: 64,
     );
-    expect(corner, const Offset(-50, 10));
-    final inside = clampCanvasToFollowZone(
+    expect(corner, const Offset(86, 66));
+    final inside = clampCanvasToInsetZone(
       canvasOffset: canvas,
       cursorViewportPosition: const Offset(500, 300),
       viewport: viewport,
-      fraction: 0.2,
+      inset: 64,
     );
     expect(inside, canvas);
-    final disabled = clampCanvasToFollowZone(
+    final disabled = clampCanvasToInsetZone(
       canvasOffset: canvas,
       cursorViewportPosition: const Offset(50, 300),
       viewport: viewport,
-      fraction: 0,
+      inset: 0,
     );
     expect(disabled, canvas);
   });

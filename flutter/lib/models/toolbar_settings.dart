@@ -11,6 +11,7 @@ const _kOptionToolbarFloating = 'toolbar-floating';
 const _kOptionToolbarBackground = 'toolbar-background';
 const _kOptionToolbarForeground = 'toolbar-foreground';
 const _kOptionToolbarOpacity = 'toolbar-opacity';
+const _kOptionToolbarFloatingAlignment = 'toolbar-floating-alignment';
 
 const Map<String, Color> kToolbarBackgroundColors = {
   'theme': Color(0xFF2196F3),
@@ -48,6 +49,7 @@ class ToolbarSettings extends ChangeNotifier {
   String _backgroundStyle = 'theme';
   String _iconStyle = 'white';
   int _opacity = 100;
+  double _floatingAlignment = 0;
 
   bool get showDisplaySettings => _showDisplaySettings;
   bool get showKeyboard => _showKeyboard;
@@ -58,6 +60,7 @@ class ToolbarSettings extends ChangeNotifier {
   String get backgroundStyle => _backgroundStyle;
   String get iconStyle => _iconStyle;
   int get opacity => _opacity;
+  double get floatingAlignment => _floatingAlignment;
   Color? get backgroundOverride => _backgroundStyle == 'theme'
       ? null
       : kToolbarBackgroundColors[_backgroundStyle];
@@ -86,6 +89,9 @@ class ToolbarSettings extends ChangeNotifier {
     _iconStyle = kToolbarIconColors.containsKey(fg) ? fg : 'white';
     _opacity =
         (int.tryParse(read(_kOptionToolbarOpacity)) ?? 100).clamp(30, 100);
+    _floatingAlignment =
+        (double.tryParse(read(_kOptionToolbarFloatingAlignment)) ?? 0)
+            .clamp(-1.0, 1.0);
     notifyListeners();
   }
 
@@ -129,6 +135,13 @@ class ToolbarSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setFloatingAlignment(double value) async {
+    final normalized = value.clamp(-1.0, 1.0).toDouble();
+    await _writer?.call(_kOptionToolbarFloatingAlignment, '$normalized');
+    _floatingAlignment = normalized;
+    notifyListeners();
+  }
+
   Future<void> restoreDefaults() async {
     await setShowDisplaySettings(true);
     await setShowKeyboard(true);
@@ -139,5 +152,6 @@ class ToolbarSettings extends ChangeNotifier {
     await setBackgroundStyle('theme');
     await setIconStyle('white');
     await setOpacity(100);
+    await setFloatingAlignment(0);
   }
 }

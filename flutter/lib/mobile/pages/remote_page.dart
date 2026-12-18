@@ -101,6 +101,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _iosKeyboardWorkaroundTimer;
 
   final _blockableOverlayState = BlockableOverlayState();
+  double? _floatingDragDx;
 
   final keyboardVisibilityController = KeyboardVisibilityController();
   late final StreamSubscription<bool> keyboardSubscription;
@@ -615,6 +616,30 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
+  double _floatingToolbarWidth(
+      double available, ToolbarSettings toolbar, FfiModel ffiModel) {
+    var buttons = 1;
+    if (toolbar.showDisplaySettings &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
+            'Y') {
+      buttons++;
+    }
+    if (!(isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard)) {
+      if (toolbar.showKeyboard) buttons++;
+      if (toolbar.showInputMode &&
+          (gFFI.ffiModel.isPeerAndroid ||
+              bind.mainGetBuildinOption(
+                      key: kOptionHideToolbarKeyboardSettings) !=
+                  'Y')) {
+        buttons++;
+      }
+    }
+    if (!isWeb && toolbar.showChat) buttons++;
+    if (isAndroid && toolbar.showOrientation) buttons++;
+    buttons += 2;
+    return (20 + buttons * 48.0).clamp(132.0, available).toDouble();
+  }
+
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
@@ -739,15 +764,57 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       ),
     );
     if (!toolbar.floatingToolbar) return bar;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      child: Material(
-        elevation: 8,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        color: (toolbar.backgroundOverride ?? MyTheme.accent)
-            .withOpacity(toolbar.opacityFactor),
-        child: SizedBox(height: 58, child: bar.child),
+    final screenWidth = MediaQuery.of(context).size.width;
+    final barWidth = _floatingToolbarWidth(screenWidth - 24, toolbar, ffiModel);
+    final maxOffset =
+        ((screenWidth - barWidth) / 2 - 12).clamp(0.0, double.infinity);
+    final offset = (_floatingDragDx ?? toolbar.floatingAlignment * maxOffset)
+        .clamp(-maxOffset, maxOffset);
+    return SizedBox(
+      width: screenWidth,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Transform.translate(
+            offset: Offset(offset, 0),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragUpdate: maxOffset <= 0
+                  ? null
+                  : (details) {
+                      setState(() {
+                        _floatingDragDx = (offset + details.delta.dx)
+                            .clamp(-maxOffset, maxOffset)
+                            .toDouble();
+                      });
+                    },
+              onHorizontalDragEnd: maxOffset <= 0
+                  ? null
+                  : (_) async {
+                      final side = offset >= 0 ? 1.0 : -1.0;
+                      _floatingDragDx = null;
+                      await toolbar.setFloatingAlignment(side);
+                    },
+              onHorizontalDragCancel: () {
+                _floatingDragDx = null;
+                setState(() {});
+              },
+              child: SizedBox(
+                width: barWidth,
+                height: 58,
+                child: Material(
+                  elevation: 8,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  color: (toolbar.backgroundOverride ?? MyTheme.accent)
+                      .withOpacity(toolbar.opacityFactor),
+                  child: bar.child,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

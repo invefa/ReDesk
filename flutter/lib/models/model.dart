@@ -2469,7 +2469,7 @@ class CanvasModel with ChangeNotifier {
     _x = (size.width - displayWidth * _scale) / 2;
     _y = (size.height - displayHeight * _scale) / 2;
     if (isMobile) {
-      if (PointerFollowSettings.instance.deadZoneFraction > 0) {
+      if (PointerFollowSettings.instance.effectiveInset > 0) {
         _keepCursorWithinFollowZone();
       } else {
         _moveToCenterCursor();
@@ -2771,7 +2771,7 @@ class CanvasModel with ChangeNotifier {
     // _y_2 = focalPoint.dy - adjust - (focalPoint.dy - _y_1 - adjust) / s1 * s2
     _y = focalPoint.dy - adjust - (focalPoint.dy - _y - adjust) / s * _scale;
     if (isMobile) {
-      if (PointerFollowSettings.instance.deadZoneFraction > 0) {
+      if (PointerFollowSettings.instance.effectiveInset > 0) {
         _keepCursorWithinFollowZone();
       }
       isMobileCanvasChanged = true;
@@ -2858,17 +2858,17 @@ class CanvasModel with ChangeNotifier {
   void _keepCursorWithinFollowZone() {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
-    final fraction = PointerFollowSettings.instance.deadZoneFraction;
+    final inset = PointerFollowSettings.instance.effectiveInset;
     final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
     final imageRect = parent.target?.ffiModel.rect;
     if (imageRect == null) return;
     final minX = _size.width + (imageRect.left - imageRect.right) * _scale;
     final minY = _size.height + (imageRect.top - imageRect.bottom) * _scale;
-    final clamped = clampCanvasToFollowZone(
+    final clamped = clampCanvasToInsetZone(
       canvasOffset: Offset(_x, _y),
       cursorViewportPosition: cursorPosition,
       viewport: _size,
-      fraction: fraction,
+      inset: inset,
       constrainX: minX < 0,
       constrainY: minY < 0,
     );

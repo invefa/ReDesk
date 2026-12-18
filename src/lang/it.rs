@@ -907,5 +907,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Higher tolerance accepts more uneven finger movement before deciding that a pinch is zoom.", ""),
         ("Velocity scrolling", ""),
         ("Scroll faster with quicker drags and coast briefly after release.", ""),
+        ("Pointer edge inset", ""),
+        ("Move the view when the pointer crosses this inset from any edge. The pointer keeps an additional 8 dp margin.", ""),
    ].iter().cloned().collect();
 }
