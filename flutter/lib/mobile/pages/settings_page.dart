@@ -809,7 +809,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final disabledSettings = bind.isDisableSettings();
     final hideSecuritySettings =
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
-    final settings = SettingsList(
+    final settings = RdSettingsList(
       sections: [
         if (show('关于 ReDesk')) customClientSection,
         if (show('第三方服务') && !bind.isDisableAccount())
@@ -1373,7 +1373,7 @@ class __DisplayPageState extends State<_DisplayPage> {
         title: Text(translate('Display Settings')),
         centerTitle: true,
       ),
-      body: SettingsList(sections: [
+      body: RdSettingsList(sections: [
         SettingsSection(
           tiles: [
             _getPopupDialogRadioEntry(

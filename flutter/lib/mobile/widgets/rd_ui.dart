@@ -1,3 +1,4 @@
+import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
 
 class RdSection extends StatelessWidget {
@@ -147,3 +148,146 @@ class _PreviewState extends State<RdPreview> {
                     inset: 16)
               ]))));
 }
+
+class RdSettingsList extends StatelessWidget {
+  const RdSettingsList({super.key, required this.sections});
+  final List<AbstractSettingsSection> sections;
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ColoredBox(
+        color: dark ? const Color(0xff15181e) : const Color(0xfff8f9fc),
+        child: ListView(
+            padding: const EdgeInsets.only(top: 4, bottom: 32),
+            children: [
+              for (final section in sections)
+                if (section is SettingsSection) ...[
+                  if (section.tiles.isNotEmpty)
+                    RdSection(
+                        section.title is Text
+                            ? (section.title as Text).data ?? ''
+                            : '',
+                        [
+                          for (final tile in section.tiles)
+                            if (tile is SettingsTile)
+                              _RdSetting(tile, key: tile.key)
+                            else if (tile is CustomSettingsTile)
+                              tile.child
+                            else
+                              tile
+                        ])
+                ] else if (section is CustomSettingsSection)
+                  section.child
+                else
+                  section
+            ]));
+  }
+}
+
+class _RdSetting extends StatelessWidget {
+  const _RdSetting(this.tile, {super.key});
+  final SettingsTile tile;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final toggle = tile.onToggle;
+    final press = tile.onPressed;
+    final isSwitch = tile.tileType == SettingsTileType.switchTile;
+    final active =
+        tile.enabled && (!isSwitch || toggle != null || press != null);
+    final value = tile.initialValue ?? false;
+    final trailing = tile.trailing;
+    final inline = trailing is Icon;
+    final secondary = theme.textTheme.bodySmall!.copyWith(
+        fontSize: 13,
+        height: 1.45,
+        color: theme.colorScheme.onSurface.withOpacity(.65));
+    return InkWell(
+        onTap: !active
+            ? null
+            : press != null
+                ? () => press(context)
+                : toggle != null
+                    ? () => toggle(!value)
+                    : null,
+        child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    if (tile.leading != null) ...[
+                      IconTheme.merge(
+                          data: const IconThemeData(size: 21),
+                          child: tile.leading!),
+                      const SizedBox(width: 12)
+                    ],
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          DefaultTextStyle(
+                              style: theme.textTheme.bodyLarge!.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: active
+                                      ? theme.colorScheme.onSurface
+                                      : theme.disabledColor),
+                              child: tile.title),
+                          if (tile.value != null)
+                            DefaultTextStyle(
+                                style: secondary, child: tile.value!)
+                        ])),
+                    if (isSwitch)
+                      Switch.adaptive(
+                          value: value,
+                          activeColor: tile.activeSwitchColor,
+                          onChanged: active && toggle != null
+                              ? (v) => toggle(v)
+                              : null)
+                    else if (inline)
+                      IconTheme.merge(
+                          data: const IconThemeData(size: 16), child: trailing)
+                    else if (press != null && trailing == null)
+                      const Icon(Icons.chevron_right, size: 18)
+                  ]),
+                  if (tile.description != null)
+                    Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: DefaultTextStyle(
+                            style: secondary, child: tile.description!)),
+                  if (trailing != null && !inline) trailing
+                ])));
+  }
+}
+
+Future<T?> rdSheet<T>(
+        {required BuildContext context,
+        required WidgetBuilder builder,
+        bool isScrollControlled = true,
+        bool useSafeArea = true}) =>
+    showModalBottomSheet<T>(
+        context: context,
+        useSafeArea: useSafeArea,
+        isScrollControlled: isScrollControlled,
+        showDragHandle: true,
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xff1f232b)
+            : Colors.white,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+        builder: (ctx) => Theme(
+            data: Theme.of(ctx).copyWith(
+                visualDensity: VisualDensity.compact,
+                listTileTheme: const ListTileThemeData(
+                    dense: true,
+                    minLeadingWidth: 20,
+                    horizontalTitleGap: 10,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                    minVerticalPadding: 6),
+                chipTheme: Theme.of(ctx).chipTheme.copyWith(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
+            child: Builder(builder: builder)));

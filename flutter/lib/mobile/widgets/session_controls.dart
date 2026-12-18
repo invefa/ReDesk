@@ -1,3 +1,4 @@
+import 'rd_ui.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 
@@ -42,76 +43,80 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
     for (var i = 0; i < 10; i++) 'Numpad$i',
     ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('')
   ];
-  return showModalBottomSheet<String>(
+  return rdSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => StatefulBuilder(
-          builder: (context, refresh) => FractionallySizedBox(
-              heightFactor: 0.85,
-              child: ListView(padding: const EdgeInsets.all(16), children: [
-                if (keyboard)
-                  Wrap(spacing: 6, children: [
-                    for (final k in [
-                      'Ctrl',
-                      'Alt',
-                      'Shift',
-                      'Win',
-                      '空白',
-                      '分隔线',
-                      '切换布局',
-                      '收起',
-                      '输入法',
-                      '固定',
-                      '设置',
-                      'PrtScr',
-                      'Pause',
-                      'ScrollLock',
-                      'Menu',
-                      '[',
-                      ']',
-                      '{',
-                      '}',
-                      ';',
-                      '/',
-                      ',',
-                      '.'
+          builder: (context, refresh) => ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .78),
+              child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                  children: [
+                    if (keyboard)
+                      Wrap(spacing: 6, children: [
+                        for (final k in [
+                          'Ctrl',
+                          'Alt',
+                          'Shift',
+                          'Win',
+                          '空白',
+                          '分隔线',
+                          '切换布局',
+                          '收起',
+                          '输入法',
+                          '固定',
+                          '设置',
+                          'PrtScr',
+                          'Pause',
+                          'ScrollLock',
+                          'Menu',
+                          '[',
+                          ']',
+                          '{',
+                          '}',
+                          ';',
+                          '/',
+                          ',',
+                          '.'
+                        ])
+                          ActionChip(
+                              label: Text(k),
+                              onPressed: () => Navigator.pop(context, k))
+                      ]),
+                    Wrap(spacing: 6, children: [
+                      for (final e in _labels.entries)
+                        if (!keyboard || e.key != 'dragLock')
+                          ActionChip(
+                              label: Text(e.value),
+                              onPressed: () => Navigator.pop(context, e.key))
+                    ]),
+                    const ListTile(
+                        title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
+                    Wrap(spacing: 6, children: [
+                      for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
+                        FilterChip(
+                            label: Text(key),
+                            selected: modifiers.contains(key),
+                            onSelected: (v) => refresh(() {
+                                  if (v) {
+                                    modifiers.add(key);
+                                  } else {
+                                    modifiers.remove(key);
+                                  }
+                                }))
+                    ]),
+                    const Divider(),
+                    Wrap(spacing: 6, children: [
+                      for (final key in keys)
+                        ActionChip(
+                            label: Text(key),
+                            onPressed: () => Navigator.pop(
+                                context, [...modifiers, key].join('+')))
                     ])
-                      ActionChip(
-                          label: Text(k),
-                          onPressed: () => Navigator.pop(context, k))
-                  ]),
-                Wrap(spacing: 6, children: [
-                  for (final e in _labels.entries)
-                    if (!keyboard || e.key != 'dragLock')
-                      ActionChip(
-                          label: Text(e.value),
-                          onPressed: () => Navigator.pop(context, e.key))
-                ]),
-                const ListTile(
-                    title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
-                Wrap(spacing: 6, children: [
-                  for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
-                    FilterChip(
-                        label: Text(key),
-                        selected: modifiers.contains(key),
-                        onSelected: (v) => refresh(() {
-                              if (v) {
-                                modifiers.add(key);
-                              } else {
-                                modifiers.remove(key);
-                              }
-                            }))
-                ]),
-                const Divider(),
-                Wrap(spacing: 6, children: [
-                  for (final key in keys)
-                    ActionChip(
-                        label: Text(key),
-                        onPressed: () => Navigator.pop(
-                            context, [...modifiers, key].join('+')))
-                ])
-              ]))));
+                  ]))));
 }
 
 Future<void> showSessionControls(BuildContext context, FFI ffi,
@@ -121,12 +126,13 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
     await showKeyboardEditor(context, pad);
     return;
   }
-  await showModalBottomSheet<void>(
+  await rdSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (context) => FractionallySizedBox(
-          heightFactor: 0.8,
+      builder: (context) => ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .76),
           child: ListenableBuilder(
               listenable: pad,
               builder: (context, _) {
@@ -163,6 +169,7 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                   pad.setShowDrag
                 ];
                 return ListView(
+                    shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       ListTile(

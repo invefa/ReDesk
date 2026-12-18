@@ -83,7 +83,7 @@ Future<void> showKeyboardEditor(
   final List profiles = data['profiles'];
   var mode = pad.keyboardMode;
   var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
-  await showModalBottomSheet<void>(
+  await rdSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -105,6 +105,10 @@ Future<void> showKeyboardEditor(
                   context: context,
                   builder: (dialog) => StatefulBuilder(
                       builder: (dialog, update) => AlertDialog(
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16)),
+                              insetPadding: const EdgeInsets.symmetric(
+                                  horizontal: 18, vertical: 16),
                               title: Text(key['key']),
                               content: SingleChildScrollView(
                                   child: Column(

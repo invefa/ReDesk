@@ -185,4 +185,16 @@ void main() {
     expect(toolbar.floatingToolbar, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('narrow dark settings keep the pointer control usable',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        home: const TouchGestureSettingsPage(section: '显示与画面')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Slider), findsWidgets);
+  });
 }

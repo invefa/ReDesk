@@ -157,7 +157,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final media = MediaQuery.of(context);
     final bottom =
         overlay.size.height - media.viewInsets.bottom - media.padding.bottom;
-    final height = (count * 48.0 + 16).clamp(
+    final height = (count * 40.0 + 16).clamp(
         0.0, (bottom - media.padding.top - 16).clamp(0.0, double.infinity));
     final y = rect.bottom + height <= bottom
         ? rect.bottom
@@ -1336,20 +1336,27 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       ...mobileActionMenus
           .asMap()
           .entries
-          .map((e) =>
-              PopupMenuItem<int>(child: e.value.getChild(), value: e.key))
+          .map((e) => PopupMenuItem<int>(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: e.value.getChild(),
+              value: e.key))
           .toList(),
       if (mobileActionMenus.isNotEmpty) PopupMenuDivider(),
       ...menus
           .asMap()
           .entries
           .map((e) => PopupMenuItem<int>(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: e.value.getChild(),
               value: e.key + mobileActionMenus.length))
           .toList(),
     ];
     () async {
       var index = await showMenu(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        constraints: const BoxConstraints(minWidth: 140, maxWidth: 272),
         context: context,
         position: _menuPosition(_actionsKey, more.length),
         items: more,
@@ -1433,11 +1440,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final menuItems = menus
         .asMap()
         .entries
-        .map((e) => PopupMenuItem<int>(child: e.value.getChild(), value: e.key))
+        .map((e) => PopupMenuItem<int>(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: e.value.getChild(),
+            value: e.key))
         .toList();
     Future.delayed(Duration.zero, () async {
       if (!mounted || _chatKey.currentContext == null) return;
       var index = await showMenu(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        constraints: const BoxConstraints(minWidth: 140, maxWidth: 272),
         context: context,
         position: _menuPosition(_chatKey, menuItems.length),
         items: menuItems,

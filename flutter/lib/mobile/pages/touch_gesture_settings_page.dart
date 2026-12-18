@@ -1,3 +1,4 @@
+import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/gesture_labels.dart';
@@ -110,6 +111,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       builder: (dialogContext) {
         final theme = Theme.of(dialogContext);
         return SimpleDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          titleTextStyle: theme.textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
           title: Text(title),
           children: [
             for (final choice in choices)
@@ -127,7 +132,15 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                           : theme.hintColor,
                     ),
                     const SizedBox(width: 12),
-                    Expanded(child: Text(choice.label)),
+                    Expanded(
+                        child: Text(choice.label,
+                            style: TextStyle(
+                                color: choice.value == current
+                                    ? theme.colorScheme.primary
+                                    : null,
+                                fontWeight: choice.value == current
+                                    ? FontWeight.w600
+                                    : FontWeight.normal))),
                   ],
                 ),
               ),
@@ -234,7 +247,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       appBar: AppBar(
         title: Text(widget.section ?? translateGesture('ReDesk customization')),
       ),
-      body: SettingsList(
+      body: RdSettingsList(
         sections: [
           if (widget.section == '显示与画面')
             SettingsSection(tiles: [
