@@ -610,9 +610,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   ],
                 )),
               )),
-              if (floatingToolbar && gFFI.ffiModel.pi.isSet.isTrue)
-                Obx(() =>
-                    _floatingOverlayWidget(Provider.of<FfiModel>(context))),
             ],
           ),
         ));
@@ -1001,6 +998,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             ffi: gFFI,
           ),
         FloatingControlPad(ffi: gFFI),
+        Obx(() => _floatingOverlayWidget(Provider.of<FfiModel>(context))),
       ]);
 
   Widget getBodyForMobile() {
