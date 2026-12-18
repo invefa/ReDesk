@@ -10,6 +10,32 @@ class _Store {
 }
 
 void main() {
+  test('custom actions survive reload and reset by orientation', () async {
+    final data = <String, String>{};
+    ControlPadSettings load() => ControlPadSettings()
+      ..configureStorage(
+          reader: (k) => data[k] ?? '',
+          writer: (k, v) async {
+            data[k] = v;
+          })
+      ..load();
+    final pad = load();
+    await pad.editButton(null, 'Ctrl+Shift+Z');
+    await pad.setButtonPosition(6, 0.3, 0.5);
+    await pad.setButtonPosition(6, 0.8, 0.7, landscape: true);
+    await pad.setKeys(['F3', 'Alt+Tab']);
+    await pad.setLocked(false);
+    final restored = load();
+    expect(restored.locked, isFalse);
+    expect(restored.commandAt(6), 'Ctrl+Shift+Z');
+    expect(restored.keys, ['F3', 'Alt+Tab']);
+    await restored.resetPositions(true);
+    expect(load().savedPosition(6, true), isNull);
+    expect(load().savedPosition(6, false)?.dx, 0.3);
+    await restored.editButton(6, null);
+    expect(load().custom, isEmpty);
+  });
+
   test('control pad defaults are opt-in with all actions visible', () {
     final settings = ControlPadSettings();
     settings.load();

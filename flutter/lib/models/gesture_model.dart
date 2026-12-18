@@ -23,7 +23,7 @@ const kGestureScrollSpeedChoices = <double>[
   2.0,
   3.0,
 ];
-const kGestureScrollDistanceChoices = <double>[6.0, 12.0, 18.0, 24.0];
+const kGestureScrollDistanceChoices = <double>[2.0, 4.0, 6.0, 12.0, 18.0, 24.0];
 const kGestureScrollToleranceChoices = <double>[0.10, 0.15, 0.20, 0.25, 0.30];
 
 enum ScrollAxis { vertical, horizontal, both }
@@ -60,7 +60,7 @@ class TouchGestureSettings extends ChangeNotifier {
   bool _canvasEnabled = true;
   GestureTapAction _tapAction = GestureTapAction.left;
   GestureLongPressAction _longPressAction = GestureLongPressAction.right;
-  double _scrollStartDistance = 6.0;
+  double _scrollStartDistance = 2.0;
   double _scrollTolerance = 0.20;
   bool _velocityScrollEnabled = true;
 
@@ -125,7 +125,7 @@ class TouchGestureSettings extends ChangeNotifier {
     );
     final distance = double.tryParse(read(_kOptionGestureScrollDistance));
     _scrollStartDistance =
-        kGestureScrollDistanceChoices.contains(distance) ? distance! : 6.0;
+        kGestureScrollDistanceChoices.contains(distance) ? distance! : 2.0;
     final tolerance = double.tryParse(read(_kOptionGestureScrollTolerance));
     _scrollTolerance =
         tolerance != null && tolerance >= 0.05 && tolerance <= 0.40
@@ -212,7 +212,7 @@ class TouchGestureSettings extends ChangeNotifier {
     await setCanvasGesturesEnabled(true);
     await setTapAction(GestureTapAction.left);
     await setLongPressAction(GestureLongPressAction.right);
-    await setScrollStartDistance(6.0);
+    await setScrollStartDistance(2.0);
     await setScrollTolerance(0.20);
     await setVelocityScrollEnabled(true);
   }

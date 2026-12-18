@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -89,6 +90,8 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
 /// mouseMode only:
 ///   DoubleFiner -> right click
 ///   HoldDrag -> left drag
+final padMouseHeld = Expando<bool>();
+
 enum _TwoFingerMode { undecided, scroll, zoom }
 
 class _RawTouchGestureDetectorRegionState
@@ -180,10 +183,13 @@ class _RawTouchGestureDetectorRegionState
 
   @override
   Widget build(BuildContext context) {
-    return RawGestureDetector(
-      child: widget.child,
-      gestures: makeGestures(context),
-    );
+    return _PadDragSurface(
+        input: inputModel,
+        ffi: ffi,
+        child: RawGestureDetector(
+          child: widget.child,
+          gestures: makeGestures(context),
+        ));
   }
 
   bool isNotTouchBasedDevice() {
@@ -554,8 +560,11 @@ class _RawTouchGestureDetectorRegionState
     if (d.scale <= 0 || !d.scale.isFinite) return;
     if (dualTwoFinger && _twoFingerMode != _TwoFingerMode.zoom) {
       final deciding = _twoFingerMode == _TwoFingerMode.undecided;
-      _twoFingerDelta += d.focalPointDelta;
-      final pinch = recognizer.pinchRatio(gestureSettings.scrollTolerance);
+      _twoFingerDelta =
+          deciding ? recognizer.parallelTravel : d.focalPointDelta;
+      final pinch = deciding
+          ? recognizer.pinchRatio(gestureSettings.scrollTolerance)
+          : 1.0;
       if (pinch != 1) {
         _twoFingerMode = _TwoFingerMode.zoom;
         _scrollAccumulator.reset();
@@ -566,7 +575,8 @@ class _RawTouchGestureDetectorRegionState
         return;
       }
       if (deciding &&
-          _twoFingerDelta.distance < gestureSettings.scrollStartDistance)
+          (_twoFingerDelta == Offset.zero ||
+              _twoFingerDelta.distance < gestureSettings.scrollStartDistance))
         return;
       final delta = _twoFingerDelta;
       _twoFingerDelta = Offset.zero;
@@ -873,4 +883,52 @@ class CameraRawPointerMouseRegion extends StatelessWidget {
       ),
     );
   }
+}
+
+// Route a canvas pointer that starts during a button hold exclusively to movement.
+class _PadDragSurface extends StatelessWidget {
+  const _PadDragSurface(
+      {required this.input, required this.ffi, required this.child});
+  final InputModel input;
+  final FFI ffi;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      Stack(fit: StackFit.passthrough, children: [
+        child,
+        Positioned.fill(
+            child: _HoldHitTest(
+                input: input,
+                child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerMove: (e) {
+                      if (input.relativeMouseMode.value) {
+                        input.sendMobileRelativeMouseMove(
+                            e.delta.dx, e.delta.dy);
+                      } else {
+                        ffi.cursorModel
+                            .updatePan(e.delta, e.localPosition, false);
+                      }
+                    })))
+      ]);
+}
+
+class _HoldHitTest extends SingleChildRenderObjectWidget {
+  const _HoldHitTest({required this.input, required super.child});
+  final InputModel input;
+  @override
+  _HoldRenderBox createRenderObject(BuildContext context) =>
+      _HoldRenderBox(input);
+  @override
+  void updateRenderObject(BuildContext context, _HoldRenderBox box) {
+    box.input = input;
+  }
+}
+
+class _HoldRenderBox extends RenderProxyBox {
+  _HoldRenderBox(this.input);
+  InputModel input;
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      padMouseHeld[input] == true && super.hitTest(result, position: position);
 }

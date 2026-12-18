@@ -2361,15 +2361,12 @@ class CanvasModel with ChangeNotifier {
       w = w - mediaData.padding.left - mediaData.padding.right;
       // Vertically, subtract the bottom keyboard inset (viewInsets.bottom) and any
       // bottom overlay (e.g. key-help tools) so the canvas is not covered.
-      h = h -
-          mediaData.viewInsets.bottom -
-          (parent.target?.cursorModel.keyHelpToolsRectToAdjustCanvas?.bottom ??
-              0);
+      h = h - mediaData.viewInsets.bottom - getAdjustY();
       // Orientation-specific handling:
       //  - Portrait: additionally subtract top padding (e.g. status bar / notch)
       //  - Landscape: does not subtract mediaData.padding.top/bottom (home indicator auto-hides)
       final isPortrait = size.height > size.width;
-      if (isPortrait) {
+      if (isPortrait || mediaData.padding.top > 0) {
         // In portrait mode, subtract the top safe-area padding (e.g. status bar / notch)
         // so the remote image is not truncated, while keeping the bottom inset to avoid
         // introducing unnecessary blank space around the canvas.
@@ -2853,7 +2850,7 @@ class CanvasModel with ChangeNotifier {
     _timerMobileFocusCanvasCursor =
         Timer(Duration(milliseconds: 100), () async {
       updateSize();
-      _resetCanvasOffset(getDisplayWidth(), getDisplayHeight());
+      _keepCursorWithinFollowZone();
       notifyListeners();
     });
   }
@@ -2869,7 +2866,7 @@ class CanvasModel with ChangeNotifier {
     _timerMobileFocusCanvasCursor?.cancel();
     final targetOffset = _offsetBeforeMobileSoftKeyboard;
     final targetScale = _scaleBeforeMobileSoftKeyboard;
-    if (targetOffset == null || targetScale == null) {
+    if (targetOffset == null || targetScale == null || isMobileCanvasChanged) {
       return;
     }
     _timerMobileRestoreCanvasOffset = Timer(Duration(milliseconds: 100), () {
@@ -2888,7 +2885,12 @@ class CanvasModel with ChangeNotifier {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
     final overlay = SessionOverlayState.instance;
-    if (overlay.toolbarRect == null &&
+    final blocked = cursorModel.blockedRects;
+    final keyboard = cursorModel.lastKeyboardIsVisible ||
+        cursorModel.keyHelpToolsRectToAdjustCanvas != null;
+    if (!keyboard &&
+        blocked.isEmpty &&
+        overlay.toolbarRect == null &&
         PointerFollowSettings.instance.effectiveInset <= 0) {
       return;
     }
@@ -2923,6 +2925,41 @@ class CanvasModel with ChangeNotifier {
     var nextY = clamped.dy;
     if (minX < 0) nextX = nextX.clamp(minX, 0.0);
     if (minY < 0) nextY = nextY.clamp(minY, 0.0);
+    final adjust = getAdjustY();
+    final obstacles = [
+      for (final rect in blocked) rect,
+      if (overlay.toolbarRect != null)
+        overlay.toolbarRect!.translate(
+            -MediaQueryData.fromView(ui.window).padding.left,
+            -adjust - MediaQueryData.fromView(ui.window).padding.top)
+    ];
+    final target = cursorPosition + Offset(nextX - _x, nextY - _y);
+    if (obstacles.any((r) => r.contains(target))) {
+      final xs = {target.dx};
+      final ys = {target.dy};
+      for (final rect in obstacles) {
+        xs.addAll([rect.left - 8, rect.right + 8]);
+        ys.addAll([rect.top - 8, rect.bottom + 8]);
+      }
+      Offset? best;
+      var score = double.infinity;
+      for (final x in xs) {
+        for (final y in ys) {
+          final point = Offset(x, y);
+          if (!(Offset.zero & _size).contains(point) ||
+              obstacles.any((r) => r.contains(point))) continue;
+          final distance = (point - target).distanceSquared;
+          if (distance < score) {
+            best = point;
+            score = distance;
+          }
+        }
+      }
+      if (best != null) {
+        nextX += best.dx - target.dx;
+        nextY += best.dy - target.dy;
+      }
+    }
     final changed = _x != nextX || _y != nextY;
     _x = nextX;
     _y = nextY;
@@ -3233,8 +3270,7 @@ class CursorModel with ChangeNotifier {
 
   bool get lastKeyboardIsVisible => _lastKeyboardIsVisible;
 
-  Rect? get keyHelpToolsRectToAdjustCanvas =>
-      _lastKeyboardIsVisible ? _keyHelpToolsRect : null;
+  Rect? get keyHelpToolsRectToAdjustCanvas => _keyHelpToolsRect;
   // The blocked rect is used to block the pointer/touch events in the remote page.
   final List<Rect> _blockedRects = [];
   // Used in shouldBlock().
@@ -3252,6 +3288,8 @@ class CursorModel with ChangeNotifier {
   set blockEvents(bool v) => _blockEvents = v;
 
   keyHelpToolsVisibilityChanged(Rect? rect, bool keyboardIsVisible) {
+    if (_keyHelpToolsRect == rect &&
+        _lastKeyboardIsVisible == keyboardIsVisible) return;
     _keyHelpToolsRect = rect;
     if (rect == null) {
       _lastIsBlocked = false;
@@ -3264,13 +3302,13 @@ class CursorModel with ChangeNotifier {
     if (isMobile && _lastKeyboardIsVisible != keyboardIsVisible) {
       if (keyboardIsVisible) {
         parent.target?.canvasModel.saveMobileOffsetBeforeSoftKeyboard();
-        parent.target?.canvasModel.mobileFocusCanvasCursor();
         parent.target?.canvasModel.isMobileCanvasChanged = false;
       } else {
         parent.target?.canvasModel.restoreMobileOffsetAfterSoftKeyboard();
       }
     }
     _lastKeyboardIsVisible = keyboardIsVisible;
+    if (isMobile) parent.target?.canvasModel.mobileFocusCanvasCursor();
   }
 
   addBlockedRect(Rect rect) {

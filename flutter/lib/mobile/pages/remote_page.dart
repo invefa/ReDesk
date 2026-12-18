@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../widgets/session_controls.dart';
+import '../../models/control_pad_settings.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -94,8 +96,77 @@ class RemotePage extends StatefulWidget {
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _timer;
+  Timer? _immersiveTimer;
+  Timer? _backWindow;
+  final _actionsKey = GlobalKey();
+  final _chatKey = GlobalKey();
+  final _pad = ControlPadSettings.instance;
+  final _panelHeight = ValueNotifier<double>(0);
+  void _panelChanged(double height) {
+    if (mounted) _panelHeight.value = height;
+  }
+
+  void _restoreImmersive() {
+    _immersiveTimer?.cancel();
+    if (!isAndroid) return;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _immersiveTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted)
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    });
+  }
+
+  void _handleBack() {
+    if (keyboardVisibilityController.isVisible) {
+      _mobileFocusNode.unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
+      return;
+    }
+    if (_showGestureHelp) {
+      _updateToolbar(() => _showGestureHelp = false);
+      return;
+    }
+    if (!_pad.locked && _pad.enabled) {
+      _pad.setLocked(true);
+      return;
+    }
+    if (_backWindow?.isActive == true) {
+      _backWindow?.cancel();
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      clientClose(sessionId, gFFI);
+      return;
+    }
+    const window = Duration(seconds: 2);
+    _backWindow = Timer(window, () {
+      _backWindow = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('再按一次返回，确认退出远程会话'),
+        duration: window,
+        behavior: SnackBarBehavior.floating));
+  }
+
+  RelativeRect _menuPosition(GlobalKey key, int count) {
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
+    final button = key.currentContext!.findRenderObject() as RenderBox;
+    final rect =
+        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
+    final media = MediaQuery.of(context);
+    final bottom =
+        overlay.size.height - media.viewInsets.bottom - media.padding.bottom;
+    final height = (count * 48.0 + 16).clamp(
+        0.0, (bottom - media.padding.top - 16).clamp(0.0, double.infinity));
+    final y = rect.bottom + height <= bottom
+        ? rect.bottom
+        : (rect.top - height).clamp(media.padding.top, double.infinity);
+    return RelativeRect.fromRect(
+        Rect.fromLTWH(rect.left, y, rect.width, 0), Offset.zero & overlay.size);
+  }
+
   bool _showBar = !isWebDesktop;
   bool _showGestureHelp = false;
+  bool _tuckToolbar = false;
   String _value = '';
   Orientation? _currentOrientation;
   final _uniqueKey = UniqueKey();
@@ -198,6 +269,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   @override
   Future<void> dispose() async {
     _orientationTimer?.cancel();
+    _backWindow?.cancel();
+    _immersiveTimer?.cancel();
+    _timer?.cancel();
+    _panelHeight.dispose();
     _toolbarRevision.dispose();
     _toolbarSettings.removeListener(_onToolbarSettingsChanged);
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
@@ -243,7 +318,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _restoreImmersive();
       trySyncClipboard();
+    } else {
+      _backWindow?.cancel();
     }
   }
 
@@ -301,8 +379,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       );
 
   void onSoftKeyboardChanged(bool visible) {
+    if (!mounted) return;
+    _restoreImmersive();
+    _tuckToolbar = visible;
     if (!visible) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       // [pi.version.isNotEmpty] -> check ready or not, avoid login without soft-keyboard
       if (gFFI.chatModel.chatWindowOverlayEntry == null &&
           gFFI.ffiModel.pi.version.isNotEmpty) {
@@ -328,13 +408,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       _iosKeyboardWorkaroundTimer = null;
       _timer?.cancel();
       _timer = Timer(kMobileDelaySoftKeyboardFocus, () {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-            overlays: SystemUiOverlay.values);
-        _mobileFocusNode.requestFocus();
+        if (mounted && _showEdit && !gFFI.chatModel.inputNode.hasFocus)
+          _mobileFocusNode.requestFocus();
       });
     }
-    // update for Scaffold
-    setState(() {});
+    _updateToolbar(() {});
   }
 
   void _handleIOSSoftKeyboardInput(String newValue) {
@@ -480,21 +558,25 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _openKeyboardUnlocked() {
     inputModel.keyboardInputAllowed = true;
+    if (_pad.keyboardMode == 'panel') {
+      _updateToolbar(() => _showGestureHelp = !_showGestureHelp);
+      return;
+    }
+    _showGestureHelp = false;
     gFFI.invokeMethod("enable_soft_keyboard", true);
     // destroy first, so that our _value trick can work
     _value = initText;
     _textController.text = _value;
-    setState(() => _showEdit = false);
+    _updateToolbar(() => _showEdit = false);
     _timer?.cancel();
     _timer = Timer(kMobileDelaySoftKeyboard, () {
       // show now, and sleep a while to requestFocus to
       // make sure edit ready, so that keyboard won't show/hide/show/hide happen
-      setState(() => _showEdit = true);
+      _updateToolbar(() => _showEdit = true);
       _timer?.cancel();
       _timer = Timer(kMobileDelaySoftKeyboardFocus, () {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-            overlays: SystemUiOverlay.values);
-        _mobileFocusNode.requestFocus();
+        if (mounted && _showEdit && !gFFI.chatModel.inputNode.hasFocus)
+          _mobileFocusNode.requestFocus();
       });
     });
   }
@@ -521,10 +603,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final showActionButton = !floatingToolbar &&
         (!_showBar || keyboardIsVisible || _showGestureHelp);
 
-    return WillPopScope(
-        onWillPop: () async {
-          clientClose(sessionId, gFFI);
-          return false;
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, result) {
+          if (!popped) _handleBack();
         },
         child: Scaffold(
           extendBody: false,
@@ -557,28 +639,29 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       }
                     });
                   }),
-          bottomNavigationBar: floatingToolbar && !_showGestureHelp
-              ? null
-              : Obx(() => Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      gFFI.ffiModel.pi.isSet.isTrue &&
-                              gFFI.ffiModel.waitForFirstImage.isTrue
-                          ? emptyOverlay(MyTheme.canvasColor)
-                          : () {
-                              gFFI.ffiModel.tryShowAndroidActionsOverlay();
-                              return Offstage();
-                            }(),
-                      _showBar &&
-                              !_showGestureHelp &&
-                              gFFI.ffiModel.pi.displays.isNotEmpty
-                          ? getBottomAppBar()
-                          : Offstage(),
-                      gFFI.ffiModel.pi.isSet.isFalse
-                          ? emptyOverlay(MyTheme.canvasColor)
-                          : Offstage(),
-                    ],
-                  )),
+          bottomNavigationBar:
+              floatingToolbar || keyboardIsVisible || _showGestureHelp
+                  ? null
+                  : Obx(() => Stack(
+                        alignment: Alignment.bottomCenter,
+                        children: [
+                          gFFI.ffiModel.pi.isSet.isTrue &&
+                                  gFFI.ffiModel.waitForFirstImage.isTrue
+                              ? emptyOverlay(MyTheme.canvasColor)
+                              : () {
+                                  gFFI.ffiModel.tryShowAndroidActionsOverlay();
+                                  return Offstage();
+                                }(),
+                          _showBar &&
+                                  !_showGestureHelp &&
+                                  gFFI.ffiModel.pi.displays.isNotEmpty
+                              ? getBottomAppBar()
+                              : Offstage(),
+                          gFFI.ffiModel.pi.isSet.isFalse
+                              ? emptyOverlay(MyTheme.canvasColor)
+                              : Offstage(),
+                        ],
+                      )),
           body: Stack(
             children: [
               Positioned.fill(
@@ -593,6 +676,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             : SafeArea(
                                 child: OrientationBuilder(
                                     builder: (ctx, orientation) {
+                                  orientation = MediaQuery.orientationOf(ctx);
                                   if (_currentOrientation != orientation) {
                                     _currentOrientation = orientation;
                                     _orientationTimer?.cancel();
@@ -601,18 +685,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       gFFI.dialogManager
                                           .resetMobileActionsOverlay(ffi: gFFI);
 
-                                      gFFI.canvasModel.updateViewStyle();
+                                      if (keyboardVisibilityController
+                                          .isVisible) {
+                                        gFFI.canvasModel
+                                            .mobileFocusCanvasCursor();
+                                      } else {
+                                        gFFI.canvasModel.updateViewStyle();
+                                      }
                                     });
                                   }
                                   return Container(
                                     color: MyTheme.canvasColor,
-                                    child: withKeyHelpTools(
-                                        inputModel.isPhysicalMouse.value
-                                            ? getBodyForMobile()
-                                            : RawTouchGestureDetectorRegion(
-                                                child: getBodyForMobile(),
-                                                ffi: gFFI,
-                                              )),
+                                    child: withKeyHelpTools(),
                                   );
                                 }),
                               ),
@@ -741,8 +825,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       icon: Icon(gFFI.ffiModel.touchMode
                                           ? Icons.touch_app
                                           : Icons.mouse),
-                                      onPressed: () => _updateToolbar(() =>
-                                          _showGestureHelp = !_showGestureHelp),
+                                      tooltip: '控制按钮',
+                                      onPressed: () async {
+                                        await showSessionControls(
+                                            context, gFFI);
+                                        _updateToolbar(() {});
+                                      },
                                     ),
                                 ]) +
                       (isWeb
@@ -753,6 +841,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                     future: gFFI.invokeMethod("get_value",
                                         "KEY_IS_SUPPORT_VOICE_CALL"),
                                     hasData: (isSupportVoiceCall) => IconButton(
+                                          key: _chatKey,
                                           color: toolbar.iconColor,
                                           icon: isAndroid && isSupportVoiceCall
                                               ? SvgPicture.asset(
@@ -772,6 +861,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           const RemoteOrientationButton(),
                         IconButton(
                           color: toolbar.iconColor,
+                          key: _actionsKey,
                           icon: Icon(Icons.more_vert),
                           onPressed: () {
                             setState(() => _showEdit = false);
@@ -852,12 +942,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
-    _syncFloatingOverlay(null, MediaQuery.of(context).size);
     const size = 48.0;
     const item = Size.square(size);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
+    final media = MediaQuery.of(context);
+    _syncFloatingOverlay(
+        (position +
+                Offset(media.padding.left,
+                    media.padding.top + _panelHeight.value)) &
+            item,
+        media.size);
     final color = Color.alphaBlend(
       (toolbar.backgroundOverride ?? MyTheme.accent)
           .withOpacity(toolbar.opacityFactor),
@@ -875,6 +971,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           behavior: HitTestBehavior.opaque,
           onTap: () => _updateToolbar(() {
             _showGestureHelp = false;
+            _tuckToolbar = false;
             _showBar = true;
             _floatingDragPosition = null;
           }),
@@ -915,7 +1012,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       _floatingViewport = viewport;
       _floatingDragPosition = null;
     }
-    if (!_showBar || _showGestureHelp) {
+    if (!_showBar || _showGestureHelp || _tuckToolbar) {
       return Stack(
           key: ValueKey(viewport),
           children: [_floatingBall(viewport, toolbar)]);
@@ -928,7 +1025,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     final screen = MediaQuery.of(context).size;
-    final origin = Offset(0, MediaQuery.of(context).padding.top);
+    final origin = Offset(MediaQuery.of(context).padding.left,
+        MediaQuery.of(context).padding.top + _panelHeight.value);
     _syncFloatingOverlay(
         Rect.fromLTWH(position.dx + origin.dx, position.dy + origin.dy,
             barWidth, barHeight),
@@ -995,14 +1093,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   // also reach the canvas recognizers, which would send it to the remote as a mouse event.
   // The cursor and the touch-mode virtual mouse stay above the bar, as they were inside the canvas
   // stack. The mouse-mode virtual mouse stays inside the region: see getBodyForMobile.
-  Widget withKeyHelpTools(Widget body) => Stack(children: [
-        Positioned.fill(child: body),
+  Widget withKeyHelpTools() => Stack(children: [
+        Positioned.fill(
+            child: ValueListenableBuilder<int>(
+                valueListenable: _toolbarRevision,
+                builder: (_, revision, __) => !inputModel.isPhysicalMouse.value
+                    ? RawTouchGestureDetectorRegion(
+                        ffi: gFFI, child: getBodyForMobile())
+                    : getBodyForMobile())),
         ValueListenableBuilder<int>(
             valueListenable: _toolbarRevision,
             builder: (_, revision, child) => Obx(() {
                   final chatKeyboardRequested =
                       gFFI.chatModel.softKeyboardRequested.value;
                   return KeyHelpTools(
+                      onHeight: _panelChanged,
                       keyboardIsVisible:
                           keyboardVisibilityController.isVisible &&
                               (_showEdit || chatKeyboardRequested),
@@ -1013,19 +1118,44 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           FloatingMouse(
             ffi: gFFI,
           ),
-        FloatingControlPad(ffi: gFFI),
         Positioned.fill(
-          child: ValueListenableBuilder<int>(
-            valueListenable: _toolbarRevision,
-            builder: (context, _, __) {
-              if (!_toolbarSettings.floatingToolbar)
-                return const SizedBox.shrink();
-              return LayoutBuilder(
-                  builder: (context, constraints) => _floatingOverlayWidget(
-                      Provider.of<FfiModel>(context), constraints.biggest));
-            },
-          ),
-        ),
+            child: ValueListenableBuilder<double>(
+                valueListenable: _panelHeight,
+                builder: (context, height, _) => Padding(
+                    padding: EdgeInsets.only(top: height),
+                    child: Stack(children: [
+                      ListenableBuilder(
+                          listenable: _pad,
+                          builder: (context, _) => Consumer<FfiModel>(
+                              builder: (context, peer, _) =>
+                                  peer.keyboard && !peer.viewOnly
+                                      ? FloatingControlPad(ffi: gFFI)
+                                      : const SizedBox.shrink())),
+                      ListenableBuilder(
+                          listenable: _pad,
+                          builder: (context, _) => _pad.enabled && !_pad.locked
+                              ? Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: FilledButton.icon(
+                                      icon: const Icon(Icons.lock),
+                                      label: const Text('锁定位置'),
+                                      onPressed: () => _pad.setLocked(true)))
+                              : const SizedBox.shrink()),
+                      Positioned.fill(
+                        child: ValueListenableBuilder<int>(
+                          valueListenable: _toolbarRevision,
+                          builder: (context, _, __) {
+                            if (!_toolbarSettings.floatingToolbar)
+                              return const SizedBox.shrink();
+                            return LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    _floatingOverlayWidget(
+                                        Provider.of<FfiModel>(context),
+                                        constraints.biggest));
+                          },
+                        ),
+                      ),
+                    ])))),
       ]);
 
   Widget getBodyForMobile() {
@@ -1131,9 +1261,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void showActions(String id) async {
-    final size = MediaQuery.of(context).size;
-    final x = 120.0;
-    final y = size.height;
     final mobileActionMenus = _getMobileActionMenus();
     final menus = toolbarControls(context, id, gFFI);
 
@@ -1156,7 +1283,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     () async {
       var index = await showMenu(
         context: context,
-        position: RelativeRect.fromLTRB(x, y, x, y),
+        position: _menuPosition(_actionsKey, more.length),
         items: more,
         elevation: 8,
       );
@@ -1241,12 +1368,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .map((e) => PopupMenuItem<int>(child: e.value.getChild(), value: e.key))
         .toList();
     Future.delayed(Duration.zero, () async {
-      final size = MediaQuery.of(context).size;
-      final x = 120.0;
-      final y = size.height;
+      if (!mounted || _chatKey.currentContext == null) return;
       var index = await showMenu(
         context: context,
-        position: RelativeRect.fromLTRB(x, y, x, y),
+        position: _menuPosition(_chatKey, menuItems.length),
         items: menuItems,
         elevation: 8,
       );
@@ -1297,22 +1422,25 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 class KeyHelpTools extends StatefulWidget {
   final bool keyboardIsVisible;
   final bool showGestureHelp;
+  final ValueChanged<double>? onHeight;
 
   /// need to show by external request, etc [keyboardIsVisible] or [changeTouchMode]
   bool get requestShow => keyboardIsVisible || showGestureHelp;
 
   KeyHelpTools(
-      {required this.keyboardIsVisible, required this.showGestureHelp});
+      {required this.keyboardIsVisible,
+      required this.showGestureHelp,
+      this.onHeight});
 
   @override
   State<KeyHelpTools> createState() => _KeyHelpToolsState();
 }
 
 class _KeyHelpToolsState extends State<KeyHelpTools> {
-  var _more = true;
+  var _more = false;
   var _fn = false;
   var _pin = false;
-  final _keyboardVisibilityController = KeyboardVisibilityController();
+  bool _compact = false;
   final _key = GlobalKey();
 
   InputModel get inputModel => gFFI.inputModel;
@@ -1345,6 +1473,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
     }
     if (renderObject is RenderBox) {
       final size = renderObject.size;
+      widget.onHeight?.call(size.height);
       Offset pos = renderObject.localToGlobal(Offset.zero);
       gFFI.cursorModel.keyHelpToolsVisibilityChanged(
           Rect.fromLTWH(pos.dx, pos.dy, size.width, size.height),
@@ -1360,7 +1489,12 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
         (inputModel.alt && !keyboard.isAltPressed) ||
         (inputModel.shift && !keyboard.isShiftPressed) ||
         (inputModel.command && !keyboard.isMetaPressed);
-    if (!_pin && !hasTouchModifier && !widget.requestShow) {
+    final pad = ControlPadSettings.instance;
+    if ((!_pin && !hasTouchModifier && !widget.requestShow) ||
+        (widget.keyboardIsVisible && pad.keyboardMode == 'ime')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onHeight?.call(0);
+      });
       gFFI.cursorModel
           .keyHelpToolsVisibilityChanged(null, widget.keyboardIsVisible);
       return Offstage();
@@ -1496,25 +1630,37 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
         sendPrompt(isMac, 'VK_S');
       }),
     ];
-    final space = size.width > 320 ? 4.0 : 2.0;
-    // 500 ms is long enough for this widget to be built!
-    Future.delayed(Duration(milliseconds: 500), () {
-      _updateRect();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateRect();
     });
+    final wide = size.width > size.height;
+    final children = [
+      wrap('', () => setState(() => _compact = !_compact),
+          icon: _compact ? Icons.unfold_more : Icons.unfold_less),
+      if (!_compact) ...[
+        wrap('', () async {
+          await showSessionControls(context, gFFI, keyboard: true);
+          if (mounted) setState(() {});
+        }, icon: Icons.tune),
+        ...modifiers,
+        ...keys,
+        for (final key in pad.keys) wrap(key, () => inputModel.sendPadKey(key)),
+        if (_fn) ...fn.whereType<TextButton>(),
+        if (_more) ...more.whereType<TextButton>()
+      ]
+    ];
     return Container(
         key: _key,
-        color: Color(0xAA000000),
-        padding: EdgeInsets.only(
-            top: _keyboardVisibilityController.isVisible ? 24 : 4, bottom: 8),
-        child: Wrap(
-          spacing: space,
-          runSpacing: space,
-          children: <Widget>[SizedBox(width: 9999)] +
-              modifiers +
-              keys +
-              (_fn ? fn : []) +
-              (_more ? more : []),
-        ));
+        color: const Color(0xE620262E),
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: wide || _compact
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: children))
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: size.height * 0.24),
+                child: SingleChildScrollView(
+                    child: Wrap(spacing: 4, children: children))));
   }
 }
 

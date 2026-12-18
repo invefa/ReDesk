@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../common/widgets/remote_input.dart' show padMouseHeld;
+import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -25,13 +27,70 @@ class FloatingControlPad extends StatefulWidget {
   State<FloatingControlPad> createState() => _FloatingControlPadState();
 }
 
-class _FloatingControlPadState extends State<FloatingControlPad> {
+class _FloatingControlPadState extends State<FloatingControlPad>
+    with WidgetsBindingObserver {
   ControlPadSettings get _settings =>
       widget.settings ?? ControlPadSettings.instance;
   InputModel get _input => widget.ffi.inputModel;
 
   final _positions = <int, Offset>{};
-  Offset _wheelDrag = Offset.zero;
+  int? _wheelPointer;
+  double _wheelStart = 0;
+  final _held = <int, MouseButtons>{};
+  final _pressed = <int, int>{};
+  final _sustained = <int>{};
+  final _timers = <int, Timer>{};
+  int? _moving;
+  Offset? _guide;
+  bool get _wide => MediaQuery.orientationOf(context) == Orientation.landscape;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && mounted) setState(_releaseAll);
+  }
+
+  void _releaseAll() {
+    _stopScrolling();
+    _wheelPointer = null;
+    _wheelOffset = _wheelPending = 0;
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+    _pressed.clear();
+    _sustained.clear();
+    for (final button in _held.values.toSet()) {
+      unawaited(_input.releasePadButton(button));
+    }
+    _held.clear();
+    _dragLocked = false;
+    padMouseHeld[_input] = false;
+  }
+
+  void _down(int pointer, MouseButtons button, int slot) {
+    if (!_input.keyboardPerm) return;
+    if (!_held.containsValue(button))
+      unawaited(_input.sendMouse('down', button));
+    _held[pointer] = button;
+    padMouseHeld[_input] = true;
+    _pressed[pointer] = slot;
+    _timers[pointer] = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) setState(() => _sustained.add(pointer));
+    });
+    setState(() {});
+  }
+
+  void _up(int pointer) {
+    final button = _held.remove(pointer);
+    if (button == null) return;
+    _timers.remove(pointer)?.cancel();
+    _pressed.remove(pointer);
+    _sustained.remove(pointer);
+    if (!_held.containsValue(button))
+      unawaited(_input.releasePadButton(button));
+    padMouseHeld[_input] = _held.isNotEmpty;
+    if (mounted) setState(() {});
+  }
+
   double _wheelOffset = 0;
   double _wheelPending = 0;
   bool get _combined =>
@@ -47,29 +106,22 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _settings.addListener(_onSettingsChanged);
   }
 
   @override
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
-    _stopScrolling();
+    WidgetsBinding.instance.removeObserver(this);
+    _releaseAll();
     _clearBlockedRects();
-    if (_dragLocked) {
-      unawaited(_input.sendMouse('up', MouseButtons.left));
-    }
     super.dispose();
   }
 
   void _onSettingsChanged() {
-    if (!_settings.enabled) {
-      _stopScrolling();
-      if (_dragLocked) {
-        _dragLocked = false;
-        unawaited(_input.sendMouse('up', MouseButtons.left));
-      }
-      _clearBlockedRects();
-    }
+    _releaseAll();
+    _clearBlockedRects();
     _positions.clear();
     if (mounted) setState(() {});
   }
@@ -83,7 +135,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
 
   void _updateBlockedRects(Map<int, Offset> positions) {
     final next = <Rect>[];
-    for (var slot = 0; slot < 6; slot++) {
+    for (final slot in positions.keys) {
       if (_slotVisible(slot)) {
         next.add(Rect.fromLTWH(positions[slot]!.dx, positions[slot]!.dy,
             _padButtonSize, _height(slot)));
@@ -106,7 +158,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         3 => _settings.showScroll,
         4 => _settings.showScroll && !_combined,
         5 => _settings.showDrag,
-        _ => false,
+        _ => _settings.custom.containsKey(slot),
       };
 
   _PadAction _actionFor(String command) {
@@ -138,18 +190,32 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
       case 'scrollRight':
         return _PadAction(Icons.keyboard_arrow_right, 'Scroll right', null,
             scrollDirection: 1, scrollHorizontal: true);
-      default:
+      case 'dragLock':
         return _PadAction(Icons.pan_tool_alt, 'Hold left button for dragging',
-            _toggleDragLock,
-            command: 'dragLock');
+            () {
+          if (_dragLocked) {
+            _up(-1);
+          } else {
+            _down(-1, MouseButtons.left, 5);
+          }
+          _dragLocked = _held.containsKey(-1);
+        }, command: 'dragLock');
+      case 'chat':
+        return _PadAction(
+            Icons.chat,
+            'Chat',
+            () => widget.ffi.shortcutModel
+                .onTriggered(kShortcutActionToggleChat));
+      case 'resetCanvas':
+        return _PadAction(
+            Icons.fit_screen,
+            'Reset canvas',
+            () => widget.ffi.shortcutModel
+                .onTriggered(kShortcutActionResetCanvas));
+      default:
+        return _PadAction(
+            Icons.keyboard, command, () => _input.sendPadKey(command));
     }
-  }
-
-  Future<void> _toggleDragLock() async {
-    final locked = !_dragLocked;
-    await _input.sendMouse(locked ? 'down' : 'up', MouseButtons.left);
-    if (!mounted) return;
-    setState(() => _dragLocked = locked);
   }
 
   void _startScrolling(int direction, {bool horizontal = false}) {
@@ -179,7 +245,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   }
 
   Offset _initialPosition(int slot, Size size) {
-    final wide = size.width > size.height;
+    final wide = _wide;
     final saved = _settings.savedPosition(slot, wide);
     final extent = _extent(slot, size);
     if (saved != null) {
@@ -192,55 +258,111 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
     if (wide && (slot == 3 || slot == 4)) {
       return Offset(10, center + (slot == 4 ? 50 : 0));
     }
+    if (slot >= 6) return Offset(10, 10 + (slot - 6) * 46.0);
     final row = const [0, 2, 1, 0, 1, 3][slot];
     if (wide) return Offset(right, center + (row - 1.5) * 50);
     if (slot == 3 || slot == 4) return Offset(right, center - 112 + row * 50);
     return Offset(right, center - 10 + row * 50);
   }
 
+  Offset? _nearest(
+      int slot, Size viewport, Offset target, Iterable<Rect> occupied) {
+    final size = Size(_padButtonSize, _height(slot));
+    if (size.height > viewport.height || size.width > viewport.width)
+      return null;
+    final xs = {target.dx, _padMargin};
+    final ys = {target.dy, _padMargin};
+    for (final r in occupied) {
+      xs.addAll([r.left - size.width, r.right]);
+      ys.addAll([r.top - size.height, r.bottom]);
+    }
+    Offset? best;
+    var distance = double.infinity;
+    for (final x in xs) {
+      for (final y in ys) {
+        final point = _limit(slot, viewport, Offset(x, y));
+        final score = (point - target).distanceSquared;
+        if (score >= distance || occupied.any((r) => r.overlaps(point & size)))
+          continue;
+        best = point;
+        distance = score;
+        if (score == 0) return point;
+      }
+    }
+    return best;
+  }
+
   void _layout(Size viewport) {
     final occupied = <Rect>[];
-    // The tall scroll control needs a contiguous stretch of free space.
-    for (final slot in [3, 0, 2, 1, 5, 4].where(_slotVisible)) {
-      final preferred =
-          _limit(slot, viewport, _initialPosition(slot, viewport));
-      final size = Size(_padButtonSize, _height(slot));
-      bool free(Offset p) => !occupied.any((r) => r.overlaps(p & size));
-      var best = preferred;
-      if (!free(best)) {
-        var distance = double.infinity;
-        final extent = _extent(slot, viewport);
-        for (double x = 0; x <= extent.dx + 46; x += 46) {
-          for (double y = 0; y <= extent.dy + 46; y += 46) {
-            final point = _limit(slot, viewport, Offset(x + 10, y + 10));
-            final score = (point - preferred).distanceSquared;
-            if (score < distance && free(point)) {
-              distance = score;
-              best = point;
-            }
-          }
-        }
-      }
-      _positions[slot] = best;
-      occupied.add((best & size).inflate(5));
+    for (final slot
+        in [3, 0, 2, 1, 5, 4, ..._settings.custom.keys].where(_slotVisible)) {
+      final point = _nearest(slot, viewport,
+          _limit(slot, viewport, _initialPosition(slot, viewport)), occupied);
+      if (point == null) continue;
+      _positions[slot] = point;
+      occupied.add(point & Size(_padButtonSize, _height(slot)));
     }
   }
 
   void _move(int slot, Size viewport, Offset delta) {
     if (_viewport != viewport || !_positions.containsKey(slot)) return;
-    setState(() =>
-        _positions[slot] = _limit(slot, viewport, _positions[slot]! + delta));
+    setState(() {
+      _moving = slot;
+      final p =
+          _positions[slot] = _limit(slot, viewport, _positions[slot]! + delta);
+      _guide = null;
+      if (!_settings.align) return;
+      var x = p.dx;
+      var y = p.dy;
+      for (final entry in _positions.entries) {
+        if (entry.key == slot) continue;
+        if ((entry.value.dx - p.dx).abs() < 5) x = entry.value.dx;
+        if ((entry.value.dy - p.dy).abs() < 5) y = entry.value.dy;
+      }
+      _guide = Offset(x, y);
+    });
   }
 
   void _finishButtonDrag(int slot, Size viewport) {
-    final p = _positions[slot];
-    if (_viewport != viewport || p == null) return;
+    if (_viewport != viewport || _moving != slot) return;
+    final others = _positions.entries
+        .where((e) => e.key != slot)
+        .map((e) => e.value & Size(40, _height(e.key)))
+        .toList();
+    final p = _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
+    setState(() {
+      _guide = null;
+      _moving = null;
+      if (p == null) {
+        _positions.clear();
+      } else {
+        _positions[slot] = p;
+      }
+    });
+    if (p == null) return;
     final extent = _extent(slot, viewport);
     _settings.setButtonPosition(
         slot,
-        extent.dx == 0 ? 0 : (p.dx - _padMargin) / extent.dx,
-        extent.dy == 0 ? 0 : (p.dy - _padMargin) / extent.dy,
-        landscape: viewport.width > viewport.height);
+        extent.dx == 0 ? 0 : (p.dx - 10) / extent.dx,
+        extent.dy == 0 ? 0 : (p.dy - 10) / extent.dy,
+        landscape: _wide);
+  }
+
+  Widget _editable(int slot, Size viewport, Widget child) {
+    if (_settings.locked) return child;
+    return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (d) => _move(slot, viewport, d.delta),
+        onPanEnd: (_) => _finishButtonDrag(slot, viewport),
+        onPanCancel: () {
+          if (mounted)
+            setState(() {
+              _positions.clear();
+              _guide = null;
+              _moving = null;
+            });
+        },
+        child: AbsorbPointer(child: child));
   }
 
   @override
@@ -253,64 +375,101 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         child: LayoutBuilder(builder: (context, constraints) {
       final viewport = constraints.biggest;
       if (_viewport != viewport) {
-        _stopScrolling();
-        _wheelOffset = _wheelPending = 0;
+        _releaseAll();
+        _moving = null;
+        _guide = null;
         _viewport = viewport;
         _positions.clear();
       }
       if (_positions.isEmpty) _layout(viewport);
       _updateBlockedRects(_positions);
       return Stack(key: ValueKey(viewport), children: [
+        if (_guide != null) ...[
+          Positioned(
+              top: 0,
+              bottom: 0,
+              left: _guide!.dx,
+              width: 1,
+              child: const IgnorePointer(
+                  child: ColoredBox(color: _padActiveColor))),
+          Positioned(
+              left: 0,
+              right: 0,
+              top: _guide!.dy,
+              height: 1,
+              child: const IgnorePointer(
+                  child: ColoredBox(color: _padActiveColor)))
+        ],
         for (final slot in _positions.keys)
           Positioned(
               key: ValueKey(slot),
               left: _positions[slot]!.dx,
               top: _positions[slot]!.dy,
-              child: _isWheel(slot)
-                  ? _wheel(viewport)
-                  : _buildButton(slot, viewport)),
+              child: _editable(
+                  slot,
+                  viewport,
+                  _isWheel(slot)
+                      ? _wheel(viewport)
+                      : _buildButton(slot, viewport))),
       ]);
     }));
   }
 
-  void _resetWheel() {
+  void _resetWheel(PointerEvent event) {
+    if (event.pointer != _wheelPointer) return;
+    _wheelPointer = null;
     _stopScrolling();
     if (mounted) setState(() => _wheelOffset = _wheelPending = 0);
+  }
+
+  void _driveWheel(PointerMoveEvent e) {
+    if (e.pointer != _wheelPointer) return;
+    final travel = (e.position.dy - _wheelStart).clamp(-40.0, 40.0);
+    if (travel.sign != _wheelOffset.sign) _wheelPending = 0;
+    setState(() => _wheelOffset = travel);
+    if (travel.abs() <= 3) {
+      _stopScrolling();
+      _wheelPending = 0;
+      return;
+    }
+    if (_scrollTimer != null) return;
+    var last = 0;
+    _scrollTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      final now = timer.tick * 16000;
+      final seconds = ((now - last) / 1000000).clamp(0.0, 0.05);
+      last = now;
+      final fraction = (_wheelOffset.abs() - 3) / 37;
+      final precise = widget.ffi.ffiModel.isPeerWindows;
+      _wheelPending -= _wheelOffset.sign *
+          (0.6 + 24.4 * fraction * fraction) *
+          seconds *
+          (precise ? 120 : 1);
+      final steps = _wheelPending.truncate();
+      _wheelPending -= steps;
+      if (steps == 0) return;
+      if (precise) {
+        _input.scrollTrackpadDelta(steps);
+      } else {
+        _input.scroll(steps);
+      }
+    });
   }
 
   Widget _wheel(Size viewport) {
     return Semantics(
         label: 'Scroll',
-        child: GestureDetector(
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onLongPressStart: (_) {
-            _stopScrolling();
-            _wheelDrag = Offset.zero;
+          onPointerDown: (e) {
+            if (_wheelPointer != null ||
+                e.localPosition.dy < 30 ||
+                e.localPosition.dy > 98) return;
+            _wheelPointer = e.pointer;
+            _wheelStart = e.position.dy;
           },
-          onLongPressMoveUpdate: (event) {
-            _move(3, viewport, event.offsetFromOrigin - _wheelDrag);
-            _wheelDrag = event.offsetFromOrigin;
-          },
-          onLongPressEnd: (_) => _finishButtonDrag(3, viewport),
-          onVerticalDragStart: (_) => _stopScrolling(),
-          onVerticalDragUpdate: (event) {
-            _stopScrolling();
-            final dy = event.delta.dy;
-            setState(
-                () => _wheelOffset = (_wheelOffset + dy).clamp(-36.0, 36.0));
-            final precise = widget.ffi.ffiModel.isPeerWindows;
-            _wheelPending -= dy * (precise ? 120 : 1) / 14;
-            final steps = _wheelPending.truncate();
-            _wheelPending -= steps;
-            if (steps == 0) return;
-            if (precise) {
-              _input.scrollTrackpadDelta(steps);
-            } else {
-              _input.scroll(steps);
-            }
-          },
-          onVerticalDragEnd: (_) => _resetWheel(),
-          onVerticalDragCancel: _resetWheel,
+          onPointerMove: _driveWheel,
+          onPointerUp: _resetWheel,
+          onPointerCancel: _resetWheel,
           child: Container(
             width: 40,
             height: _height(3),
@@ -324,7 +483,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
                   Expanded(
                       child: Center(
                           child: Transform.translate(
-                              offset: Offset(0, _wheelOffset),
+                              offset: Offset(0, _wheelOffset * 0.48),
                               child: Container(
                                   width: 16,
                                   height: 30,
@@ -352,17 +511,23 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   Widget _buildButton(int slot, Size viewport) {
     final command = _settings.commandAt(slot);
     final action = _actionFor(command);
-    final active = action.command == 'dragLock' && _dragLocked;
+    final pressed = _pressed.containsValue(slot);
+    final sustained = _sustained.any((id) => _pressed[id] == slot);
+    final active = pressed || (action.command == 'dragLock' && _dragLocked);
     final content = Container(
       width: _padButtonSize,
       height: _padButtonSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active ? _padActiveColor : _padColor,
+        color: sustained
+            ? const Color(0xff95571c)
+            : active
+                ? const Color(0xff525e6c)
+                : _padColor,
         shape: BoxShape.circle,
         border: Border.all(
           color: active ? _padActiveColor : Colors.white24,
-          width: 1,
+          width: sustained ? 3 : 1,
         ),
       ),
       child: const ['left', 'middle', 'right'].contains(command)
@@ -370,14 +535,40 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
               key: ValueKey('mouse-$command'),
               size: const Size(22, 24),
               painter: _MouseButtonIcon(command))
-          : Icon(
-              action.icon,
-              color: active ? _padColor : Colors.white,
-              size: 21,
-            ),
+          : action.icon == Icons.keyboard
+              ? Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: FittedBox(
+                      child: Text(command,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 13))))
+              : Icon(
+                  action.icon,
+                  color: active ? _padColor : Colors.white,
+                  size: 21,
+                ),
     );
     Widget child = content;
-    if (action.scrollDirection != null) {
+    final mouse = const {
+      'left': MouseButtons.left,
+      'right': MouseButtons.right,
+      'middle': MouseButtons.wheel
+    }[command];
+    if (mouse != null) {
+      child = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _down(e.pointer, mouse, slot),
+          onPointerUp: (e) => _up(e.pointer),
+          onPointerCancel: (e) => _up(e.pointer),
+          child: AnimatedScale(
+              scale: sustained
+                  ? 1.05
+                  : pressed
+                      ? 0.88
+                      : 1,
+              duration: const Duration(milliseconds: 110),
+              child: content));
+    } else if (action.scrollDirection != null) {
       child = Listener(
         onPointerDown: (_) => _startScrolling(
           action.scrollDirection!,
@@ -394,16 +585,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         child: content,
       );
     }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onPanUpdate: (event) => _move(slot, viewport, event.delta),
-      onPanEnd: (_) => _finishButtonDrag(slot, viewport),
-      onPanCancel: () {
-        if (mounted && _viewport == viewport) setState(_positions.clear);
-      },
-      child:
-          Semantics(label: action.semanticsLabel, button: true, child: child),
-    );
+    return Semantics(label: action.semanticsLabel, button: true, child: child);
   }
 }
 

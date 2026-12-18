@@ -468,8 +468,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
               SettingsTile.switchTile(
                 initialValue: controlPad.enabled,
                 title: Text(translateGesture('Floating control pad')),
-                description: Text(translateGesture(
-                    'Drag buttons to move them. Swipe the scroll bar to scroll or hold it to reposition. Portrait and landscape positions are saved separately.')),
+                description: const Text('在远程工具栏的鼠标菜单中解锁位置、添加按钮。横竖屏分别保存，滚轮拉得越远滚得越快。'),
                 onToggle: (value) async {
                   await controlPad.setEnabled(value);
                   if (mounted) setState(() {});

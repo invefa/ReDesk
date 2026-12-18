@@ -1446,6 +1446,33 @@ class InputModel {
         msg: json.encode(modify({'type': type, 'buttons': button.value})));
   }
 
+  Future<void> releasePadButton(MouseButtons button) =>
+      _sendMouseUnchecked('up', button);
+
+  void sendPadKey(String chord) {
+    if (!keyboardInputAllowed || !keyboardPerm || isViewCamera) return;
+    final parts = chord.split('+');
+    const names = {
+      'Esc': 'ESCAPE',
+      'PgUp': 'PRIOR',
+      'PgDn': 'NEXT',
+      'Del': 'DELETE',
+      'Ins': 'INSERT',
+      'Space': 'SPACE',
+      'Backspace': 'BACK'
+    };
+    final key = names[parts.last] ?? parts.last.toUpperCase();
+    bind.sessionInputKey(
+        sessionId: sessionId,
+        name: 'VK_$key',
+        down: false,
+        press: true,
+        ctrl: ctrl || parts.contains('Ctrl'),
+        alt: alt || parts.contains('Alt'),
+        shift: shift || parts.contains('Shift'),
+        command: command || parts.contains('Win'));
+  }
+
   /// Send mouse press event.
   Future<void> sendMouse(String type, MouseButtons button) async {
     if (!keyboardPerm) return;

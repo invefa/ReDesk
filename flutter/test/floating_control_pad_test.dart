@@ -14,6 +14,10 @@ class _Store {
 }
 
 class _Input extends Fake implements InputModel {
+  @override
+  bool get keyboardPerm => true;
+  @override
+  Future<void> releasePadButton(MouseButtons button) => sendMouse('up', button);
   final taps = <MouseButtons>[];
   final mouseEvents = <(String, MouseButtons)>[];
   final scrolls = <int>[];
@@ -82,8 +86,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mouse-right')));
     await tester.tap(find.byKey(const ValueKey('mouse-middle')));
     await tester.pump();
-    expect(ffi.input.taps,
-        [MouseButtons.left, MouseButtons.right, MouseButtons.wheel]);
+    expect(ffi.input.mouseEvents, [
+      for (final button in [
+        MouseButtons.left,
+        MouseButtons.right,
+        MouseButtons.wheel
+      ]) ...[("down", button), ("up", button)]
+    ]);
+    final hold = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('mouse-right'))));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(ffi.input.mouseEvents.last, ('down', MouseButtons.right));
+    await hold.cancel();
+    await tester.pump();
+    expect(ffi.input.mouseEvents.last, ('up', MouseButtons.right));
 
     final scrollPress = await tester
         .startGesture(tester.getCenter(find.byIcon(Icons.keyboard_arrow_up)));
@@ -121,10 +137,13 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('mouse-left')), findsOneWidget);
+    await settings.setLocked(false);
+    await tester.pump();
     final otherBefore = settings.buttonPositionAt(1);
     final before = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
-    await tester.drag(
-        find.byKey(const ValueKey('mouse-left')), const Offset(-150, 35));
+    await tester.dragFrom(
+        tester.getCenter(find.byKey(const ValueKey('mouse-left'))),
+        const Offset(-150, 35));
     await tester.pump();
     final after = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
     expect(after.dx, lessThan(before.dx));
@@ -164,7 +183,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mouse-left')));
     await tester.pump();
     expect(canvasPointerDown, 0);
-    expect(ffi.input.taps, [MouseButtons.left]);
+    expect(ffi.input.mouseEvents,
+        [('down', MouseButtons.left), ('up', MouseButtons.left)]);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -203,13 +223,22 @@ void main() {
     }
     final wheel = find.bySemanticsLabel('Scroll');
     expect(tester.getCenter(wheel).dx, lessThan(100));
-    await tester.drag(wheel, const Offset(0, -50));
+    for (final direction in [-1, 1]) {
+      final drag = await tester.startGesture(tester.getCenter(wheel));
+      await drag.moveBy(Offset(0, 40.0 * direction));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ffi.input.scrolls.last.sign, -direction);
+      final count = ffi.input.scrolls.length;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ffi.input.scrolls.length, greaterThan(count));
+      await drag.up();
+      final stopped = ffi.input.scrolls.length;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ffi.input.scrolls.length, stopped);
+    }
+    await settings.setLocked(false);
     await tester.pump();
-    expect(ffi.input.scrolls.last, greaterThan(0));
-    await tester.drag(wheel, const Offset(0, 50));
-    await tester.pump();
-    expect(ffi.input.scrolls.last, lessThan(0));
-    await tester.drag(left, const Offset(-140, 0));
+    await tester.dragFrom(tester.getCenter(left), const Offset(-140, 0));
     await tester.pumpAndSettle();
     expect(store.values.containsKey('pad-landscape-position-0'), isTrue);
     tester.view.physicalSize = const Size(360, 780);

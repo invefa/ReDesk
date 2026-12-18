@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart';
@@ -60,6 +61,60 @@ class ControlPadSettings extends ChangeNotifier {
   String Function(String key)? _reader;
   Future<void> Function(String key, String value)? _writer;
 
+  bool locked = true;
+  bool align = true;
+  final custom = <int, String>{};
+  final _portrait = <int, Offset>{};
+  List<String> keys = List.of(defaultKeys);
+  static const defaultKeys = [
+    'Esc',
+    'Tab',
+    'Ctrl+C',
+    'Ctrl+V',
+    'Ctrl+Z',
+    'Enter'
+  ];
+  String keyboardMode = 'both';
+  Iterable<int> get slots => [...List.generate(6, (i) => i), ...custom.keys];
+  Future<void> setLocked(bool value) =>
+      _apply('pad-locked', value ? 'Y' : 'N', () => locked = value);
+  Future<void> setAlign(bool value) =>
+      _apply('pad-align', value ? 'Y' : 'N', () => align = value);
+  Future<void> setKeyboardMode(String value) =>
+      _apply('pad-keyboard', value, () => keyboardMode = value);
+  Future<void> setKeys(List<String> value) =>
+      _apply('pad-keys', jsonEncode(value), () => keys = List.of(value));
+  Future<void> editButton(int? slot, String? command) async {
+    final id = slot ??
+        (custom.isEmpty ? 6 : custom.keys.reduce((a, b) => a > b ? a : b) + 1);
+    if (command == null) {
+      custom.remove(id);
+      _portrait.remove(id);
+      _landscapePositions.remove(id);
+      for (final wide in [true, false]) {
+        await _writer?.call(_positionKey(id, wide), '');
+      }
+    } else {
+      custom[id] = command;
+    }
+    await _writer?.call('pad-custom',
+        jsonEncode(custom.map((id, c) => MapEntry(id.toString(), c))));
+    notifyListeners();
+  }
+
+  Future<void> resetPositions(bool wide) async {
+    if (wide) {
+      _landscapePositions.clear();
+    } else {
+      _portrait.clear();
+      _buttonPositions = List.of(defaultPadButtonPositions());
+    }
+    for (final id in slots) {
+      await _writer?.call(_positionKey(id, wide), '');
+    }
+    notifyListeners();
+  }
+
   bool _enabled = false;
   bool _showLeft = true;
   bool _showRight = true;
@@ -79,11 +134,12 @@ class ControlPadSettings extends ChangeNotifier {
   bool get showDrag => _showDrag;
   double get xFraction => _xFraction;
   double get yFraction => _yFraction;
-  String commandAt(int slot) => _commands[slot];
+  String commandAt(int slot) => custom[slot] ?? _commands[slot];
   final _landscapePositions = <int, Offset>{};
   Offset buttonPositionAt(int slot) => _buttonPositions[slot];
   Offset? savedPosition(int slot, bool landscape) {
     if (landscape) return _landscapePositions[slot];
+    if (slot >= 6) return _portrait[slot];
     final pos = _buttonPositions[slot];
     return pos == defaultPadButtonPositions()[slot] ? null : pos;
   }
@@ -99,8 +155,41 @@ class ControlPadSettings extends ChangeNotifier {
     _writer = writer;
   }
 
+  static bool validCommand(String value) =>
+      kPadCommands.contains(value) ||
+      const ['chat', 'resetCanvas'].contains(value) ||
+      RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*(?:[A-Z0-9]|F[1-9]|F1[0-2]|Esc|Tab|Enter|Space|Backspace|Del|Ins|Home|End|PgUp|PgDn|Left|Up|Down|Right)$')
+          .hasMatch(value);
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
+    locked = read('pad-locked') != 'N';
+    align = read('pad-align') != 'N';
+    final mode = read('pad-keyboard');
+    keyboardMode = ['panel', 'ime'].contains(mode) ? mode : 'both';
+    custom.clear();
+    _portrait.clear();
+    keys = List.of(defaultKeys);
+    dynamic decode(String key) {
+      try {
+        return jsonDecode(read(key));
+      } on FormatException {
+        return null;
+      }
+    }
+
+    final saved = decode('pad-custom');
+    if (saved is Map) {
+      for (final entry in saved.entries) {
+        final id = int.tryParse(entry.key.toString());
+        if (id != null &&
+            id >= 6 &&
+            entry.value is String &&
+            validCommand(entry.value)) custom[id] = entry.value;
+      }
+    }
+    final savedKeys = decode('pad-keys');
+    if (savedKeys is List)
+      keys = savedKeys.whereType<String>().where(validCommand).toList();
     _enabled = read(_kPadEnabled) == 'Y';
     _showLeft = read(_kPadLeft) != 'N';
     _showRight = read(_kPadRight) != 'N';
@@ -112,11 +201,11 @@ class ControlPadSettings extends ChangeNotifier {
     _commands = List<String>.from(kDefaultPadCommands);
     for (var i = 0; i < _commands.length; i++) {
       final value = read('pad-command-$i');
-      if (kPadCommands.contains(value)) _commands[i] = value;
+      if (validCommand(value)) _commands[i] = value;
     }
     _buttonPositions = List.of(defaultPadButtonPositions());
     _landscapePositions.clear();
-    for (var i = 0; i < _buttonPositions.length; i++) {
+    for (final i in slots) {
       for (final landscape in [false, true]) {
         final parts = read(_positionKey(i, landscape)).split(',');
         if (parts.length != 2) continue;
@@ -127,7 +216,11 @@ class ControlPadSettings extends ChangeNotifier {
         if (landscape) {
           _landscapePositions[i] = pos;
         } else {
-          _buttonPositions[i] = pos;
+          if (i >= 6) {
+            _portrait[i] = pos;
+          } else {
+            _buttonPositions[i] = pos;
+          }
         }
       }
     }
@@ -163,9 +256,7 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> setCommand(int slot, String command) async {
-    if (slot < 0 ||
-        slot >= _commands.length ||
-        !kPadCommands.contains(command)) {
+    if (slot < 0 || slot >= _commands.length || !validCommand(command)) {
       return;
     }
     await _writer?.call('pad-command-$slot', command);
@@ -175,7 +266,7 @@ class ControlPadSettings extends ChangeNotifier {
 
   Future<void> setButtonPosition(int slot, double xFraction, double yFraction,
       {bool landscape = false}) async {
-    if (slot < 0 || slot >= _buttonPositions.length) return;
+    if (slot < 0 || !slots.contains(slot)) return;
     final position = Offset(
       xFraction.clamp(0.0, 1.0).toDouble(),
       yFraction.clamp(0.0, 1.0).toDouble(),
@@ -183,7 +274,11 @@ class ControlPadSettings extends ChangeNotifier {
     if (landscape) {
       _landscapePositions[slot] = position;
     } else {
-      _buttonPositions[slot] = position;
+      if (slot >= 6) {
+        _portrait[slot] = position;
+      } else {
+        _buttonPositions[slot] = position;
+      }
     }
     await _writer?.call(
         _positionKey(slot, landscape), '${position.dx},${position.dy}');
@@ -192,6 +287,11 @@ class ControlPadSettings extends ChangeNotifier {
 
   Future<void> restoreDefaults() async {
     await setEnabled(false);
+    for (final id in custom.keys.toList()) {
+      await editButton(id, null);
+    }
+    await setLocked(true);
+    await setAlign(true);
     await setShowLeft(true);
     await setShowRight(true);
     await setShowMiddle(true);

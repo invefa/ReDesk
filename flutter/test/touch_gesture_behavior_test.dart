@@ -368,19 +368,14 @@ void main() {
   });
 
   testWidgets(
-      'Windows slow drags emit partial wheel units and can turn into a pinch',
+      'Windows slow drags emit partial wheel units and stay locked during a pinch',
       (tester) async {
     final ffi = _Ffi();
     (ffi.ffiModel as _FfiModel).isPeerWindows = true;
     await _pumpRegion(tester, settingsFor(_Store()), ffi);
     final fingers = await _putFingers(tester, 2);
     for (final finger in fingers) {
-      await finger.moveBy(const Offset(0, 30));
-    }
-    await tester.pump();
-    // Establish the scroll past Flutter's touch slop before measuring cadence.
-    for (final finger in fingers) {
-      await finger.moveBy(const Offset(0, 12));
+      await finger.moveBy(const Offset(0, 2));
     }
     await tester.pump();
     expect(ffi.input.scrolls, isNotEmpty);
@@ -399,7 +394,7 @@ void main() {
       await fingers.last.moveBy(const Offset(-2, 0));
       await tester.pump();
     }
-    expect(ffi.canvasModel.scales, contains(lessThan(1.0)));
+    expect(ffi.canvasModel.scales, isEmpty);
     await _liftFingers(tester, fingers);
     await tester.pumpWidget(const SizedBox());
   });

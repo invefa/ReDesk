@@ -52,7 +52,22 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
       _points.remove(event.pointer);
       _anchor = _points.values.toList();
     }
+    if (_points.length == 2 &&
+        scrollFingerCount == 2 &&
+        event is PointerMoveEvent &&
+        event.kind == PointerDeviceKind.touch &&
+        parallelTravel.distance >= 2) {
+      resolve(GestureDisposition.accepted);
+    }
     super.handleEvent(event);
+  }
+
+  Offset get parallelTravel {
+    if (_points.length != 2 || _anchor.length != 2) return Offset.zero;
+    final a = _points.values.first - _anchor.first;
+    final b = _points.values.last - _anchor.last;
+    if (a.dx * b.dx + a.dy * b.dy <= 0) return Offset.zero;
+    return (a + b) / 2;
   }
 
   double pinchRatio(double tolerance) {
@@ -65,7 +80,7 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
     final after = (first - last).distance;
     final delta = (after - before).abs();
     final parallel = a.dx * b.dx + a.dy * b.dy > 0;
-    if (parallel && (a + b).distance >= 16) _anchor = [first, last];
+
     if (parallel || before < 1 || after < 1) return 1;
     if (delta < (before * tolerance / 4).clamp(3.0, 10.0)) return 1;
     // A paired update arrives as two independent pointer events.
@@ -373,7 +388,7 @@ class HoldTapMoveGestureRecognizer extends GestureRecognizer {
     }
     // If tracker is still null, we rejected ourselves already
     if (tracker != null) {
-      _reject(tracker);
+      _reject(tracker, alreadyRejected: true);
     }
   }
 
@@ -390,17 +405,19 @@ class HoldTapMoveGestureRecognizer extends GestureRecognizer {
     }
   }
 
-  void _reject(_TapTracker tracker) {
-    try {
-      _checkCancel();
-      _isStart = false;
-      _trackers.remove(tracker.pointer);
-      tracker.entry.resolve(GestureDisposition.rejected);
-      _freezeTracker(tracker);
-      _reset();
-    } catch (e) {
-      debugPrint("Failed to _reject:$e");
-    }
+  void _reject(_TapTracker tracker, {bool alreadyRejected = false}) {
+    if (!_trackers.containsKey(tracker.pointer) &&
+        tracker != _firstTap &&
+        tracker != _secondTap &&
+        alreadyRejected) return;
+    _checkCancel();
+    _isStart = false;
+    _trackers.remove(tracker.pointer);
+    if (tracker == _firstTap) _firstTap = null;
+    if (tracker == _secondTap) _secondTap = null;
+    _freezeTracker(tracker);
+    if (!alreadyRejected) tracker.entry.resolve(GestureDisposition.rejected);
+    _reset();
   }
 
   @override
@@ -463,7 +480,9 @@ class HoldTapMoveGestureRecognizer extends GestureRecognizer {
   }
 
   void _clearTrackers() {
-    _trackers.values.toList().forEach(_reject);
+    while (_trackers.isNotEmpty) {
+      _reject(_trackers.values.first);
+    }
     assert(_trackers.isEmpty);
   }
 
