@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 
 const _kOptionToolbarDisplay = 'toolbar-show-display';
@@ -6,6 +8,25 @@ const _kOptionToolbarInputMode = 'toolbar-show-input-mode';
 const _kOptionToolbarOrientation = 'toolbar-show-orientation';
 const _kOptionToolbarChat = 'toolbar-show-chat';
 const _kOptionToolbarFloating = 'toolbar-floating';
+const _kOptionToolbarBackground = 'toolbar-background';
+const _kOptionToolbarForeground = 'toolbar-foreground';
+const _kOptionToolbarOpacity = 'toolbar-opacity';
+
+const Map<String, Color> kToolbarBackgroundColors = {
+  'theme': Color(0xFF2196F3),
+  'ink': Color(0xFF263238),
+  'ocean': Color(0xFF245B7A),
+  'forest': Color(0xFF246B63),
+  'plum': Color(0xFF6A4C6D),
+  'graphite': Color(0xFF30343B),
+};
+const Map<String, Color> kToolbarIconColors = {
+  'white': Color(0xFFFFFFFF),
+  'warm': Color(0xFFFFF3D6),
+  'cyan': Color(0xFFBDEBFF),
+  'gold': Color(0xFFF4D58D),
+  'dark': Color(0xFF17212B),
+};
 
 typedef ToolbarOptionReader = String Function(String key);
 typedef ToolbarOptionWriter = Future<void> Function(String key, String value);
@@ -14,9 +35,7 @@ class ToolbarSettings extends ChangeNotifier {
   ToolbarSettings({ToolbarOptionReader? reader, ToolbarOptionWriter? writer})
       : _reader = reader,
         _writer = writer;
-
   static final ToolbarSettings instance = ToolbarSettings();
-
   ToolbarOptionReader? _reader;
   ToolbarOptionWriter? _writer;
 
@@ -26,6 +45,9 @@ class ToolbarSettings extends ChangeNotifier {
   bool _showOrientation = true;
   bool _showChat = true;
   bool _floatingToolbar = false;
+  String _backgroundStyle = 'theme';
+  String _iconStyle = 'white';
+  int _opacity = 100;
 
   bool get showDisplaySettings => _showDisplaySettings;
   bool get showKeyboard => _showKeyboard;
@@ -33,6 +55,14 @@ class ToolbarSettings extends ChangeNotifier {
   bool get showOrientation => _showOrientation;
   bool get showChat => _showChat;
   bool get floatingToolbar => _floatingToolbar;
+  String get backgroundStyle => _backgroundStyle;
+  String get iconStyle => _iconStyle;
+  int get opacity => _opacity;
+  Color? get backgroundOverride => _backgroundStyle == 'theme'
+      ? null
+      : kToolbarBackgroundColors[_backgroundStyle];
+  Color get iconColor => kToolbarIconColors[_iconStyle]!;
+  double get opacityFactor => _opacity / 100;
 
   void configureStorage({
     required ToolbarOptionReader reader,
@@ -44,13 +74,18 @@ class ToolbarSettings extends ChangeNotifier {
 
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
-
     _showDisplaySettings = read(_kOptionToolbarDisplay) != 'N';
     _showKeyboard = read(_kOptionToolbarKeyboard) != 'N';
     _showInputMode = read(_kOptionToolbarInputMode) != 'N';
     _showOrientation = read(_kOptionToolbarOrientation) != 'N';
     _showChat = read(_kOptionToolbarChat) != 'N';
     _floatingToolbar = read(_kOptionToolbarFloating) == 'Y';
+    final bg = read(_kOptionToolbarBackground);
+    _backgroundStyle = kToolbarBackgroundColors.containsKey(bg) ? bg : 'theme';
+    final fg = read(_kOptionToolbarForeground);
+    _iconStyle = kToolbarIconColors.containsKey(fg) ? fg : 'white';
+    _opacity =
+        (int.tryParse(read(_kOptionToolbarOpacity)) ?? 100).clamp(30, 100);
     notifyListeners();
   }
 
@@ -62,21 +97,37 @@ class ToolbarSettings extends ChangeNotifier {
 
   Future<void> setShowDisplaySettings(bool value) =>
       _apply(_kOptionToolbarDisplay, value, () => _showDisplaySettings = value);
-
   Future<void> setShowKeyboard(bool value) =>
       _apply(_kOptionToolbarKeyboard, value, () => _showKeyboard = value);
-
   Future<void> setShowInputMode(bool value) =>
       _apply(_kOptionToolbarInputMode, value, () => _showInputMode = value);
-
   Future<void> setShowOrientation(bool value) =>
       _apply(_kOptionToolbarOrientation, value, () => _showOrientation = value);
-
   Future<void> setShowChat(bool value) =>
       _apply(_kOptionToolbarChat, value, () => _showChat = value);
-
   Future<void> setFloatingToolbar(bool value) =>
       _apply(_kOptionToolbarFloating, value, () => _floatingToolbar = value);
+
+  Future<void> setBackgroundStyle(String value) async {
+    if (!kToolbarBackgroundColors.containsKey(value)) return;
+    await _writer?.call(_kOptionToolbarBackground, value);
+    _backgroundStyle = value;
+    notifyListeners();
+  }
+
+  Future<void> setIconStyle(String value) async {
+    if (!kToolbarIconColors.containsKey(value)) return;
+    await _writer?.call(_kOptionToolbarForeground, value);
+    _iconStyle = value;
+    notifyListeners();
+  }
+
+  Future<void> setOpacity(int value) async {
+    final normalized = value.clamp(30, 100);
+    await _writer?.call(_kOptionToolbarOpacity, '$normalized');
+    _opacity = normalized;
+    notifyListeners();
+  }
 
   Future<void> restoreDefaults() async {
     await setShowDisplaySettings(true);
@@ -85,5 +136,8 @@ class ToolbarSettings extends ChangeNotifier {
     await setShowOrientation(true);
     await setShowChat(true);
     await setFloatingToolbar(false);
+    await setBackgroundStyle('theme');
+    await setIconStyle('white');
+    await setOpacity(100);
   }
 }

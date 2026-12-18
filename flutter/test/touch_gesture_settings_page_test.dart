@@ -55,7 +55,7 @@ void main() {
     final store = _Store();
     final (settings, _) = await pumpPage(tester, store);
 
-    expect(find.text('Four fingers'), findsOneWidget);
+    expect(find.text('Two fingers'), findsOneWidget);
     await tester.tap(find.text('Scroll gesture'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(
@@ -130,7 +130,7 @@ void main() {
     await tester.ensureVisible(find.text('Restore defaults'));
     await tester.tap(find.text('Restore defaults'));
     await tester.pumpAndSettle();
-    expect(settings.scrollFingerCount, 4);
+    expect(settings.scrollFingerCount, 2);
     expect(settings.scrollAxis, ScrollAxis.vertical);
     expect(settings.scrollInverted, isFalse);
     expect(settings.scrollSensitivity, 1.0);

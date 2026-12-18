@@ -937,7 +937,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           if (isAndroid)
             SettingsTile.navigation(
               leading: Icon(Icons.gesture),
-              title: Text(translateGesture('Touch and gestures')),
+              title: Text(translateGesture('ReDesk customization')),
               trailing: Icon(Icons.arrow_forward_ios),
               onPressed: (context) {
                 Navigator.push(
@@ -1102,9 +1102,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   title: Text(translate("Fingerprint")),
                   value: Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(_fingerprint.isEmpty
-                      ? translateGesture('Not generated yet')
-                      : _fingerprint),
+                    child: Text(_fingerprint.isEmpty
+                        ? translateGesture('Not generated yet')
+                        : _fingerprint),
                   ),
                   leading: Icon(Icons.fingerprint)),
             SettingsTile(

@@ -596,7 +596,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   bool _handleLocalKeyEvent(KeyEvent event) => handleMobileLocalKeyEvent(event,
-      remoteFocused: _physicalFocusNode.hasPrimaryFocus, inputModel: inputModel);
+      remoteFocused: _physicalFocusNode.hasPrimaryFocus,
+      inputModel: inputModel);
 
   Widget getRawPointerAndKeyBody(Widget child) {
     final ffiModel = Provider.of<FfiModel>(context);
@@ -619,7 +620,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final toolbar = _toolbarSettings;
     final bar = BottomAppBar(
       elevation: 10,
-      color: MyTheme.accent,
+      color: (toolbar.backgroundOverride ?? MyTheme.accent)
+          .withOpacity(toolbar.opacityFactor),
       child: Row(
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -629,99 +631,103 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               scrollDirection: Axis.horizontal,
               child: Row(
                   children: <Widget>[
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.clear),
-                      onPressed: () {
-                        clientClose(sessionId, gFFI);
-                      },
-                    ),
-                    if (toolbar.showDisplaySettings &&
-                        bind.mainGetBuildinOption(
-                            key: kOptionHideToolbarDisplaySettings) !=
-                        'Y')
-                      IconButton(
-                        color: Colors.white,
-                        icon: Icon(Icons.tv),
-                        onPressed: () {
-                          setState(() => _showEdit = false);
-                          showOptions(context, widget.id, gFFI.dialogManager);
-                        },
-                      )
-                  ] +
-                  (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
-                      ? []
-                      : gFFI.ffiModel.isPeerAndroid
-                          ? [
-                              if (toolbar.showKeyboard)
-                                IconButton(
-                                    color: Colors.white,
-                                    icon: Icon(Icons.keyboard),
-                                    onPressed: openKeyboard),
-                              if (toolbar.showInputMode)
-                                IconButton(
-                                  color: Colors.white,
-                                  icon: const Icon(Icons.build),
-                                  onPressed: () => gFFI.dialogManager
-                                      .toggleMobileActionsOverlay(ffi: gFFI),
-                                )
-                            ]
-                          : [
-                              if (toolbar.showKeyboard)
-                                IconButton(
-                                    color: Colors.white,
-                                    icon: Icon(Icons.keyboard),
-                                    onPressed: openKeyboard),
-                              if (toolbar.showInputMode &&
-                                  bind.mainGetBuildinOption(
-                                      key: kOptionHideToolbarKeyboardSettings) !=
-                                  'Y')
-                                IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(gFFI.ffiModel.touchMode
-                                      ? Icons.touch_app
-                                      : Icons.mouse),
-                                  onPressed: () => setState(
-                                      () => _showGestureHelp = !_showGestureHelp),
-                                ),
-                            ]) +
-                  (isWeb
-                      ? []
-                      : <Widget>[
-                          if (toolbar.showChat)
-                            futureBuilder(
-                                future: gFFI.invokeMethod("get_value",
-                                    "KEY_IS_SUPPORT_VOICE_CALL"),
-                                hasData: (isSupportVoiceCall) => IconButton(
-                                      color: Colors.white,
-                                      icon: isAndroid && isSupportVoiceCall
-                                          ? SvgPicture.asset('assets/chat.svg',
-                                              colorFilter: ColorFilter.mode(
-                                                  Colors.white,
-                                                  BlendMode.srcIn))
-                                          : Icon(Icons.message),
-                                      onPressed: () =>
-                                          isAndroid && isSupportVoiceCall
+                        IconButton(
+                          color: toolbar.iconColor,
+                          icon: Icon(Icons.clear),
+                          onPressed: () {
+                            clientClose(sessionId, gFFI);
+                          },
+                        ),
+                        if (toolbar.showDisplaySettings &&
+                            bind.mainGetBuildinOption(
+                                    key: kOptionHideToolbarDisplaySettings) !=
+                                'Y')
+                          IconButton(
+                            color: toolbar.iconColor,
+                            icon: Icon(Icons.tv),
+                            onPressed: () {
+                              setState(() => _showEdit = false);
+                              showOptions(
+                                  context, widget.id, gFFI.dialogManager);
+                            },
+                          )
+                      ] +
+                      (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
+                          ? []
+                          : gFFI.ffiModel.isPeerAndroid
+                              ? [
+                                  if (toolbar.showKeyboard)
+                                    IconButton(
+                                        color: toolbar.iconColor,
+                                        icon: Icon(Icons.keyboard),
+                                        onPressed: openKeyboard),
+                                  if (toolbar.showInputMode)
+                                    IconButton(
+                                      color: toolbar.iconColor,
+                                      icon: const Icon(Icons.build),
+                                      onPressed: () => gFFI.dialogManager
+                                          .toggleMobileActionsOverlay(
+                                              ffi: gFFI),
+                                    )
+                                ]
+                              : [
+                                  if (toolbar.showKeyboard)
+                                    IconButton(
+                                        color: toolbar.iconColor,
+                                        icon: Icon(Icons.keyboard),
+                                        onPressed: openKeyboard),
+                                  if (toolbar.showInputMode &&
+                                      bind.mainGetBuildinOption(
+                                              key:
+                                                  kOptionHideToolbarKeyboardSettings) !=
+                                          'Y')
+                                    IconButton(
+                                      color: toolbar.iconColor,
+                                      icon: Icon(gFFI.ffiModel.touchMode
+                                          ? Icons.touch_app
+                                          : Icons.mouse),
+                                      onPressed: () => setState(() =>
+                                          _showGestureHelp = !_showGestureHelp),
+                                    ),
+                                ]) +
+                      (isWeb
+                          ? []
+                          : <Widget>[
+                              if (toolbar.showChat)
+                                futureBuilder(
+                                    future: gFFI.invokeMethod("get_value",
+                                        "KEY_IS_SUPPORT_VOICE_CALL"),
+                                    hasData: (isSupportVoiceCall) => IconButton(
+                                          color: toolbar.iconColor,
+                                          icon: isAndroid && isSupportVoiceCall
+                                              ? SvgPicture.asset(
+                                                  'assets/chat.svg',
+                                                  colorFilter: ColorFilter.mode(
+                                                      toolbar.iconColor,
+                                                      BlendMode.srcIn))
+                                              : Icon(Icons.message),
+                                          onPressed: () => isAndroid &&
+                                                  isSupportVoiceCall
                                               ? showChatOptions(widget.id)
                                               : onPressedTextChat(widget.id),
-                                    ))
-                        ]) +
-                  [
-                    if (isAndroid && toolbar.showOrientation)
-                      const RemoteOrientationButton(),
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.more_vert),
-                      onPressed: () {
-                        setState(() => _showEdit = false);
-                        showActions(widget.id);
-                      },
-                    ),
-                  ]),
+                                        ))
+                            ]) +
+                      [
+                        if (isAndroid && toolbar.showOrientation)
+                          const RemoteOrientationButton(),
+                        IconButton(
+                          color: toolbar.iconColor,
+                          icon: Icon(Icons.more_vert),
+                          onPressed: () {
+                            setState(() => _showEdit = false);
+                            showActions(widget.id);
+                          },
+                        ),
+                      ]),
             ),
           ),
           Obx(() => IconButton(
-                color: Colors.white,
+                color: toolbar.iconColor,
                 icon: Icon(Icons.expand_more),
                 onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
                     ? null
@@ -739,7 +745,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         elevation: 8,
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
-        color: MyTheme.accent,
+        color: (toolbar.backgroundOverride ?? MyTheme.accent)
+            .withOpacity(toolbar.opacityFactor),
         child: SizedBox(height: 58, child: bar.child),
       ),
     );

@@ -548,7 +548,7 @@ class _RawTouchGestureDetectorRegionState
         _twoFingerScaleRatio *= scaleDelta;
         _twoFingerDelta += d.focalPointDelta;
         _twoFingerDecideTimer ??= Timer(
-          const Duration(milliseconds: 32),
+          const Duration(milliseconds: 48),
           () => _resolveTwoFingerMode(d.focalPoint),
         );
         return;
@@ -621,10 +621,13 @@ class _RawTouchGestureDetectorRegionState
   Future<void> _resolveTwoFingerMode(Offset focalPoint) async {
     _twoFingerDecideTimer = null;
     if (!mounted || _twoFingerMode != _TwoFingerMode.undecided) return;
-    final scaleChanged = (_twoFingerScaleRatio - 1).abs() >= 0.04;
+    final ratioDeviation = (_twoFingerScaleRatio - 1).abs();
     final travel = _twoFingerDelta.distance;
-    if (!scaleChanged && travel < 12) return;
-    if (scaleChanged && travel < 24) {
+    final tolerance = gestureSettings.scrollTolerance;
+    final startDistance = gestureSettings.scrollStartDistance;
+    if (travel < startDistance && ratioDeviation <= tolerance) return;
+    final pinchDominates = ratioDeviation > tolerance && travel < startDistance;
+    if (pinchDominates) {
       _twoFingerMode = _TwoFingerMode.zoom;
       ffi.canvasModel.updateScale(_twoFingerScaleRatio, focalPoint);
       ffi.canvasModel.panX(_twoFingerDelta.dx);

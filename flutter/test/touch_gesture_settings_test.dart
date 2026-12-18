@@ -17,7 +17,7 @@ void main() {
       final settings = TouchGestureSettings();
       settings.load();
 
-      expect(settings.scrollFingerCount, 4);
+      expect(settings.scrollFingerCount, 2);
       expect(settings.scrollAxis, ScrollAxis.vertical);
       expect(settings.scrollInverted, isFalse);
       expect(settings.scrollSensitivity, 1.0);
@@ -78,7 +78,7 @@ void main() {
       final settings =
           TouchGestureSettings(reader: store.read, writer: store.write)..load();
 
-      expect(settings.scrollFingerCount, 4);
+      expect(settings.scrollFingerCount, 2);
       expect(settings.scrollAxis, ScrollAxis.vertical);
       expect(settings.scrollSensitivity, 3.0);
       expect(settings.tapAction, GestureTapAction.left);
@@ -99,7 +99,7 @@ void main() {
 
       await settings.restoreDefaults();
 
-      expect(settings.scrollFingerCount, 4);
+      expect(settings.scrollFingerCount, 2);
       expect(settings.scrollAxis, ScrollAxis.vertical);
       expect(settings.scrollInverted, isFalse);
       expect(settings.scrollSensitivity, 1.0);

@@ -4,21 +4,27 @@ import 'package:flutter/foundation.dart';
 
 const kPointerFollowOption = 'pointer-follow-dead-zone';
 const int kDefaultPointerFollowPercent = 20;
-const List<int> kPointerFollowChoices = [0, 10, 20, 30, 40];
+const int kMaxPointerFollowPercent = 40;
 
 Offset clampCanvasToFollowZone({
   required Offset canvasOffset,
   required Offset cursorViewportPosition,
   required Size viewport,
   required double fraction,
+  bool constrainX = true,
+  bool constrainY = true,
 }) {
   if (fraction <= 0) return canvasOffset;
   final left = viewport.width * fraction;
   final right = viewport.width * (1 - fraction);
   final top = viewport.height * fraction;
   final bottom = viewport.height * (1 - fraction);
-  final targetX = cursorViewportPosition.dx.clamp(left, right);
-  final targetY = cursorViewportPosition.dy.clamp(top, bottom);
+  final targetX = constrainX
+      ? cursorViewportPosition.dx.clamp(left, right)
+      : cursorViewportPosition.dx;
+  final targetY = constrainY
+      ? cursorViewportPosition.dy.clamp(top, bottom)
+      : cursorViewportPosition.dy;
   return canvasOffset +
       Offset(
         targetX - cursorViewportPosition.dx,
@@ -46,13 +52,14 @@ class PointerFollowSettings extends ChangeNotifier {
 
   void load() {
     final stored = int.tryParse(_reader?.call(kPointerFollowOption) ?? '');
-    _rangePercent = kPointerFollowChoices.contains(stored)
-        ? stored!
-        : kDefaultPointerFollowPercent;
+    _rangePercent =
+        stored != null && stored >= 0 && stored <= kMaxPointerFollowPercent
+            ? stored
+            : kDefaultPointerFollowPercent;
   }
 
   Future<void> setRangePercent(int value) async {
-    if (!kPointerFollowChoices.contains(value) || value == _rangePercent)
+    if (value < 0 || value > kMaxPointerFollowPercent || value == _rangePercent)
       return;
     await _writer?.call(kPointerFollowOption, value.toString());
     _rangePercent = value;

@@ -2856,21 +2856,22 @@ class CanvasModel with ChangeNotifier {
     if (cursorModel == null || _size.isEmpty) return;
     final fraction = PointerFollowSettings.instance.deadZoneFraction;
     final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
+    final imageRect = parent.target?.ffiModel.rect;
+    if (imageRect == null) return;
+    final minX = _size.width + (imageRect.left - imageRect.right) * _scale;
+    final minY = _size.height + (imageRect.top - imageRect.bottom) * _scale;
     final clamped = clampCanvasToFollowZone(
       canvasOffset: Offset(_x, _y),
       cursorViewportPosition: cursorPosition,
       viewport: _size,
       fraction: fraction,
+      constrainX: minX < 0,
+      constrainY: minY < 0,
     );
     var nextX = clamped.dx;
     var nextY = clamped.dy;
-    final imageRect = parent.target?.ffiModel.rect;
-    if (imageRect != null) {
-      final minX = _size.width + (imageRect.left - imageRect.right) * _scale;
-      final minY = _size.height + (imageRect.top - imageRect.bottom) * _scale;
-      if (minX < 0) nextX = nextX.clamp(minX, 0.0);
-      if (minY < 0) nextY = nextY.clamp(minY, 0.0);
-    }
+    if (minX < 0) nextX = nextX.clamp(minX, 0.0);
+    if (minY < 0) nextY = nextY.clamp(minY, 0.0);
     _x = nextX;
     _y = nextY;
   }

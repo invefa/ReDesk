@@ -206,6 +206,7 @@ void main() {
   testWidgets('default four-finger swipe avoids three-finger screenshots',
       (tester) async {
     final settings = settingsFor(_Store());
+    await settings.setScrollFingers(4);
     final ffi = _Ffi();
     await _pumpRegion(tester, settings, ffi);
 
@@ -321,6 +322,7 @@ void main() {
   testWidgets('canvas gesture switch controls two-finger scaling',
       (tester) async {
     final settings = settingsFor(_Store());
+    await settings.setScrollFingers(4);
     await settings.setCanvasGesturesEnabled(false);
     final ffi = _Ffi();
     await _pumpRegion(tester, settings, ffi);

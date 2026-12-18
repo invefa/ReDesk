@@ -168,6 +168,29 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     );
   }
 
+  String _toolbarBackgroundLabel(String value) {
+    const labels = {
+      'theme': 'Theme blue',
+      'ink': 'Ink',
+      'ocean': 'Ocean',
+      'forest': 'Forest',
+      'plum': 'Plum',
+      'graphite': 'Graphite',
+    };
+    return translateGesture(labels[value] ?? 'Theme blue');
+  }
+
+  String _toolbarIconLabel(String value) {
+    const labels = {
+      'white': 'White',
+      'warm': 'Warm white',
+      'cyan': 'Cyan',
+      'gold': 'Gold',
+      'dark': 'Dark',
+    };
+    return translateGesture(labels[value] ?? 'White');
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
@@ -178,7 +201,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(translateGesture('Touch and gestures')),
+        title: Text(translateGesture('ReDesk customization')),
       ),
       body: SettingsList(
         sections: [
@@ -359,6 +382,48 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   if (mounted) setState(() {});
                 },
               ),
+              _choiceTile<String>(
+                context,
+                title: translateGesture('Toolbar background'),
+                value: _toolbarBackgroundLabel(toolbar.backgroundStyle),
+                onPressed: () => _choose<String>(
+                  title: translateGesture('Toolbar background'),
+                  current: toolbar.backgroundStyle,
+                  choices: [
+                    for (final entry in kToolbarBackgroundColors.keys)
+                      _GestureChoice(entry, _toolbarBackgroundLabel(entry)),
+                  ],
+                  onSelected: toolbar.setBackgroundStyle,
+                ),
+              ),
+              _choiceTile<String>(
+                context,
+                title: translateGesture('Icon tint'),
+                value: _toolbarIconLabel(toolbar.iconStyle),
+                onPressed: () => _choose<String>(
+                  title: translateGesture('Icon tint'),
+                  current: toolbar.iconStyle,
+                  choices: [
+                    for (final entry in kToolbarIconColors.keys)
+                      _GestureChoice(entry, _toolbarIconLabel(entry)),
+                  ],
+                  onSelected: toolbar.setIconStyle,
+                ),
+              ),
+              _choiceTile<int>(
+                context,
+                title: translateGesture('Background opacity'),
+                value: '${toolbar.opacity}%',
+                onPressed: () => _choose<int>(
+                  title: translateGesture('Background opacity'),
+                  current: toolbar.opacity,
+                  choices: [
+                    for (var value = 30; value <= 100; value += 5)
+                      _GestureChoice(value, '$value%'),
+                  ],
+                  onSelected: toolbar.setOpacity,
+                ),
+              ),
             ],
           ),
           SettingsSection(
@@ -431,14 +496,48 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   title: translateGesture('Pointer follow range'),
                   current: pointerFollow.rangePercent,
                   choices: [
-                    for (final percent in kPointerFollowChoices)
-                      _GestureChoice(
-                          percent,
-                          percent == 0
-                              ? translateGesture('Off')
-                              : '$percent%'),
+                    for (var percent = 0;
+                        percent <= kMaxPointerFollowPercent;
+                        percent++)
+                      _GestureChoice(percent,
+                          percent == 0 ? translateGesture('Off') : '$percent%'),
                   ],
                   onSelected: pointerFollow.setRangePercent,
+                ),
+              ),
+            ],
+          ),
+          SettingsSection(
+            title: Text(translateGesture('Advanced gesture settings')),
+            tiles: [
+              _choiceTile<double>(
+                context,
+                title: translateGesture('Scroll start distance'),
+                value: '${settings.scrollStartDistance.toInt()} px',
+                onPressed: () => _choose<double>(
+                  title: translateGesture('Scroll start distance'),
+                  current: settings.scrollStartDistance,
+                  choices: [
+                    for (final value in kGestureScrollDistanceChoices)
+                      _GestureChoice(value, '${value.toInt()} px'),
+                  ],
+                  onSelected: settings.setScrollStartDistance,
+                ),
+              ),
+              _choiceTile<double>(
+                context,
+                title: translateGesture('Scroll mismatch tolerance'),
+                value: '${(settings.scrollTolerance * 100).round()}%',
+                description: translateGesture(
+                    'Higher tolerance accepts more uneven finger movement before deciding that a pinch is zoom.'),
+                onPressed: () => _choose<double>(
+                  title: translateGesture('Scroll mismatch tolerance'),
+                  current: settings.scrollTolerance,
+                  choices: [
+                    for (final value in kGestureScrollToleranceChoices)
+                      _GestureChoice(value, '${(value * 100).round()}%'),
+                  ],
+                  onSelected: settings.setScrollTolerance,
                 ),
               ),
             ],
