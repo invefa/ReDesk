@@ -547,6 +547,12 @@ class _RawTouchGestureDetectorRegionState
         _scale = d.scale;
         _twoFingerScaleRatio *= scaleDelta;
         _twoFingerDelta += d.focalPointDelta;
+        if (_twoFingerDelta.distance >= gestureSettings.scrollStartDistance) {
+          _twoFingerDecideTimer?.cancel();
+          _twoFingerDecideTimer = null;
+          await _resolveTwoFingerMode(d.focalPoint);
+          return;
+        }
         _twoFingerDecideTimer ??= Timer(
           const Duration(milliseconds: 48),
           () => _resolveTwoFingerMode(d.focalPoint),

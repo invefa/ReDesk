@@ -128,28 +128,29 @@ void main() {
         () {
       final accumulator = ScrollGestureAccumulator();
       expect(add(accumulator, const Offset(0, 3)), isNull);
-      final down = add(accumulator, const Offset(0, 2));
+      expect(add(accumulator, const Offset(0, 20)), isNull);
+      final down = add(accumulator, const Offset(0, 1));
       expect(down?.x, 0);
       expect(down?.y, 1);
 
-      final up = add(accumulator, const Offset(0, -20));
+      final up = add(accumulator, const Offset(0, -24));
       expect(up?.x, 0);
       expect(up?.y, -1);
       accumulator.reset();
-      expect(add(accumulator, const Offset(0, -4))?.y, -1);
+      expect(add(accumulator, const Offset(0, -24))?.y, -1);
     });
 
     test('invert reverses the emitted wheel direction', () {
       final accumulator = ScrollGestureAccumulator();
-      expect(add(accumulator, const Offset(0, 4), invert: true)?.y, -1);
-      expect(add(accumulator, const Offset(0, -4), invert: true)?.y, 1);
+      expect(add(accumulator, const Offset(0, 24), invert: true)?.y, -1);
+      expect(add(accumulator, const Offset(0, -24), invert: true)?.y, 1);
     });
 
     test('horizontal scrolling uses the horizontal wheel axis', () {
       final accumulator = ScrollGestureAccumulator();
       final right = add(
         accumulator,
-        const Offset(4, 30),
+        const Offset(24, 30),
         axis: ScrollAxis.horizontal,
       );
       expect(right?.x, -1);
@@ -157,7 +158,7 @@ void main() {
 
       final left = add(
         accumulator,
-        const Offset(-4, -30),
+        const Offset(-24, -30),
         axis: ScrollAxis.horizontal,
         invert: true,
       );
@@ -174,32 +175,35 @@ void main() {
 
     test('both axes locks to the dominant direction for the gesture', () {
       final accumulator = ScrollGestureAccumulator();
-      expect(add(accumulator, const Offset(0, 13), axis: ScrollAxis.both),
+      expect(add(accumulator, const Offset(0, 24), axis: ScrollAxis.both),
           isNotNull);
       final verticalBacklog =
-          add(accumulator, const Offset(40, 0), axis: ScrollAxis.both);
+          add(accumulator, const Offset(0, 24), axis: ScrollAxis.both);
       expect(verticalBacklog?.x, 0);
       expect(verticalBacklog?.y, 1);
       expect(
-          add(accumulator, const Offset(40, 0), axis: ScrollAxis.both), isNull);
+          add(accumulator, const Offset(0, 2), axis: ScrollAxis.both), isNull);
 
       accumulator.reset();
       expect(
-          add(accumulator, const Offset(13, 1), axis: ScrollAxis.both)?.x, -1);
+          add(accumulator, const Offset(24, 1), axis: ScrollAxis.both)?.x, -1);
       final horizontalBacklog =
-          add(accumulator, const Offset(0, 40), axis: ScrollAxis.both);
+          add(accumulator, const Offset(24, 0), axis: ScrollAxis.both);
       expect(horizontalBacklog?.x, -1);
       expect(horizontalBacklog?.y, 0);
       expect(
-          add(accumulator, const Offset(0, 40), axis: ScrollAxis.both), isNull);
+          add(accumulator, const Offset(2, 0), axis: ScrollAxis.both), isNull);
     });
 
     test('sensitivity changes the distance needed for one notch', () {
       final fast = ScrollGestureAccumulator();
-      expect(add(fast, const Offset(0, 2), sensitivity: 2.0)?.y, 1);
+      expect(add(fast, const Offset(0, 4), sensitivity: 2.0), isNull);
+      expect(add(fast, const Offset(0, 8), sensitivity: 2.0)?.y, 1);
 
       final slow = ScrollGestureAccumulator();
-      expect(add(slow, const Offset(0, 4), sensitivity: 0.5), isNull);
+      for (var i = 0; i < 11; i++) {
+        expect(add(slow, const Offset(0, 4), sensitivity: 0.5), isNull);
+      }
       expect(add(slow, const Offset(0, 4), sensitivity: 0.5)?.y, 1);
     });
   });

@@ -59,7 +59,7 @@ class TouchGestureSettings extends ChangeNotifier {
   bool _canvasEnabled = true;
   GestureTapAction _tapAction = GestureTapAction.left;
   GestureLongPressAction _longPressAction = GestureLongPressAction.right;
-  double _scrollStartDistance = 12.0;
+  double _scrollStartDistance = 6.0;
   double _scrollTolerance = 0.20;
 
   int get scrollFingerCount => _scrollFingers;
@@ -122,7 +122,7 @@ class TouchGestureSettings extends ChangeNotifier {
     );
     final distance = double.tryParse(read(_kOptionGestureScrollDistance));
     _scrollStartDistance =
-        kGestureScrollDistanceChoices.contains(distance) ? distance! : 12.0;
+        kGestureScrollDistanceChoices.contains(distance) ? distance! : 6.0;
     final tolerance = double.tryParse(read(_kOptionGestureScrollTolerance));
     _scrollTolerance =
         tolerance != null && tolerance >= 0.05 && tolerance <= 0.40
@@ -202,14 +202,15 @@ class TouchGestureSettings extends ChangeNotifier {
     await setCanvasGesturesEnabled(true);
     await setTapAction(GestureTapAction.left);
     await setLongPressAction(GestureLongPressAction.right);
-    await setScrollStartDistance(12.0);
+    await setScrollStartDistance(6.0);
     await setScrollTolerance(0.20);
   }
 }
 
 class ScrollGestureAccumulator {
   static const _axisLockDistance = 12.0;
-  static const _baseStepDistance = 4.0;
+  // One wheel notch per 24 logical pixels keeps a moderate drag aligned with the pointer.
+  static const _baseStepDistance = 24.0;
 
   Offset _pending = Offset.zero;
   ScrollAxis? _lockedAxis;

@@ -3,7 +3,7 @@ import 'dart:ui' show Offset, Size;
 import 'package:flutter/foundation.dart';
 
 const kPointerFollowOption = 'pointer-follow-dead-zone';
-const int kDefaultPointerFollowPercent = 20;
+const int kDefaultPointerFollowPercent = 30;
 const int kMaxPointerFollowPercent = 40;
 
 Offset clampCanvasToFollowZone({

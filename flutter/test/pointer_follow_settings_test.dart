@@ -10,18 +10,18 @@ class _Store {
 }
 
 void main() {
-  test('follow range defaults to twenty percent and restores cleanly',
+  test('follow range defaults to thirty percent and restores cleanly',
       () async {
     final store = _Store();
     final settings = PointerFollowSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
-    expect(settings.rangePercent, 20);
-    expect(settings.deadZoneFraction, closeTo(0.2, 0.0001));
+    expect(settings.rangePercent, 30);
+    expect(settings.deadZoneFraction, closeTo(0.3, 0.0001));
     await settings.setRangePercent(40);
     expect(store.values[kPointerFollowOption], '40');
     await settings.restoreDefaults();
-    expect(settings.rangePercent, 20);
+    expect(settings.rangePercent, 30);
     await settings.setRangePercent(0);
     expect(settings.deadZoneFraction, 0);
   });
