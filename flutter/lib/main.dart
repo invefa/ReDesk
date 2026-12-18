@@ -31,7 +31,9 @@ import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/gesture_model.dart';
+import 'models/control_pad_settings.dart';
 import 'models/platform_model.dart';
+import 'models/pointer_follow_settings.dart';
 import 'models/toolbar_settings.dart';
 
 /// Basic window and launch properties.
@@ -189,6 +191,16 @@ void runMobileApp() async {
     writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
   );
   ToolbarSettings.instance.load();
+  ControlPadSettings.instance.configureStorage(
+    reader: (key) => bind.mainGetLocalOption(key: key),
+    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
+  );
+  ControlPadSettings.instance.load();
+  PointerFollowSettings.instance.configureStorage(
+    reader: (key) => bind.mainGetLocalOption(key: key),
+    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
+  );
+  PointerFollowSettings.instance.load();
   checkUpdate();
   if (isAndroid) androidChannelInit();
   if (isAndroid) platformFFI.syncAndroidServiceAppDirConfigPath();

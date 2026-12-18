@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/gesture_labels.dart';
+import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/gesture_model.dart';
+import 'package:flutter_hbb/models/pointer_follow_settings.dart';
 import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:settings_ui/settings_ui.dart';
 
 class TouchGestureSettingsPage extends StatefulWidget {
   const TouchGestureSettingsPage(
-      {Key? key, this.settings, this.toolbarSettings})
+      {Key? key,
+      this.settings,
+      this.toolbarSettings,
+      this.controlPadSettings,
+      this.pointerFollowSettings})
       : super(key: key);
 
   final TouchGestureSettings? settings;
   final ToolbarSettings? toolbarSettings;
+  final ControlPadSettings? controlPadSettings;
+  final PointerFollowSettings? pointerFollowSettings;
 
   @override
   State<TouchGestureSettingsPage> createState() =>
@@ -22,6 +30,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       widget.settings ?? TouchGestureSettings.instance;
   ToolbarSettings get _toolbar =>
       widget.toolbarSettings ?? ToolbarSettings.instance;
+  ControlPadSettings get _controlPad =>
+      widget.controlPadSettings ?? ControlPadSettings.instance;
+  PointerFollowSettings get _pointerFollow =>
+      widget.pointerFollowSettings ?? PointerFollowSettings.instance;
 
   String _fingersLabel(int count) {
     switch (count) {
@@ -160,6 +172,8 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
   Widget build(BuildContext context) {
     final settings = _settings;
     final toolbar = _toolbar;
+    final controlPad = _controlPad;
+    final pointerFollow = _pointerFollow;
     final scrollEnabled = settings.scrollFingerCount != 0;
 
     return Scaffold(
@@ -348,6 +362,88 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             ],
           ),
           SettingsSection(
+            title: Text(translateGesture('Control pad')),
+            tiles: [
+              SettingsTile.switchTile(
+                initialValue: controlPad.enabled,
+                title: Text(translateGesture('Floating control pad')),
+                description: Text(translateGesture(
+                    'Drag the panel header to reposition it; it snaps to the nearest screen edge.')),
+                onToggle: (value) async {
+                  await controlPad.setEnabled(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              if (controlPad.enabled) ...[
+                SettingsTile.switchTile(
+                  initialValue: controlPad.showLeft,
+                  title: Text(translateGesture('Left click button')),
+                  onToggle: (value) async {
+                    await controlPad.setShowLeft(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SettingsTile.switchTile(
+                  initialValue: controlPad.showRight,
+                  title: Text(translateGesture('Right click button')),
+                  onToggle: (value) async {
+                    await controlPad.setShowRight(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SettingsTile.switchTile(
+                  initialValue: controlPad.showMiddle,
+                  title: Text(translateGesture('Middle click button')),
+                  onToggle: (value) async {
+                    await controlPad.setShowMiddle(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SettingsTile.switchTile(
+                  initialValue: controlPad.showScroll,
+                  title: Text(translateGesture('Scroll buttons')),
+                  onToggle: (value) async {
+                    await controlPad.setShowScroll(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SettingsTile.switchTile(
+                  initialValue: controlPad.showDrag,
+                  title: Text(translateGesture('Hold-to-drag button')),
+                  onToggle: (value) async {
+                    await controlPad.setShowDrag(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ],
+            ],
+          ),
+          SettingsSection(
+            title: Text(translateGesture('Pointer following')),
+            tiles: [
+              _choiceTile<int>(
+                context,
+                title: translateGesture('Pointer follow range'),
+                description: translateGesture(
+                    'Keep the pointer inside the central area before the view pans. Set 0% to restore immediate follow behavior.'),
+                value: '${pointerFollow.rangePercent}%',
+                onPressed: () => _choose<int>(
+                  title: translateGesture('Pointer follow range'),
+                  current: pointerFollow.rangePercent,
+                  choices: [
+                    for (final percent in kPointerFollowChoices)
+                      _GestureChoice(
+                          percent,
+                          percent == 0
+                              ? translateGesture('Off')
+                              : '$percent%'),
+                  ],
+                  onSelected: pointerFollow.setRangePercent,
+                ),
+              ),
+            ],
+          ),
+          SettingsSection(
             tiles: [
               SettingsTile(
                 title: Text(translateGesture('Restore defaults')),
@@ -355,6 +451,8 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 onPressed: (_) async {
                   await settings.restoreDefaults();
                   await toolbar.restoreDefaults();
+                  await controlPad.restoreDefaults();
+                  await pointerFollow.restoreDefaults();
                   if (mounted) setState(() {});
                 },
               ),

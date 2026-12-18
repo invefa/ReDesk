@@ -876,5 +876,16 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Floating toolbar", "悬浮工具栏"),
         ("Show the blue remote toolbar as a floating panel over the session.", "将蓝色远程工具栏以悬浮面板显示在会话画面上方。"),
         ("Not generated yet", "尚未生成"),
+        ("Control pad", "悬浮控制盘"),
+        ("Floating control pad", "悬浮控制盘开关"),
+        ("Drag the panel header to reposition it; it snaps to the nearest screen edge.", "拖动面板标题栏可调整位置，松手后吸附到最近的屏幕边缘。"),
+        ("Left click button", "左键按钮"),
+        ("Right click button", "右键按钮"),
+        ("Middle click button", "中键按钮"),
+        ("Scroll buttons", "滚轮按钮"),
+        ("Hold-to-drag button", "按住拖动按钮"),
+        ("Pointer following", "指针跟随"),
+        ("Pointer follow range", "跟随死区范围"),
+        ("Keep the pointer inside the central area before the view pans. Set 0% to restore immediate follow behavior.", "指针在中央区域内移动时保持画面不动，接近区域边缘才平移画面。设为 0% 恢复即时跟随。"),
     ].iter().cloned().collect();
 }

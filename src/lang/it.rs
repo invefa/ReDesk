@@ -876,5 +876,16 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Floating toolbar", ""),
         ("Show the blue remote toolbar as a floating panel over the session.", ""),
         ("Not generated yet", ""),
+        ("Control pad", ""),
+        ("Floating control pad", ""),
+        ("Drag the panel header to reposition it; it snaps to the nearest screen edge.", ""),
+        ("Left click button", ""),
+        ("Right click button", ""),
+        ("Middle click button", ""),
+        ("Scroll buttons", ""),
+        ("Hold-to-drag button", ""),
+        ("Pointer following", ""),
+        ("Pointer follow range", ""),
+        ("Keep the pointer inside the central area before the view pans. Set 0% to restore immediate follow behavior.", ""),
    ].iter().cloned().collect();
 }

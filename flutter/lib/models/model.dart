@@ -20,6 +20,7 @@ import 'package:flutter_hbb/models/group_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
+import 'package:flutter_hbb/models/pointer_follow_settings.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
@@ -2464,7 +2465,11 @@ class CanvasModel with ChangeNotifier {
     _x = (size.width - displayWidth * _scale) / 2;
     _y = (size.height - displayHeight * _scale) / 2;
     if (isMobile) {
-      _moveToCenterCursor();
+      if (PointerFollowSettings.instance.deadZoneFraction > 0) {
+        _keepCursorWithinFollowZone();
+      } else {
+        _moveToCenterCursor();
+      }
     }
   }
 
@@ -2762,6 +2767,9 @@ class CanvasModel with ChangeNotifier {
     // _y_2 = focalPoint.dy - adjust - (focalPoint.dy - _y_1 - adjust) / s1 * s2
     _y = focalPoint.dy - adjust - (focalPoint.dy - _y - adjust) / s * _scale;
     if (isMobile) {
+      if (PointerFollowSettings.instance.deadZoneFraction > 0) {
+        _keepCursorWithinFollowZone();
+      }
       isMobileCanvasChanged = true;
     }
     notifyListeners();
@@ -2843,6 +2851,30 @@ class CanvasModel with ChangeNotifier {
   }
 
   // mobile only
+  void _keepCursorWithinFollowZone() {
+    final cursorModel = parent.target?.cursorModel;
+    if (cursorModel == null || _size.isEmpty) return;
+    final fraction = PointerFollowSettings.instance.deadZoneFraction;
+    final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
+    final clamped = clampCanvasToFollowZone(
+      canvasOffset: Offset(_x, _y),
+      cursorViewportPosition: cursorPosition,
+      viewport: _size,
+      fraction: fraction,
+    );
+    var nextX = clamped.dx;
+    var nextY = clamped.dy;
+    final imageRect = parent.target?.ffiModel.rect;
+    if (imageRect != null) {
+      final minX = _size.width + (imageRect.left - imageRect.right) * _scale;
+      final minY = _size.height + (imageRect.top - imageRect.bottom) * _scale;
+      if (minX < 0) nextX = nextX.clamp(minX, 0.0);
+      if (minY < 0) nextY = nextY.clamp(minY, 0.0);
+    }
+    _x = nextX;
+    _y = nextY;
+  }
+
   // Move the canvas to make the cursor visible(center) on the screen.
   void _moveToCenterCursor() {
     Rect? imageRect = parent.target?.ffiModel.rect;
@@ -3272,6 +3304,14 @@ class CursorModel with ChangeNotifier {
     final xoffset = (_displayOriginX - _x) * scale + size.width * 0.5;
     final yoffset = (_displayOriginY - _y) * scale + size.height * 0.5;
     return Offset(xoffset, yoffset);
+  }
+
+  Offset getCursorViewportPosition(double canvasOffsetX, double canvasOffsetY) {
+    final viewScale = scale;
+    return Offset(
+      (_x - _displayOriginX) * viewScale + canvasOffsetX,
+      (_y - _displayOriginY) * viewScale + canvasOffsetY,
+    );
   }
 
   get scale => parent.target?.canvasModel.scale ?? 1.0;
