@@ -11,6 +11,7 @@ const _kOptionGestureTapAction = 'gesture-tap-action';
 const _kOptionGestureLongPressAction = 'gesture-long-press-action';
 const _kOptionGestureScrollDistance = 'gesture-scroll-start-distance';
 const _kOptionGestureScrollTolerance = 'gesture-scroll-tolerance';
+const _kOptionGestureVelocityScroll = 'gesture-velocity-scroll';
 
 const kGestureScrollFingerChoices = <int>[0, 2, 3, 4];
 const kGestureScrollSpeedChoices = <double>[
@@ -61,6 +62,7 @@ class TouchGestureSettings extends ChangeNotifier {
   GestureLongPressAction _longPressAction = GestureLongPressAction.right;
   double _scrollStartDistance = 6.0;
   double _scrollTolerance = 0.20;
+  bool _velocityScrollEnabled = true;
 
   int get scrollFingerCount => _scrollFingers;
   ScrollAxis get scrollAxis => _scrollAxis;
@@ -72,6 +74,7 @@ class TouchGestureSettings extends ChangeNotifier {
   GestureLongPressAction get longPressAction => _longPressAction;
   double get scrollStartDistance => _scrollStartDistance;
   double get scrollTolerance => _scrollTolerance;
+  bool get velocityScrollEnabled => _velocityScrollEnabled;
 
   void configureStorage({
     required GestureOptionReader reader,
@@ -128,6 +131,7 @@ class TouchGestureSettings extends ChangeNotifier {
         tolerance != null && tolerance >= 0.05 && tolerance <= 0.40
             ? tolerance
             : 0.20;
+    _velocityScrollEnabled = read(_kOptionGestureVelocityScroll) != 'N';
     notifyListeners();
   }
 
@@ -194,6 +198,12 @@ class TouchGestureSettings extends ChangeNotifier {
         () => _scrollTolerance = value);
   }
 
+  Future<void> setVelocityScrollEnabled(bool value) => _apply(
+        _kOptionGestureVelocityScroll,
+        value ? 'Y' : 'N',
+        () => _velocityScrollEnabled = value,
+      );
+
   Future<void> restoreDefaults() async {
     await setScrollFingers(2);
     await setScrollAxis(ScrollAxis.vertical);
@@ -204,6 +214,7 @@ class TouchGestureSettings extends ChangeNotifier {
     await setLongPressAction(GestureLongPressAction.right);
     await setScrollStartDistance(6.0);
     await setScrollTolerance(0.20);
+    await setVelocityScrollEnabled(true);
   }
 }
 

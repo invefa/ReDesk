@@ -103,6 +103,9 @@ class _RawTouchGestureDetectorRegionState
   double _twoFingerScaleRatio = 1;
   Offset _twoFingerDelta = Offset.zero;
   Timer? _twoFingerDecideTimer;
+  Timer? _scrollFlingTimer;
+  Duration? _lastScrollStamp;
+  double _smoothedScrollSpeed = 0;
 
   // Workaround tap down event when two fingers are used to scale(mobile)
   TapDownDetails? _lastTapDownDetails;
@@ -164,11 +167,13 @@ class _RawTouchGestureDetectorRegionState
 
   @override
   void dispose() {
+    _stopScrollFling();
     gestureSettings.removeListener(_onGestureSettingsChanged);
     super.dispose();
   }
 
   void _onGestureSettingsChanged() {
+    _stopScrollFling();
     _scrollAccumulator.reset();
     if (mounted) setState(() {});
   }
@@ -508,6 +513,9 @@ class _RawTouchGestureDetectorRegionState
   // scale + pan event
   onTwoFingerScaleStart(ScaleStartDetails d) {
     _lastTapDownDetails = null;
+    _stopScrollFling();
+    _lastScrollStamp = null;
+    _smoothedScrollSpeed = 0;
     _twoFingerDecideTimer?.cancel();
     _twoFingerMode = _TwoFingerMode.undecided;
     _twoFingerScaleRatio = 1;
@@ -547,23 +555,15 @@ class _RawTouchGestureDetectorRegionState
         _scale = d.scale;
         _twoFingerScaleRatio *= scaleDelta;
         _twoFingerDelta += d.focalPointDelta;
-        if (_twoFingerDelta.distance >= gestureSettings.scrollStartDistance) {
-          _twoFingerDecideTimer?.cancel();
-          _twoFingerDecideTimer = null;
-          await _resolveTwoFingerMode(d.focalPoint);
-          return;
-        }
-        _twoFingerDecideTimer ??= Timer(
-          const Duration(milliseconds: 48),
-          () => _resolveTwoFingerMode(d.focalPoint),
-        );
+        await _resolveTwoFingerMode(d.focalPoint);
         return;
       }
       if (_twoFingerMode == _TwoFingerMode.scroll) {
+        final speed = _trackScrollSpeed(d.focalPointDelta, d.sourceTimeStamp);
         final step = _scrollAccumulator.add(
           d.focalPointDelta,
           axis: gestureSettings.scrollAxis,
-          sensitivity: gestureSettings.scrollSensitivity,
+          sensitivity: _adaptiveSensitivity(speed),
           invert: gestureSettings.scrollInverted,
         );
         if (step != null) await inputModel.scroll(step.y, x: step.x);
@@ -604,7 +604,9 @@ class _RawTouchGestureDetectorRegionState
     _twoFingerScaleRatio = 1;
     if (endedScrolling) {
       _scale = 1;
+      final velocity = d.velocity.pixelsPerSecond;
       _scrollAccumulator.reset();
+      _startScrollFling(velocity);
       return;
     }
     if (isWebDesktop || (isDesktop && !isMobile)) {
@@ -655,6 +657,9 @@ class _RawTouchGestureDetectorRegionState
   }
 
   Future<void> onScrollDragStart(DragStartDetails d) async {
+    _stopScrollFling();
+    _lastScrollStamp = null;
+    _smoothedScrollSpeed = 0;
     _scrollAccumulator.reset();
     _scale = 1;
     _lastTapDownDetails = null;
@@ -667,10 +672,11 @@ class _RawTouchGestureDetectorRegionState
 
   Future<void> onScrollDragUpdate(DragUpdateDetails d) async {
     if (ffi.ffiModel.isPeerAndroid) return;
+    final speed = _trackScrollSpeed(d.delta, d.sourceTimeStamp);
     final step = _scrollAccumulator.add(
       d.delta,
       axis: gestureSettings.scrollAxis,
-      sensitivity: gestureSettings.scrollSensitivity,
+      sensitivity: _adaptiveSensitivity(speed),
       invert: gestureSettings.scrollInverted,
     );
     if (step != null) {
@@ -680,6 +686,58 @@ class _RawTouchGestureDetectorRegionState
 
   void onScrollDragEnd(DragEndDetails d) {
     _scrollAccumulator.reset();
+    _startScrollFling(d.velocity.pixelsPerSecond);
+  }
+
+  double _trackScrollSpeed(Offset delta, Duration? stamp) {
+    if (stamp == null) return _smoothedScrollSpeed;
+    final last = _lastScrollStamp;
+    _lastScrollStamp = stamp;
+    if (last == null) return _smoothedScrollSpeed;
+    final seconds = (stamp - last).inMicroseconds / 1000000;
+    if (seconds <= 0 || seconds > 0.2) return _smoothedScrollSpeed;
+    final speed = delta.distance / seconds;
+    _smoothedScrollSpeed = _smoothedScrollSpeed == 0
+        ? speed
+        : _smoothedScrollSpeed * 0.65 + speed * 0.35;
+    return _smoothedScrollSpeed;
+  }
+
+  double _adaptiveSensitivity(double speed) {
+    final base = gestureSettings.scrollSensitivity;
+    if (!gestureSettings.velocityScrollEnabled) return base;
+    return (base * (0.75 + speed / 1200)).clamp(0.5, 3.0).toDouble();
+  }
+
+  void _stopScrollFling() {
+    _scrollFlingTimer?.cancel();
+    _scrollFlingTimer = null;
+  }
+
+  void _startScrollFling(Offset initialVelocity) {
+    _stopScrollFling();
+    if (!gestureSettings.velocityScrollEnabled ||
+        ffi.ffiModel.isPeerAndroid ||
+        initialVelocity.distance < 180) return;
+    var velocity = initialVelocity;
+    _scrollFlingTimer =
+        Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      velocity = velocity * 0.80;
+      if (!mounted || velocity.distance < 110) {
+        timer.cancel();
+        _scrollFlingTimer = null;
+        return;
+      }
+      final step = _scrollAccumulator.add(
+        velocity * 0.016,
+        axis: gestureSettings.scrollAxis,
+        sensitivity: _adaptiveSensitivity(velocity.distance),
+        invert: gestureSettings.scrollInverted,
+      );
+      if (step != null) {
+        unawaited(inputModel.scroll(step.y, x: step.x));
+      }
+    });
   }
 
   makeGestures(BuildContext context) {

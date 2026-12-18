@@ -79,6 +79,8 @@ const _zhGestureLabels = <String, String>{
   'Scroll start distance': '滚动触发距离',
   'Scroll mismatch tolerance': '双指偏差容限',
   'Higher tolerance accepts more uneven finger movement before deciding that a pinch is zoom.': '容限越高，双指移动越不一致也会优先判定为滚动；偏差较小且双指捏合时才进入缩放。',
+  'Velocity scrolling': '惯性滚动',
+  'Scroll faster with quicker drags and coast briefly after release.': '快速滑动时适当加快滚动，松手后保留一小段减速惯性。',
 };
 
 String translateGesture(String key) {

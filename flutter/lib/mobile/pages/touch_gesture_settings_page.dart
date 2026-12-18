@@ -540,6 +540,16 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   onSelected: settings.setScrollTolerance,
                 ),
               ),
+              SettingsTile.switchTile(
+                initialValue: settings.velocityScrollEnabled,
+                title: Text(translateGesture('Velocity scrolling')),
+                description: Text(translateGesture(
+                    'Scroll faster with quicker drags and coast briefly after release.')),
+                onToggle: (value) async {
+                  await settings.setVelocityScrollEnabled(value);
+                  if (mounted) setState(() {});
+                },
+              ),
             ],
           ),
           SettingsSection(
