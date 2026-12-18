@@ -855,8 +855,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final range = _floatingRange(screen, padding, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
-    final color = (toolbar.backgroundOverride ?? MyTheme.accent)
-        .withOpacity(toolbar.opacityFactor);
+    final color = Color.alphaBlend(
+      (toolbar.backgroundOverride ?? MyTheme.accent)
+          .withOpacity(toolbar.opacityFactor),
+      const Color(0xFF17191D),
+    );
     return Positioned(
       left: position.dx,
       top: position.dy,
@@ -890,10 +893,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ),
           onPanCancel: () => setState(() => _floatingDragPosition = null),
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             child:
                 Icon(Icons.drag_indicator, color: toolbar.iconColor, size: 22),
           ),
@@ -921,8 +921,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     _syncFloatingOverlay(
         Rect.fromLTWH(position.dx, position.dy, barWidth, barHeight), screen);
-    final color = (toolbar.backgroundOverride ?? MyTheme.accent)
-        .withOpacity(toolbar.opacityFactor);
+    final color = Color.alphaBlend(
+      (toolbar.backgroundOverride ?? MyTheme.accent)
+          .withOpacity(toolbar.opacityFactor),
+      const Color(0xFF17191D),
+    );
     return Positioned.fill(
       child: Stack(children: [
         Positioned(
@@ -953,12 +956,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               item,
             ),
             onPanCancel: () => setState(() => _floatingDragPosition = null),
-            child: Material(
-              elevation: 8,
+            child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              clipBehavior: Clip.antiAlias,
-              color: color,
-              child: (getBottomAppBar() as BottomAppBar).child,
+              child: ColoredBox(
+                color: color,
+                child: (getBottomAppBar() as BottomAppBar).child,
+              ),
             ),
           ),
         ),
