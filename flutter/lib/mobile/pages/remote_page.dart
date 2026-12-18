@@ -494,8 +494,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
   }
 
-  Widget _bottomWidget() =>
-      _showGestureHelp ? getGestureHelp() : getBottomAppBar();
+  Widget _bottomWidget() {
+    if (_showGestureHelp) {
+      if (_toolbarSettings.floatingToolbar) {
+        _syncFloatingOverlay(null, MediaQuery.of(context).size);
+      }
+      return getGestureHelp();
+    }
+    if (_showBar && gFFI.ffiModel.pi.displays.isNotEmpty) {
+      return getBottomAppBar();
+    }
+    if (_toolbarSettings.floatingToolbar) {
+      _syncFloatingOverlay(null, MediaQuery.of(context).size);
+    }
+    return Offstage();
+  }
 
   void _syncFloatingOverlay(Rect? rect, Size screen) {
     if (!SessionOverlayState.instance.updateToolbar(rect, screen)) return;
@@ -508,17 +521,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final keyboardIsVisible =
         keyboardVisibilityController.isVisible && _showEdit;
-    final floatingToolbar = _toolbarSettings.floatingToolbar;
-    final showActionButton = !floatingToolbar &&
-        (!_showBar || keyboardIsVisible || _showGestureHelp);
+    final showActionButton = !_showBar || keyboardIsVisible || _showGestureHelp;
 
     return WillPopScope(
-        onWillPop: () async {
-          clientClose(sessionId, gFFI);
-          return false;
-        },
-        child: Scaffold(
-          extendBody: false,
+      onWillPop: () async {
+        clientClose(sessionId, gFFI);
+        return false;
+      },
+      child: Scaffold(
+          extendBody: _toolbarSettings.floatingToolbar,
           // workaround for https://github.com/rustdesk/rustdesk/issues/3131
           floatingActionButtonLocation: keyboardIsVisible
               ? FABLocation(FloatingActionButtonLocation.endFloat, 0, -35)
@@ -548,75 +559,59 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       }
                     });
                   }),
-          bottomNavigationBar: floatingToolbar && !_showGestureHelp
-              ? null
-              : Obx(() => Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      gFFI.ffiModel.pi.isSet.isTrue &&
-                              gFFI.ffiModel.waitForFirstImage.isTrue
-                          ? emptyOverlay(MyTheme.canvasColor)
-                          : () {
-                              gFFI.ffiModel.tryShowAndroidActionsOverlay();
-                              return Offstage();
-                            }(),
-                      _showBar &&
-                              !_showGestureHelp &&
-                              gFFI.ffiModel.pi.displays.isNotEmpty
-                          ? getBottomAppBar()
-                          : Offstage(),
-                      gFFI.ffiModel.pi.isSet.isFalse
-                          ? emptyOverlay(MyTheme.canvasColor)
-                          : Offstage(),
-                    ],
-                  )),
-          body: Stack(
-            children: [
-              Positioned.fill(
-                  child: Obx(
-                () => getRawPointerAndKeyBody(Overlay(
-                  initialEntries: [
-                    OverlayEntry(builder: (context) {
-                      return Container(
-                        color: kColorCanvas,
-                        child: isWebDesktop
-                            ? getBodyForDesktopWithListener()
-                            : SafeArea(
-                                child: OrientationBuilder(
-                                    builder: (ctx, orientation) {
-                                  if (_currentOrientation != orientation) {
-                                    Timer(const Duration(milliseconds: 200),
-                                        () {
-                                      gFFI.dialogManager
-                                          .resetMobileActionsOverlay(ffi: gFFI);
-                                      _currentOrientation = orientation;
-                                      gFFI.canvasModel.updateViewStyle();
-                                    });
-                                  }
-                                  return Container(
-                                    color: MyTheme.canvasColor,
-                                    child: withKeyHelpTools(
-                                        inputModel.isPhysicalMouse.value
-                                            ? getBodyForMobile()
-                                            : RawTouchGestureDetectorRegion(
-                                                child: getBodyForMobile(),
-                                                ffi: gFFI,
-                                              )),
-                                  );
-                                }),
-                              ),
-                      );
-                    })
-                  ],
-                )),
+          bottomNavigationBar: Obx(() => Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  gFFI.ffiModel.pi.isSet.isTrue &&
+                          gFFI.ffiModel.waitForFirstImage.isTrue
+                      ? emptyOverlay(MyTheme.canvasColor)
+                      : () {
+                          gFFI.ffiModel.tryShowAndroidActionsOverlay();
+                          return Offstage();
+                        }(),
+                  _bottomWidget(),
+                  gFFI.ffiModel.pi.isSet.isFalse
+                      ? emptyOverlay(MyTheme.canvasColor)
+                      : Offstage(),
+                ],
               )),
-              FloatingControlPad(ffi: gFFI),
-              if (floatingToolbar && gFFI.ffiModel.pi.isSet.isTrue)
-                Obx(() =>
-                    _floatingOverlayWidget(Provider.of<FfiModel>(context))),
-            ],
-          ),
-        ));
+          body: Obx(
+            () => getRawPointerAndKeyBody(Overlay(
+              initialEntries: [
+                OverlayEntry(builder: (context) {
+                  return Container(
+                    color: kColorCanvas,
+                    child: isWebDesktop
+                        ? getBodyForDesktopWithListener()
+                        : SafeArea(
+                            child:
+                                OrientationBuilder(builder: (ctx, orientation) {
+                              if (_currentOrientation != orientation) {
+                                Timer(const Duration(milliseconds: 200), () {
+                                  gFFI.dialogManager
+                                      .resetMobileActionsOverlay(ffi: gFFI);
+                                  _currentOrientation = orientation;
+                                  gFFI.canvasModel.updateViewStyle();
+                                });
+                              }
+                              return Container(
+                                color: MyTheme.canvasColor,
+                                child: withKeyHelpTools(
+                                    inputModel.isPhysicalMouse.value
+                                        ? getBodyForMobile()
+                                        : RawTouchGestureDetectorRegion(
+                                            child: getBodyForMobile(),
+                                            ffi: gFFI,
+                                          )),
+                              );
+                            }),
+                          ),
+                  );
+                })
+              ],
+            )),
+          )),
+    );
   }
 
   bool _handleLocalKeyEvent(KeyEvent event) => handleMobileLocalKeyEvent(event,
@@ -666,6 +661,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
+    if (!toolbar.floatingToolbar) {
+      _syncFloatingOverlay(null, Size.zero);
+    }
     final bar = BottomAppBar(
       elevation: 10,
       color: (toolbar.backgroundOverride ?? MyTheme.accent)
@@ -786,183 +784,94 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         ],
       ),
     );
-    return bar;
-  }
-
-  ({Offset min, Offset max}) _floatingRange(
-      Size screen, EdgeInsets padding, Size item) {
-    const margin = 10.0;
-    final min = Offset(margin, padding.top + 8);
-    final max = Offset(
-      (screen.width - item.width - margin).clamp(min.dx, double.infinity),
-      (screen.height - padding.bottom - item.height - margin)
-          .clamp(min.dy, double.infinity),
-    );
-    return (min: min, max: max);
-  }
-
-  Offset _floatingSavedPosition(
-      ToolbarSettings toolbar, ({Offset min, Offset max}) range) {
-    return Offset(
-      range.min.dx + toolbar.floatingXFrac * (range.max.dx - range.min.dx),
-      range.min.dy + toolbar.floatingYFrac * (range.max.dy - range.min.dy),
-    );
-  }
-
-  Future<void> _finishFloatingDrag(ToolbarSettings toolbar, Offset current,
-      ({Offset min, Offset max}) range, Size item) async {
-    final distances = [
-      current.dx - range.min.dx,
-      range.max.dx - current.dx,
-      current.dy - range.min.dy,
-      range.max.dy - current.dy,
-    ];
-    var edge = 0;
-    for (var i = 1; i < distances.length; i++) {
-      if (distances[i] < distances[edge]) edge = i;
-    }
-    final snapped = Offset(
-      edge == 0
-          ? range.min.dx
-          : edge == 1
-              ? range.max.dx
-              : current.dx,
-      edge == 2
-          ? range.min.dy
-          : edge == 3
-              ? range.max.dy
-              : current.dy,
-    );
-    await toolbar.setFloatingPosition(
-      range.max.dx > range.min.dx
-          ? (snapped.dx - range.min.dx) / (range.max.dx - range.min.dx)
-          : 0.5,
-      range.max.dy > range.min.dy
-          ? (snapped.dy - range.min.dy) / (range.max.dy - range.min.dy)
-          : 0.5,
-    );
-    if (mounted) {
-      setState(() => _floatingDragPosition = null);
-      final screen = MediaQuery.of(context).size;
-      _syncFloatingOverlay(
-        Rect.fromLTWH(snapped.dx, snapped.dy, item.width, item.height),
-        screen,
-      );
-    }
-  }
-
-  Widget _floatingBall(
-      Size screen, EdgeInsets padding, ToolbarSettings toolbar) {
-    _syncFloatingOverlay(null, screen);
-    const size = 40.0;
-    const item = Size.square(size);
-    final range = _floatingRange(screen, padding, item);
-    final position =
-        _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
-    final color = (toolbar.backgroundOverride ?? MyTheme.accent)
-        .withOpacity(toolbar.opacityFactor);
-    return Positioned(
-      left: position.dx,
-      top: position.dy,
-      width: size,
-      height: size,
-      child: Semantics(
-        button: true,
-        label: 'Show remote toolbar',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _showBar = true),
-          onPanStart: (_) => setState(() => _floatingDragPosition = position),
-          onPanUpdate: (details) {
-            setState(() {
-              final from = _floatingDragPosition ?? position;
-              _floatingDragPosition = Offset(
-                (from.dx + details.delta.dx)
-                    .clamp(range.min.dx, range.max.dx)
-                    .toDouble(),
-                (from.dy + details.delta.dy)
-                    .clamp(range.min.dy, range.max.dy)
-                    .toDouble(),
-              );
-            });
-          },
-          onPanEnd: (_) => _finishFloatingDrag(
-            toolbar,
-            _floatingDragPosition ?? position,
-            range,
-            item,
-          ),
-          onPanCancel: () => setState(() => _floatingDragPosition = null),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
-            child:
-                Icon(Icons.drag_indicator, color: toolbar.iconColor, size: 22),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _floatingOverlayWidget(FfiModel ffiModel) {
-    final toolbar = _toolbarSettings;
-    if (!toolbar.floatingToolbar) return const SizedBox.shrink();
+    if (!toolbar.floatingToolbar) return bar;
     final screen = MediaQuery.of(context).size;
     final padding = MediaQuery.of(context).padding;
-    if (!_showBar || _showGestureHelp) {
-      return Positioned.fill(
-        child: Stack(children: [_floatingBall(screen, padding, toolbar)]),
-      );
-    }
     final barWidth =
         _floatingToolbarWidth(screen.width - 24, toolbar, ffiModel);
-    const barHeight = 58.0;
-    final item = Size(barWidth, barHeight);
-    final range = _floatingRange(screen, padding, item);
-    final position =
-        _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
+    const margin = 10.0;
+    final minX = margin;
+    final maxX =
+        (screen.width - barWidth - margin).clamp(minX, double.infinity);
+    final minY = padding.top + 8;
+    final maxY = (screen.height - padding.bottom - 58 - margin)
+        .clamp(minY, double.infinity);
+    final saved = Offset(
+      minX + toolbar.floatingXFrac * (maxX - minX),
+      minY + toolbar.floatingYFrac * (maxY - minY),
+    );
+    final position = _floatingDragPosition ?? saved;
     _syncFloatingOverlay(
-        Rect.fromLTWH(position.dx, position.dy, barWidth, barHeight), screen);
-    final color = (toolbar.backgroundOverride ?? MyTheme.accent)
-        .withOpacity(toolbar.opacityFactor);
-    return Positioned.fill(
+      Rect.fromLTWH(position.dx, position.dy, barWidth, 58),
+      screen,
+    );
+    return SizedBox(
+      width: screen.width,
+      height: screen.height,
       child: Stack(children: [
-        Positioned(
+        AnimatedPositioned(
+          duration: _floatingDragPosition == null
+              ? const Duration(milliseconds: 400)
+              : Duration.zero,
+          curve: Curves.easeInOut,
           left: position.dx,
           top: position.dy,
           width: barWidth,
-          height: barHeight,
+          height: 58,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onPanStart: (_) => setState(() => _floatingDragPosition = position),
+            onPanStart: (_) {
+              setState(() => _floatingDragPosition = position);
+            },
             onPanUpdate: (details) {
               setState(() {
                 final from = _floatingDragPosition ?? position;
                 _floatingDragPosition = Offset(
-                  (from.dx + details.delta.dx)
-                      .clamp(range.min.dx, range.max.dx)
-                      .toDouble(),
-                  (from.dy + details.delta.dy)
-                      .clamp(range.min.dy, range.max.dy)
-                      .toDouble(),
+                  (from.dx + details.delta.dx).clamp(minX, maxX).toDouble(),
+                  (from.dy + details.delta.dy).clamp(minY, maxY).toDouble(),
                 );
               });
             },
-            onPanEnd: (_) => _finishFloatingDrag(
-              toolbar,
-              _floatingDragPosition ?? position,
-              range,
-              item,
-            ),
-            onPanCancel: () => setState(() => _floatingDragPosition = null),
+            onPanEnd: (_) async {
+              final current = _floatingDragPosition ?? position;
+              final distances = [
+                current.dx - minX,
+                maxX - current.dx,
+                current.dy - minY,
+                maxY - current.dy,
+              ];
+              var edge = 0;
+              for (var i = 1; i < distances.length; i++) {
+                if (distances[i] < distances[edge]) edge = i;
+              }
+              final snapped = Offset(
+                edge == 0
+                    ? minX
+                    : edge == 1
+                        ? maxX
+                        : current.dx,
+                edge == 2
+                    ? minY
+                    : edge == 3
+                        ? maxY
+                        : current.dy,
+              );
+              await toolbar.setFloatingPosition(
+                maxX > minX ? (snapped.dx - minX) / (maxX - minX) : 0.5,
+                maxY > minY ? (snapped.dy - minY) / (maxY - minY) : 0,
+              );
+              if (mounted) setState(() => _floatingDragPosition = null);
+            },
+            onPanCancel: () {
+              setState(() => _floatingDragPosition = null);
+            },
             child: Material(
               elevation: 8,
               borderRadius: BorderRadius.circular(14),
               clipBehavior: Clip.antiAlias,
-              color: color,
-              child: (getBottomAppBar() as BottomAppBar).child,
+              color: (toolbar.backgroundOverride ?? MyTheme.accent)
+                  .withOpacity(toolbar.opacityFactor),
+              child: bar.child,
             ),
           ),
         ),
@@ -971,9 +880,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _onToolbarSettingsChanged() {
-    if (!_toolbarSettings.floatingToolbar) {
-      _syncFloatingOverlay(null, Size.zero);
-    }
     if (mounted) setState(() {});
   }
 
@@ -1001,6 +907,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           FloatingMouse(
             ffi: gFFI,
           ),
+        FloatingControlPad(ffi: gFFI),
       ]);
 
   Widget getBodyForMobile() {
