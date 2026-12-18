@@ -706,89 +706,114 @@ class _MobileChatState extends State<_MobileChat> {
     super.dispose();
   }
 
-  bool left = false;
-  double fraction = .56;
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final wide = media.orientation == Orientation.landscape;
-    final colors = Theme.of(context).colorScheme;
     final model = widget.model;
+    final colors = Theme.of(context).colorScheme;
     return SafeArea(child: LayoutBuilder(builder: (context, box) {
-      final space =
+      final space = Size(
+          box.maxWidth,
           (media.size.height - media.viewInsets.bottom - media.padding.vertical)
-              .clamp(0.0, box.maxHeight);
-      final height =
-          wide || media.viewInsets.bottom > 0 ? space : space * fraction;
-      final width = wide
-          ? (box.maxWidth * .42).clamp(300.0, 440.0).clamp(0.0, box.maxWidth)
-          : box.maxWidth;
+              .clamp(0.0, box.maxHeight));
+      if (space.isEmpty) return const SizedBox.shrink();
+      final saved = model.mobileChatBounds[wide] ??
+          Rect.fromLTWH(
+              space.width - (wide ? 310 : 290) - 12,
+              wide ? 16 : space.height - 330,
+              wide ? 310 : 290,
+              wide ? 234 : 310);
+      final size = Size(saved.width.clamp(0.0, space.width),
+          saved.height.clamp(0.0, space.height));
+      Offset limit(Offset point) => Offset(
+          point.dx.clamp(0.0, space.width - size.width),
+          point.dy.clamp(0.0, space.height - size.height));
+      final origin = limit(saved.topLeft);
       if (model.currentKey.isOut)
-        updateBounds(Rect.fromLTWH(
-            media.padding.left + (wide && !left ? box.maxWidth - width : 0),
-            media.padding.top + space - height,
+        updateBounds(
+            (origin + Offset(media.padding.left, media.padding.top)) & size);
+      void move(DragUpdateDetails d) => setState(() =>
+          model.mobileChatBounds[wide] = limit(origin + d.delta) & saved.size);
+      void resize(DragUpdateDetails d) {
+        final width = (size.width + d.delta.dx)
+            .clamp(240.0, 540.0)
+            .clamp(0.0, space.width);
+        final height = (size.height + d.delta.dy)
+            .clamp(175.0, 620.0)
+            .clamp(0.0, space.height);
+        setState(() => model.mobileChatBounds[wide] = Rect.fromLTWH(
+            origin.dx.clamp(0.0, space.width - width),
+            origin.dy.clamp(0.0, space.height - height),
             width,
             height));
-      return Align(
-          alignment: Alignment.topLeft,
-          child: Padding(
-              padding: EdgeInsets.only(
-                  top: space - height,
-                  left: wide && !left ? box.maxWidth - width : 0),
-              child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: Material(
-                      color: colors.surface,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                              color: Theme.of(context).dividerColor)),
-                      child: Column(children: [
-                        if (height > 110)
-                          GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onVerticalDragUpdate: wide
-                                  ? null
-                                  : (d) => setState(() => fraction =
-                                      (fraction - d.delta.dy / space)
-                                          .clamp(.35, 1.0)),
-                              child: SizedBox(
-                                  height: height < 210 ? 34 : 44,
-                                  child: Row(children: [
-                                    const SizedBox(width: 12),
-                                    if (!wide)
-                                      const Icon(Icons.drag_handle, size: 18),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                        child: Text(translate('Chat'),
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w600))),
-                                    if (wide)
-                                      IconButton(
-                                          icon: const Icon(Icons.swap_horiz,
-                                              size: 19),
-                                          onPressed: () =>
-                                              setState(() => left = !left)),
-                                    IconButton(
-                                        icon: const Icon(Icons.expand_more,
-                                            size: 20),
-                                        onPressed: () =>
-                                            model.hideChatWindowOverlay()),
-                                    IconButton(
-                                        icon: const Icon(Icons.close, size: 19),
-                                        onPressed: () {
-                                          model.hideChatWindowOverlay();
-                                          model.hideChatIconOverlay();
-                                        })
-                                  ]))),
-                        Expanded(
-                            child: MediaQuery.removeViewInsets(
-                                context: context,
-                                removeBottom: true,
-                                child: ChatPage(chatModel: model)))
-                      ])))));
+      }
+
+      return Stack(children: [
+        Positioned.fromRect(
+            rect: origin & size,
+            child: Material(
+                color: colors.surface,
+                elevation: 5,
+                shadowColor: Colors.black45,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                    side: BorderSide(color: colors.onSurface.withOpacity(.18))),
+                child: Column(children: [
+                  if (size.height > 112)
+                    GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanUpdate: move,
+                        child: SizedBox(
+                            height: 38,
+                            child: Row(children: [
+                              const SizedBox(width: 12),
+                              Icon(Icons.drag_indicator,
+                                  size: 16, color: colors.onSurfaceVariant),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                  child: Text(translate('Chat'),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600))),
+                              IconButton(
+                                  tooltip: '收起聊天',
+                                  icon: const Icon(Icons.remove, size: 18),
+                                  onPressed: () {
+                                    model.hideChatWindowOverlay();
+                                    model.showChatIconOverlay();
+                                  }),
+                              IconButton(
+                                  tooltip: '关闭聊天',
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    model.hideChatWindowOverlay();
+                                    model.hideChatIconOverlay();
+                                  })
+                            ]))),
+                  Expanded(
+                      child: MediaQuery.removeViewInsets(
+                          context: context,
+                          removeBottom: true,
+                          child: ChatPage(chatModel: model))),
+                  if (size.height > 160)
+                    Align(
+                        alignment: Alignment.bottomRight,
+                        child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onPanUpdate: resize,
+                            child: Tooltip(
+                                message: '拖动调整大小',
+                                child: SizedBox(
+                                    width: 42,
+                                    height: 24,
+                                    child: Icon(Icons.open_in_full_rounded,
+                                        size: 15,
+                                        color: colors.onSurfaceVariant)))))
+                ])))
+      ]);
     }));
   }
 }

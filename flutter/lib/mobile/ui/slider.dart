@@ -172,9 +172,7 @@ class _NumberDialogState extends State<_NumberDialog> {
                   suffixText: field.unit,
                   border: border,
                   enabledBorder: border,
-                  focusedBorder: border.copyWith(
-                      borderSide:
-                          BorderSide(color: colors.primary.withOpacity(.36)))),
+                  focusedBorder: border),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => submit())),
       step(1)

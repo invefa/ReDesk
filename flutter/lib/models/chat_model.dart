@@ -77,6 +77,7 @@ class ChatModel with ChangeNotifier {
   RxInt mobileUnreadSum = 0.obs;
   MessageKey? latestReceivedKey;
 
+  final mobileChatBounds = <bool, Rect>{};
   Offset chatWindowPosition = Offset(20, 80);
 
   void setChatWindowPosition(Offset position) {
@@ -164,9 +165,8 @@ class ChatModel with ChangeNotifier {
   ChatUser? get currentUser => _messages[_currentKey]?.chatUser;
 
   showChatIconOverlay({Offset offset = const Offset(200, 50)}) {
-    if (chatIconOverlayEntry != null) {
-      chatIconOverlayEntry!.remove();
-    }
+    if (isAndroid && chatWindowOverlayEntry != null) return;
+    hideChatIconOverlay();
     if (HomePage.homeKey.currentState?.isChatPageCurrentTab == true) return;
 
     final overlayState = _blockableOverlayState.state;
@@ -179,17 +179,43 @@ class ChatModel with ChangeNotifier {
           initPositionYMarginBorder: 100,
           borderTopContainTopBar: true,
         ),
-        child: FloatingActionButton(
-          onPressed: () {
-            if (chatWindowOverlayEntry == null) {
-              showChatWindowOverlay();
-            } else {
-              hideChatWindowOverlay();
-            }
-          },
-          backgroundColor: Theme.of(context).colorScheme.primary,
-          child: SvgPicture.asset('assets/chat2.svg'),
-        ),
+        child: isAndroid
+            ? SizedBox.square(
+                dimension: 44,
+                child: Center(
+                    child: Material(
+                        elevation: 3,
+                        shape: CircleBorder(
+                            side: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withOpacity(.18))),
+                        color: Theme.of(context).colorScheme.surface,
+                        child: IconButton(
+                            tooltip: translate('Chat'),
+                            constraints: const BoxConstraints.tightFor(
+                                width: 36, height: 36),
+                            padding: EdgeInsets.zero,
+                            onPressed: () => showChatWindowOverlay(),
+                            icon: Obx(() => Badge(
+                                isLabelVisible: remoteUnread.value,
+                                child: Icon(Icons.chat_bubble_outline_rounded,
+                                    size: 18,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary)))))))
+            : FloatingActionButton(
+                onPressed: () {
+                  if (chatWindowOverlayEntry == null) {
+                    showChatWindowOverlay();
+                  } else {
+                    hideChatWindowOverlay();
+                  }
+                },
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                child: SvgPicture.asset('assets/chat2.svg'),
+              ),
       );
     });
     overlayState.insert(overlay);
@@ -237,6 +263,7 @@ class ChatModel with ChangeNotifier {
               chatModel: this));
     });
     overlayState.insert(overlay);
+    if (isAndroid) hideChatIconOverlay();
     chatWindowOverlayEntry = overlay;
     remoteUnread.value = false;
     if (isMobile && !requestSoftKeyboard) {

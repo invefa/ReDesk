@@ -102,9 +102,17 @@ class _ConnectionPageState extends State<ConnectionPage> {
                               hintText: '搜索设备名称或 ID',
                               isDense: true,
                               filled: true,
-                              fillColor: Theme.of(context)
-                                  .dividerColor
-                                  .withOpacity(.07),
+                              fillColor: WidgetStateColor.resolveWith(
+                                  (states) => states
+                                          .contains(WidgetState.focused)
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withOpacity(.09)
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withOpacity(.05)),
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 12),
                               prefixIcon: const Icon(Icons.search, size: 20),
