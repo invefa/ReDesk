@@ -10,6 +10,7 @@ const _kPadScroll = 'pad-show-scroll';
 const _kPadDrag = 'pad-show-drag';
 const _kPadX = 'pad-x-fraction';
 const _kPadY = 'pad-y-fraction';
+const _kPadPositionPrefix = 'pad-button-position-';
 const List<String> kPadCommands = [
   'left',
   'right',
@@ -29,6 +30,14 @@ const List<String> kDefaultPadCommands = [
   'scrollDown',
   'dragLock',
 ];
+List<Offset> defaultPadButtonPositions() => const [
+      Offset(1, 0.34),
+      Offset(1, 0.43),
+      Offset(1, 0.52),
+      Offset(1, 0.61),
+      Offset(1, 0.70),
+      Offset(1, 0.79),
+    ];
 
 Offset snapControlPad({
   required Offset position,
@@ -60,6 +69,7 @@ class ControlPadSettings extends ChangeNotifier {
   double _xFraction = 1;
   double _yFraction = 0.52;
   List<String> _commands = List<String>.from(kDefaultPadCommands);
+  List<Offset> _buttonPositions = List.of(defaultPadButtonPositions());
 
   bool get enabled => _enabled;
   bool get showLeft => _showLeft;
@@ -70,6 +80,7 @@ class ControlPadSettings extends ChangeNotifier {
   double get xFraction => _xFraction;
   double get yFraction => _yFraction;
   String commandAt(int slot) => _commands[slot];
+  Offset buttonPositionAt(int slot) => _buttonPositions[slot];
 
   void configureStorage({
     required String Function(String key) reader,
@@ -93,6 +104,17 @@ class ControlPadSettings extends ChangeNotifier {
     for (var i = 0; i < _commands.length; i++) {
       final value = read('pad-command-$i');
       if (kPadCommands.contains(value)) _commands[i] = value;
+    }
+    _buttonPositions = List.of(defaultPadButtonPositions());
+    for (var i = 0; i < _buttonPositions.length; i++) {
+      final parts = read('$_kPadPositionPrefix$i').split(',');
+      if (parts.length == 2) {
+        final x = double.tryParse(parts[0]);
+        final y = double.tryParse(parts[1]);
+        if (x != null && y != null) {
+          _buttonPositions[i] = Offset(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        }
+      }
     }
   }
 
@@ -136,6 +158,19 @@ class ControlPadSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setButtonPosition(
+      int slot, double xFraction, double yFraction) async {
+    if (slot < 0 || slot >= _buttonPositions.length) return;
+    final position = Offset(
+      xFraction.clamp(0.0, 1.0).toDouble(),
+      yFraction.clamp(0.0, 1.0).toDouble(),
+    );
+    _buttonPositions[slot] = position;
+    await _writer?.call(
+        '$_kPadPositionPrefix$slot', '${position.dx},${position.dy}');
+    notifyListeners();
+  }
+
   Future<void> restoreDefaults() async {
     await setEnabled(false);
     await setShowLeft(true);
@@ -146,6 +181,8 @@ class ControlPadSettings extends ChangeNotifier {
     await setPosition(1, 0.52);
     for (var i = 0; i < _commands.length; i++) {
       await setCommand(i, kDefaultPadCommands[i]);
+      final position = defaultPadButtonPositions()[i];
+      await setButtonPosition(i, position.dx, position.dy);
     }
   }
 }

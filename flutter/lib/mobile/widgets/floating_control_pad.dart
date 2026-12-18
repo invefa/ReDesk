@@ -5,11 +5,7 @@ import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 
-const _padWidth = 108.0;
-const _padHeaderHeight = 34.0;
-const _padButtonWidth = 40.0;
-const _padButtonHeight = 40.0;
-const _padGap = 8.0;
+const _padButtonSize = 40.0;
 const _padMargin = 10.0;
 const _padColor = Color(0xEE20262E);
 const _padActiveColor = Color(0xFFF4B95F);
@@ -33,12 +29,11 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
       widget.settings ?? ControlPadSettings.instance;
   InputModel get _input => widget.ffi.inputModel;
 
-  Offset? _position;
+  List<Offset>? _positions;
   Size? _viewport;
-  bool _collapsed = false;
+  List<Rect> _blockedRects = const [];
   bool _dragLocked = false;
   Timer? _scrollTimer;
-  Rect? _blockedRect;
 
   @override
   void initState() {
@@ -48,9 +43,9 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
 
   @override
   void dispose() {
-    _setBlockedRect(null);
     _settings.removeListener(_onSettingsChanged);
     _stopScrolling();
+    _clearBlockedRects();
     if (_dragLocked) {
       unawaited(_input.sendMouse('up', MouseButtons.left));
     }
@@ -64,16 +59,35 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         _dragLocked = false;
         unawaited(_input.sendMouse('up', MouseButtons.left));
       }
+      _clearBlockedRects();
     }
+    _positions = null;
     if (mounted) setState(() {});
   }
 
-  void _setBlockedRect(Rect? rect) {
-    if (_blockedRect == rect) return;
-    final cursor = widget.ffi.cursorModel;
-    if (_blockedRect != null) cursor.removeBlockedRect(_blockedRect!);
-    _blockedRect = rect;
-    if (rect != null) cursor.addBlockedRect(rect);
+  void _clearBlockedRects() {
+    for (final rect in _blockedRects) {
+      widget.ffi.cursorModel.removeBlockedRect(rect);
+    }
+    _blockedRects = const [];
+  }
+
+  void _updateBlockedRects(List<Offset> positions) {
+    final next = <Rect>[];
+    for (var slot = 0; slot < 6; slot++) {
+      if (_slotVisible(slot)) {
+        next.add(Rect.fromLTWH(positions[slot].dx, positions[slot].dy,
+            _padButtonSize, _padButtonSize));
+      }
+    }
+    for (final rect in _blockedRects) {
+      if (!next.contains(rect)) widget.ffi.cursorModel.removeBlockedRect(rect);
+    }
+    for (final rect in next) {
+      if (!_blockedRects.contains(rect))
+        widget.ffi.cursorModel.addBlockedRect(rect);
+    }
+    _blockedRects = next;
   }
 
   bool _slotVisible(int slot) => switch (slot) {
@@ -84,15 +98,6 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         5 => _settings.showDrag,
         _ => false,
       };
-
-  List<_PadAction> _actions() {
-    final actions = <_PadAction>[];
-    for (var slot = 0; slot < 6; slot++) {
-      if (_slotVisible(slot))
-        actions.add(_actionFor(_settings.commandAt(slot)));
-    }
-    return actions;
-  }
 
   _PadAction _actionFor(String command) {
     switch (command) {
@@ -130,60 +135,6 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
     }
   }
 
-  Size _sizeFor(int actionCount) {
-    if (_collapsed) return const Size(_padWidth, _padHeaderHeight);
-    final rows = (actionCount + 1) ~/ 2;
-    final buttonsHeight = rows == 0
-        ? 0.0
-        : _padGap + rows * _padButtonHeight + (rows - 1) * _padGap;
-    return Size(_padWidth, _padHeaderHeight + buttonsHeight);
-  }
-
-  Offset _initialPosition(Size viewport, Size padSize) {
-    final maxX = (viewport.width - padSize.width - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    final maxY = (viewport.height - padSize.height - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    return Offset(
-      _padMargin + _settings.xFraction * (maxX - _padMargin),
-      _padMargin + _settings.yFraction * (maxY - _padMargin),
-    );
-  }
-
-  void _clampPosition(Size viewport, Size padSize) {
-    final maxX = (viewport.width - padSize.width - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    final maxY = (viewport.height - padSize.height - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    final current = _position ?? _initialPosition(viewport, padSize);
-    _position = Offset(
-      current.dx.clamp(_padMargin, maxX),
-      current.dy.clamp(_padMargin, maxY),
-    );
-  }
-
-  void _finishDrag(Size viewport, Size padSize) async {
-    final current = _position;
-    if (current == null) return;
-    final snapped = snapControlPad(
-      position: current,
-      padSize: padSize,
-      viewport: viewport,
-    );
-    setState(() => _position = snapped);
-    final maxX = (viewport.width - padSize.width - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    final maxY = (viewport.height - padSize.height - _padMargin)
-        .clamp(_padMargin, double.infinity);
-    final x = maxX > _padMargin
-        ? ((snapped.dx - _padMargin) / (maxX - _padMargin)).clamp(0.0, 1.0)
-        : 1.0;
-    final y = maxY > _padMargin
-        ? ((snapped.dy - _padMargin) / (maxY - _padMargin)).clamp(0.0, 1.0)
-        : 0.0;
-    await _settings.setPosition(x.toDouble(), y.toDouble());
-  }
-
   Future<void> _toggleDragLock() async {
     final locked = !_dragLocked;
     await _input.sendMouse(locked ? 'down' : 'up', MouseButtons.left);
@@ -193,11 +144,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
 
   void _startScrolling(int direction, {bool horizontal = false}) {
     _stopScrolling();
-    if (horizontal) {
-      _input.scroll(0, x: direction);
-    } else {
-      _input.scroll(direction);
-    }
+    horizontal ? _input.scroll(0, x: direction) : _input.scroll(direction);
     _scrollTimer = Timer.periodic(
       const Duration(milliseconds: 100),
       (_) => horizontal
@@ -211,124 +158,70 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
     _scrollTimer = null;
   }
 
+  Future<void> _finishButtonDrag(
+      int slot, Offset position, Size viewport) async {
+    final maxX = (viewport.width - _padButtonSize - _padMargin)
+        .clamp(_padMargin, double.infinity);
+    final maxY = (viewport.height - _padButtonSize - _padMargin)
+        .clamp(_padMargin, double.infinity);
+    final x = maxX > _padMargin
+        ? ((position.dx - _padMargin) / (maxX - _padMargin)).clamp(0.0, 1.0)
+        : 1.0;
+    final y = maxY > _padMargin
+        ? ((position.dy - _padMargin) / (maxY - _padMargin)).clamp(0.0, 1.0)
+        : 0.0;
+    await _settings.setButtonPosition(slot, x.toDouble(), y.toDouble());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_settings.enabled || widget.ffi.ffiModel.isPeerAndroid) {
-      _setBlockedRect(null);
+      _clearBlockedRects();
       return const SizedBox.shrink();
     }
-    final actions = _actions();
     return Positioned.fill(
       child: LayoutBuilder(builder: (context, constraints) {
         final viewport = constraints.biggest;
-        final padSize = _sizeFor(actions.length);
         if (_viewport != viewport) {
           _viewport = viewport;
-          _position = null;
+          _positions = null;
         }
-        _clampPosition(viewport, padSize);
-        final position = _position!;
-        _setBlockedRect(Rect.fromLTWH(
-            position.dx, position.dy, padSize.width, padSize.height));
-        return Stack(
-          children: [
-            Positioned(
-              left: position.dx,
-              top: position.dy,
-              width: _padWidth,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanUpdate: (details) {
-                      setState(() {
-                        _position = _position! + details.delta;
-                        _clampPosition(viewport, padSize);
-                      });
-                    },
-                    onPanEnd: (_) => _finishDrag(viewport, padSize),
-                    onPanCancel: () => _finishDrag(viewport, padSize),
-                    child: Container(
-                      width: _padWidth,
-                      height: _padHeaderHeight,
-                      decoration: BoxDecoration(
-                        color: _padColor,
-                        borderRadius:
-                            BorderRadius.circular(_padHeaderHeight / 2),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x44000000),
-                            blurRadius: 7,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 7),
-                          const Icon(Icons.drag_indicator,
-                              color: Colors.white54, size: 16),
-                          const Expanded(
-                            child: Text(
-                              'ReDesk',
-                              style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () {
-                              setState(() {
-                                _collapsed = !_collapsed;
-                                _position = null;
-                              });
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(7),
-                              child: Icon(
-                                _collapsed
-                                    ? Icons.expand_more
-                                    : Icons.expand_less,
-                                color: Colors.white70,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (!_collapsed) ...[
-                    const SizedBox(height: _padGap),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: _padGap,
-                        runSpacing: _padGap,
-                        children: [
-                          for (final action in actions) _buildAction(action),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
+        final maxX = (viewport.width - _padButtonSize - _padMargin)
+            .clamp(_padMargin, double.infinity);
+        final maxY = (viewport.height - _padButtonSize - _padMargin)
+            .clamp(_padMargin, double.infinity);
+        _positions ??= [
+          for (var slot = 0; slot < 6; slot++)
+            () {
+              final saved = _settings.buttonPositionAt(slot);
+              return Offset(
+                _padMargin + saved.dx * (maxX - _padMargin),
+                _padMargin + saved.dy * (maxY - _padMargin),
+              );
+            }()
+        ];
+        final positions = _positions!;
+        _updateBlockedRects(positions);
+        return Stack(children: [
+          for (var slot = 0; slot < 6; slot++)
+            if (_slotVisible(slot))
+              Positioned(
+                left: positions[slot].dx,
+                top: positions[slot].dy,
+                child: _buildButton(slot, viewport, positions[slot]),
               ),
-            ),
-          ],
-        );
+        ]);
       }),
     );
   }
 
-  Widget _buildAction(_PadAction action) {
+  Widget _buildButton(int slot, Size viewport, Offset position) {
+    final action = _actionFor(_settings.commandAt(slot));
     final active = action.command == 'dragLock' && _dragLocked;
     final content = AnimatedContainer(
       duration: const Duration(milliseconds: 90),
-      width: _padButtonWidth,
-      height: _padButtonHeight,
+      width: _padButtonSize,
+      height: _padButtonSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: active ? _padActiveColor : _padColor,
@@ -366,8 +259,31 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         child: content,
       );
     }
-    return Semantics(label: action.semanticsLabel, button: true, child: child);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanStart: (_) => setState(() => _positions![slot] = position),
+      onPanUpdate: (details) {
+        setState(() {
+          _positions![slot] = Offset(
+            (_positions![slot].dx + details.delta.dx)
+                .clamp(_padMargin, maxX)
+                .toDouble(),
+            (_positions![slot].dy + details.delta.dy)
+                .clamp(_padMargin, maxY)
+                .toDouble(),
+          );
+        });
+      },
+      onPanEnd: (_) => _finishButtonDrag(slot, _positions![slot], viewport),
+      child:
+          Semantics(label: action.semanticsLabel, button: true, child: child),
+    );
   }
+
+  double get maxX => ((_viewport?.width ?? 0) - _padButtonSize - _padMargin)
+      .clamp(_padMargin, double.infinity);
+  double get maxY => ((_viewport?.height ?? 0) - _padButtonSize - _padMargin)
+      .clamp(_padMargin, double.infinity);
 }
 
 class _PadAction {

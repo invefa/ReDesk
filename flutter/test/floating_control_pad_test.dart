@@ -3,7 +3,6 @@ import 'package:flutter_hbb/mobile/widgets/floating_control_pad.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
-import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Store {
@@ -99,7 +98,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('control pad can collapse and snap when dragged', (tester) async {
+  testWidgets('each icon button moves and persists independently',
+      (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write);
@@ -117,17 +117,16 @@ void main() {
     await tester.pump();
 
     expect(find.byIcon(Icons.ads_click), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.expand_less));
+    final otherBefore = settings.buttonPositionAt(1);
+    final before = tester.getTopLeft(find.byIcon(Icons.ads_click));
+    await tester.drag(find.byIcon(Icons.ads_click), const Offset(-150, 35));
     await tester.pump();
-    expect(find.byIcon(Icons.ads_click), findsNothing);
-    await tester.tap(find.byIcon(Icons.expand_more));
-    await tester.pump();
-    expect(find.byIcon(Icons.ads_click), findsOneWidget);
-
-    await tester.drag(find.text('ReDesk'), const Offset(-160, 30));
-    await tester.pumpAndSettle();
-    expect(settings.xFraction, 0);
-    expect(store.values['pad-x-fraction'], '0.0000');
+    final after = tester.getTopLeft(find.byIcon(Icons.ads_click));
+    expect(after.dx, lessThan(before.dx));
+    expect(after.dy, greaterThan(before.dy));
+    expect(settings.buttonPositionAt(0).dx, lessThan(1));
+    expect(settings.buttonPositionAt(1), otherBefore);
+    expect(store.values.containsKey('pad-button-position-0'), isTrue);
     await settings.restoreDefaults();
     await tester.pumpWidget(const SizedBox());
   });

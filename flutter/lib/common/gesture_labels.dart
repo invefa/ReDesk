@@ -97,6 +97,7 @@ const _zhGestureLabels = <String, String>{
   'Customize background color': '自定义背景颜色',
   'Customize icon color': '自定义图标颜色',
   'Done': '完成',
+  'Changes apply to the active remote toolbar immediately.': '颜色修改会立即应用到当前远控工具栏。',
 };
 
 String translateGesture(String key) {

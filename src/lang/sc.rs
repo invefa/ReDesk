@@ -923,5 +923,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Customize background color", ""),
         ("Customize icon color", ""),
         ("Done", ""),
+        ("Changes apply to the active remote toolbar immediately.", ""),
     ].iter().cloned().collect();
 }

@@ -195,74 +195,13 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
 
   Future<void> _pickCustomColor({required bool background}) async {
     final toolbar = _toolbar;
-    var color = background
-        ? (toolbar.backgroundOverride ?? const Color(0xFF2196F3))
-        : toolbar.iconColor;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          Widget channel(String label, int value, Color Function(int) build) {
-            return Row(children: [
-              SizedBox(width: 20, child: Text(label)),
-              Expanded(
-                child: Slider(
-                  min: 0,
-                  max: 255,
-                  divisions: 255,
-                  value: value.toDouble(),
-                  onChanged: (next) async {
-                    final updated = build(next.round());
-                    setDialogState(() => color = updated);
-                    if (mounted) setState(() {});
-                    if (background) {
-                      await toolbar.setCustomBackground(updated);
-                    } else {
-                      await toolbar.setCustomIcon(updated);
-                    }
-                  },
-                ),
-              ),
-              SizedBox(
-                  width: 30, child: Text('$value', textAlign: TextAlign.end)),
-            ]);
-          }
-
-          return AlertDialog(
-            title: Text(translateGesture(background
-                ? 'Customize background color'
-                : 'Customize icon color')),
-            content: SizedBox(
-              width: 300,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: background ? color : const Color(0xFF263238),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: background ? null : Icon(Icons.mouse, color: color),
-                ),
-                const SizedBox(height: 12),
-                channel('R', color.red,
-                    (v) => Color.fromARGB(255, v, color.green, color.blue)),
-                channel('G', color.green,
-                    (v) => Color.fromARGB(255, color.red, v, color.blue)),
-                channel('B', color.blue,
-                    (v) => Color.fromARGB(255, color.red, color.green, v)),
-              ]),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(translateGesture('Done')),
-              ),
-            ],
-          );
-        },
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _ToolbarColorPage(
+        toolbar: toolbar,
+        background: background,
       ),
-    );
+    ));
+    if (mounted) setState(() {});
   }
 
   String _commandLabel(String value) {
@@ -694,4 +633,106 @@ class _GestureChoice<T> {
   final String label;
 
   const _GestureChoice(this.value, this.label);
+}
+
+class _ToolbarColorPage extends StatefulWidget {
+  const _ToolbarColorPage({required this.toolbar, required this.background});
+
+  final ToolbarSettings toolbar;
+  final bool background;
+
+  @override
+  State<_ToolbarColorPage> createState() => _ToolbarColorPageState();
+}
+
+class _ToolbarColorPageState extends State<_ToolbarColorPage> {
+  late Color color;
+
+  @override
+  void initState() {
+    super.initState();
+    color = widget.background
+        ? (widget.toolbar.backgroundOverride ?? const Color(0xFF2196F3))
+        : widget.toolbar.iconColor;
+  }
+
+  Future<void> apply(Color value) async {
+    setState(() => color = value);
+    if (widget.background) {
+      await widget.toolbar.setCustomBackground(value);
+    } else {
+      await widget.toolbar.setCustomIcon(value);
+    }
+  }
+
+  Widget channel(String label, int value, Color Function(int) build) {
+    return Row(children: [
+      SizedBox(width: 22, child: Text(label)),
+      Expanded(
+        child: Slider(
+          min: 0,
+          max: 255,
+          divisions: 255,
+          value: value.toDouble(),
+          label: '$value',
+          onChanged: (next) => apply(build(next.round())),
+        ),
+      ),
+      SizedBox(width: 32, child: Text('$value', textAlign: TextAlign.end)),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(translateGesture(widget.background
+            ? 'Customize background color'
+            : 'Customize icon color')),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        children: [
+          const SizedBox(height: 12),
+          Container(
+            height: 58,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: widget.background
+                  ? color.withOpacity(widget.toolbar.opacityFactor)
+                  : (widget.toolbar.backgroundOverride ??
+                          const Color(0xFF2196F3))
+                      .withOpacity(widget.toolbar.opacityFactor),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: widget.background
+                ? null
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.mouse, color: color, size: 24),
+                      const SizedBox(width: 18),
+                      Icon(Icons.keyboard, color: color, size: 24),
+                      const SizedBox(width: 18),
+                      Icon(Icons.expand_more, color: color, size: 24),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 18),
+          Text(translateGesture(
+              'Changes apply to the active remote toolbar immediately.')),
+          const SizedBox(height: 10),
+          channel('R', color.red,
+              (v) => Color.fromARGB(255, v, color.green, color.blue)),
+          channel('G', color.green,
+              (v) => Color.fromARGB(255, color.red, v, color.blue)),
+          channel('B', color.blue,
+              (v) => Color.fromARGB(255, color.red, color.green, v)),
+          const SizedBox(height: 8),
+          Text('RGB(${color.red}, ${color.green}, ${color.blue})',
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
 }
