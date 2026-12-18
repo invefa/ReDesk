@@ -10,7 +10,7 @@ class RdSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 8),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title.isNotEmpty)
@@ -61,6 +61,8 @@ class RdTile extends StatelessWidget {
       onTap: tap,
       leading: Icon(icon, size: 21),
       minLeadingWidth: 22,
+      visualDensity: const VisualDensity(vertical: -1),
+      horizontalTitleGap: 12,
       title: Text(label,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -211,7 +213,8 @@ class _RdSetting extends StatelessWidget {
                     ? () => toggle(!value)
                     : null,
         child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.symmetric(
+                horizontal: 16, vertical: isSwitch ? 4 : 12),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -239,7 +242,7 @@ class _RdSetting extends StatelessWidget {
                                 style: secondary, child: tile.value!)
                         ])),
                     if (isSwitch)
-                      Switch.adaptive(
+                      Switch(
                           value: value,
                           activeColor: tile.activeSwitchColor,
                           onChanged: active && toggle != null
@@ -291,3 +294,21 @@ Future<T?> rdSheet<T>(
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
             child: Builder(builder: builder)));
+
+ThemeData rdMobileTheme(ThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  return theme.copyWith(
+      switchTheme: SwitchThemeData(
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          trackOutlineWidth: const WidgetStatePropertyAll(0),
+          thumbColor: const WidgetStatePropertyAll(Colors.white),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            final color = selected
+                ? (dark ? const Color(0xff3575de) : const Color(0xff093eb0))
+                : (dark ? const Color(0xff565e6d) : const Color(0xffbac2ce));
+            return states.contains(WidgetState.disabled)
+                ? color.withOpacity(.45)
+                : color;
+          })));
+}

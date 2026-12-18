@@ -1,3 +1,4 @@
+import '../../common/widgets/peers_view.dart';
 import 'dart:async';
 
 import 'package:auto_size_text_field/auto_size_text_field.dart';
@@ -86,7 +87,54 @@ class _ConnectionPageState extends State<ConnectionPage> {
             delegate: SliverChildListDelegate([
           if (!bind.isCustomClient() && !isIOS)
             Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
-          _buildRemoteIDTextField(),
+          if (isMobile)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                child: Row(children: [
+                  Expanded(
+                      child: TextField(
+                          controller: peerSearchTextController,
+                          onChanged: (v) => peerSearchText.value = v.trim(),
+                          textInputAction: TextInputAction.search,
+                          style: const TextStyle(fontSize: 15),
+                          decoration: InputDecoration(
+                              hintText: '搜索设备名称或 ID',
+                              isDense: true,
+                              filled: true,
+                              fillColor: Theme.of(context)
+                                  .dividerColor
+                                  .withOpacity(.07),
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              prefixIconConstraints:
+                                  const BoxConstraints(minWidth: 40),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide.none),
+                              suffixIcon: Obx(() => peerSearchText.value.isEmpty
+                                  ? const SizedBox.shrink()
+                                  : IconButton(
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: () {
+                                        peerSearchTextController.clear();
+                                        peerSearchText.value = '';
+                                      })),
+                              suffixIconConstraints: const BoxConstraints(
+                                  maxHeight: 44, maxWidth: 44)))),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                      tooltip: '添加设备',
+                      onPressed: _addDevice,
+                      style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xff093eb0),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10))),
+                      icon: const Icon(Icons.add))
+                ]))
+          else
+            _buildRemoteIDTextField(),
         ])),
         SliverFillRemaining(
           hasScrollBody: true,
@@ -94,6 +142,28 @@ class _ConnectionPageState extends State<ConnectionPage> {
         )
       ],
     ).marginOnly(top: 2, left: 10, right: 10);
+  }
+
+  Future<void> _addDevice() async {
+    FocusScope.of(context).unfocus();
+    _idController.clear();
+    _idEditingController.clear();
+    final id = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => Padding(
+            padding: EdgeInsets.fromLTRB(
+                16, 18, 16, MediaQuery.viewInsetsOf(ctx).bottom + 16),
+            child: SingleChildScrollView(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('添加设备', style: Theme.of(ctx).textTheme.titleLarge),
+                  _buildRemoteIDTextField(sheet: ctx)
+                ]))));
+    if (mounted && id != null) connect(context, id);
   }
 
   /// Callback for the connect button.
@@ -147,7 +217,16 @@ class _ConnectionPageState extends State<ConnectionPage> {
 
   /// UI for the remote ID TextField.
   /// Search for a peer and connect to it if the id exists.
-  Widget _buildRemoteIDTextField() {
+  Widget _buildRemoteIDTextField({BuildContext? sheet}) {
+    void submit() {
+      if (sheet == null) {
+        onConnect();
+        return;
+      }
+      if (_idController.id.trim().isNotEmpty)
+        Navigator.pop(sheet, _idController.id);
+    }
+
     final w = SizedBox(
       height: isMobile ? 76 : 84,
       child: Padding(
@@ -267,7 +346,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         ),
                         inputFormatters: [IDTextInputFormatter()],
                         onSubmitted: (_) {
-                          onConnect();
+                          submit();
                         },
                       );
                     },
@@ -357,7 +436,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(9))),
                         tooltip: translate('Connect'),
-                        onPressed: onConnect,
+                        onPressed: submit,
                         icon: const Icon(Icons.arrow_forward)))
               else
                 SizedBox(
@@ -366,7 +445,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   child: IconButton(
                     icon: const Icon(Icons.arrow_forward,
                         color: MyTheme.darkGray, size: 45),
-                    onPressed: onConnect,
+                    onPressed: submit,
                   ),
                 ),
             ],
@@ -374,7 +453,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
         ),
       ),
     );
-    final child = Column(children: [
+    final child = Column(mainAxisSize: MainAxisSize.min, children: [
       if (isWebDesktop)
         getConnectionPageTitle(context, true)
             .marginOnly(bottom: 10, top: 15, left: 12),

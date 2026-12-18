@@ -763,6 +763,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .toDouble();
   }
 
+  Color _toolbarInk(ToolbarSettings toolbar) =>
+      toolbar.backgroundStyle == 'theme' &&
+              toolbar.iconStyle == 'white' &&
+              Theme.of(context).brightness == Brightness.light
+          ? const Color(0xff253550)
+          : toolbar.iconColor;
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
@@ -770,7 +776,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         height: _pad.compact ? 40 : 58,
         padding: EdgeInsets.zero,
         elevation: 10,
-        color: (toolbar.backgroundOverride ?? MyTheme.accent)
+        color: (toolbar.backgroundOverride ??
+                (Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xff22262e)
+                    : const Color(0xfff5f7fb)))
             .withOpacity(toolbar.opacityFactor),
         child: Theme(
           data: Theme.of(context).copyWith(
@@ -792,14 +801,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 const SizedBox(
                     width: 24,
                     child: Icon(Icons.drag_indicator,
-                        size: 18, color: Colors.white70)),
+                        size: 18, color: Colors.grey)),
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                       children: <Widget>[
                             IconButton(
-                              color: toolbar.iconColor,
+                              color: _toolbarInk(toolbar),
                               icon: Icon(Icons.clear),
                               onPressed: () {
                                 clientClose(sessionId, gFFI);
@@ -811,7 +820,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                             kOptionHideToolbarDisplaySettings) !=
                                     'Y')
                               IconButton(
-                                color: toolbar.iconColor,
+                                color: _toolbarInk(toolbar),
                                 icon: Icon(Icons.tv),
                                 onPressed: () {
                                   setState(() => _showEdit = false);
@@ -828,12 +837,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   ? [
                                       if (toolbar.showKeyboard)
                                         IconButton(
-                                            color: toolbar.iconColor,
+                                            color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode)
                                         IconButton(
-                                          color: toolbar.iconColor,
+                                          color: _toolbarInk(toolbar),
                                           icon: const Icon(Icons.build),
                                           onPressed: () => gFFI.dialogManager
                                               .toggleMobileActionsOverlay(
@@ -843,7 +852,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   : [
                                       if (toolbar.showKeyboard)
                                         IconButton(
-                                            color: toolbar.iconColor,
+                                            color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode &&
@@ -852,7 +861,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                       kOptionHideToolbarKeyboardSettings) !=
                                               'Y')
                                         IconButton(
-                                          color: toolbar.iconColor,
+                                          color: _toolbarInk(toolbar),
                                           icon: Icon(gFFI.ffiModel.touchMode
                                               ? Icons.touch_app
                                               : Icons.mouse),
@@ -874,14 +883,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                         hasData: (isSupportVoiceCall) =>
                                             IconButton(
                                               key: _chatKey,
-                                              color: toolbar.iconColor,
+                                              color: _toolbarInk(toolbar),
                                               icon: isAndroid &&
                                                       isSupportVoiceCall
                                                   ? SvgPicture.asset(
                                                       'assets/chat.svg',
                                                       colorFilter:
                                                           ColorFilter.mode(
-                                                              toolbar.iconColor,
+                                                              _toolbarInk(
+                                                                  toolbar),
                                                               BlendMode.srcIn))
                                                   : Icon(Icons.message),
                                               onPressed: () => isAndroid &&
@@ -895,7 +905,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             if (isAndroid && toolbar.showOrientation)
                               const RemoteOrientationButton(),
                             IconButton(
-                              color: toolbar.iconColor,
+                              color: _toolbarInk(toolbar),
                               key: _actionsKey,
                               icon: Icon(Icons.more_vert),
                               onPressed: () {
@@ -907,7 +917,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 ),
               ),
               Obx(() => IconButton(
-                    color: toolbar.iconColor,
+                    color: _toolbarInk(toolbar),
                     icon: Icon(Icons.expand_more),
                     onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
                         ? null
@@ -997,7 +1007,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             item,
         media.size);
     final color = Color.alphaBlend(
-      (toolbar.backgroundOverride ?? MyTheme.accent)
+      (toolbar.backgroundOverride ??
+              (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xff22262e)
+                  : const Color(0xfff5f7fb)))
           .withOpacity(toolbar.opacityFactor),
       const Color(0xFF17191D),
     );
@@ -1040,8 +1053,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
           child: DecoratedBox(
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child:
-                Icon(Icons.drag_indicator, color: toolbar.iconColor, size: 22),
+            child: Icon(Icons.drag_indicator,
+                color: _toolbarInk(toolbar), size: 22),
           ),
         ),
       ),
@@ -1074,7 +1087,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             barWidth, barHeight),
         screen);
     final color = Color.alphaBlend(
-      (toolbar.backgroundOverride ?? MyTheme.accent)
+      (toolbar.backgroundOverride ??
+              (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xff22262e)
+                  : const Color(0xfff5f7fb)))
           .withOpacity(toolbar.opacityFactor),
       const Color(0xFF17191D),
     );

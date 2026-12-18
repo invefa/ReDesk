@@ -1,3 +1,4 @@
+import 'mobile/widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -388,8 +389,8 @@ void _runApp(
       navigatorKey: globalKey,
       debugShowCheckedModeBanner: false,
       title: title,
-      theme: MyTheme.lightTheme,
-      darkTheme: MyTheme.darkTheme,
+      theme: isMobile?rdMobileTheme(MyTheme.lightTheme):MyTheme.lightTheme,
+      darkTheme: isMobile?rdMobileTheme(MyTheme.darkTheme):MyTheme.darkTheme,
       themeMode: themeMode,
       home: home,
       localizationsDelegates: const [
@@ -525,8 +526,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           title: isWeb
         ? '$kAppName Web Client V2 (Preview)'
         : kAppName,
-          theme: MyTheme.lightTheme,
-          darkTheme: MyTheme.darkTheme,
+          theme: isMobile?rdMobileTheme(MyTheme.lightTheme):MyTheme.lightTheme,
+          darkTheme: isMobile?rdMobileTheme(MyTheme.darkTheme):MyTheme.darkTheme,
           themeMode: MyTheme.currentThemeMode(),
           home: isDesktop
               ? const DesktopTabPage()

@@ -10,7 +10,7 @@ class RemoteOrientationButton extends StatelessWidget {
     final landscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
     return IconButton(
-      color: Colors.white,
+      color: IconTheme.of(context).color,
       tooltip: translateGesture(
           landscape ? 'Switch to portrait' : 'Switch to landscape'),
       icon: Icon(landscape

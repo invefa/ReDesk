@@ -186,7 +186,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
 
   String _toolbarBackgroundLabel(String value) {
     const labels = {
-      'theme': 'Theme blue',
+      'theme': '跟随界面',
       'ink': 'Ink',
       'ocean': 'Ocean',
       'forest': 'Forest',
@@ -218,21 +218,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       ),
     ));
     if (mounted) setState(() {});
-  }
-
-  String _commandLabel(String value) {
-    const labels = {
-      'left': 'Left click',
-      'right': 'Right click',
-      'middle': 'Middle click',
-      'doubleClick': 'Double click',
-      'scrollUp': 'Scroll up',
-      'scrollDown': 'Scroll down',
-      'scrollLeft': 'Scroll left',
-      'scrollRight': 'Scroll right',
-      'dragLock': 'Hold to drag',
-    };
-    return translateGesture(labels[value] ?? value);
   }
 
   @override
@@ -524,80 +509,12 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
               ],
             ),
           if (widget.section == null || widget.section == '控制按钮')
-            SettingsSection(
-              title: Text(translateGesture('Control pad')),
-              tiles: [
-                SettingsTile.switchTile(
-                  initialValue: controlPad.enabled,
-                  title: Text(translateGesture('Floating control pad')),
-                  description:
-                      const Text('在远程工具栏的鼠标菜单中解锁位置、添加按钮。横竖屏分别保存，滚轮拉得越远滚得越快。'),
-                  onToggle: (value) async {
-                    await controlPad.setEnabled(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                if (controlPad.enabled) ...[
-                  for (var slot = 0; slot < 6; slot++)
-                    _choiceTile<String>(
-                      context,
-                      title: '${translateGesture('Button action')} ${slot + 1}',
-                      value: _commandLabel(controlPad.commandAt(slot)),
-                      onPressed: () => _choose<String>(
-                        title:
-                            '${translateGesture('Button action')} ${slot + 1}',
-                        current: controlPad.commandAt(slot),
-                        choices: [
-                          for (final command in kPadCommands)
-                            _GestureChoice(command, _commandLabel(command)),
-                        ],
-                        onSelected: (value) =>
-                            controlPad.setCommand(slot, value),
-                      ),
-                    ),
-                  SettingsTile.switchTile(
-                    initialValue: controlPad.showLeft,
-                    title: Text(translateGesture('Left click button')),
-                    onToggle: (value) async {
-                      await controlPad.setShowLeft(value);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  SettingsTile.switchTile(
-                    initialValue: controlPad.showRight,
-                    title: Text(translateGesture('Right click button')),
-                    onToggle: (value) async {
-                      await controlPad.setShowRight(value);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  SettingsTile.switchTile(
-                    initialValue: controlPad.showMiddle,
-                    title: Text(translateGesture('Middle click button')),
-                    onToggle: (value) async {
-                      await controlPad.setShowMiddle(value);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  SettingsTile.switchTile(
-                    initialValue: controlPad.showScroll,
-                    title: Text(translateGesture('Scroll buttons')),
-                    onToggle: (value) async {
-                      await controlPad.setShowScroll(value);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  SettingsTile.switchTile(
-                    initialValue: controlPad.showDrag,
-                    title: Text(translateGesture('Hold-to-drag button')),
-                    onToggle: (value) async {
-                      await controlPad.setShowDrag(value);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                ],
-              ],
-            ),
+            SettingsSection(tiles: [
+              SettingsTile(
+                  title: const Text('管理控制按钮'),
+                  value: Text('共 ${controlPad.slots.length} 个绑定'),
+                  onPressed: (_) => showSessionControls(context, null))
+            ]),
           if (widget.section == null || widget.section == '显示与画面')
             SettingsSection(
               title: Text(translateGesture('Pointer following')),

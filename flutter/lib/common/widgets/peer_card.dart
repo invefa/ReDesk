@@ -611,6 +611,9 @@ class _PeerCardState extends State<_PeerCard>
     await mod_menu.showMenu(
       context: context,
       position: _menuPos,
+      shape: isMobile
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+          : null,
       items: await super.widget.popupMenuEntryBuilder(context),
       elevation: 8,
     );
@@ -645,7 +648,8 @@ abstract class BasePeerCard extends StatelessWidget {
       (await _buildMenuItems(context))
           .map((e) => e.build(
               context,
-              const MenuConfig(
+              MenuConfig(
+                  boxWidth: isMobile ? 204 : null,
                   commonColor: CustomPopupMenuTheme.commonColor,
                   height: CustomPopupMenuTheme.height,
                   dividerHeight: CustomPopupMenuTheme.dividerHeight)))

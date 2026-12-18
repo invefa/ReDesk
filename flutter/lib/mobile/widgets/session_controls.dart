@@ -119,7 +119,7 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
                   ]))));
 }
 
-Future<void> showSessionControls(BuildContext context, FFI ffi,
+Future<void> showSessionControls(BuildContext context, FFI? ffi,
     {bool keyboard = false}) async {
   final pad = ControlPadSettings.instance;
   if (keyboard) {
@@ -178,45 +178,15 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                           trailing: IconButton(
                               icon: const Icon(Icons.done),
                               onPressed: () => Navigator.pop(context))),
-                      if (keyboard)
-                        Wrap(spacing: 6, children: [
-                          for (final k in [
-                            'Ctrl',
-                            'Alt',
-                            'Shift',
-                            'Win',
-                            '空白',
-                            '分隔线',
-                            '切换布局',
-                            '收起',
-                            '输入法',
-                            '固定',
-                            '设置',
-                            'PrtScr',
-                            'Pause',
-                            'ScrollLock',
-                            'Menu',
-                            '[',
-                            ']',
-                            '{',
-                            '}',
-                            ';',
-                            '/',
-                            ',',
-                            '.'
-                          ])
-                            ActionChip(
-                                label: Text(k),
-                                onPressed: () => Navigator.pop(context, k))
-                        ]),
                       ...[
-                        SwitchListTile(
-                            title: const Text('触控模式'),
-                            value: ffi.ffiModel.touchMode,
-                            onChanged: (_) {
-                              ffi.ffiModel.toggleTouchMode();
-                              Navigator.pop(context);
-                            }),
+                        if (ffi != null)
+                          SwitchListTile(
+                              title: const Text('触控模式'),
+                              value: ffi.ffiModel.touchMode,
+                              onChanged: (_) {
+                                ffi.ffiModel.toggleTouchMode();
+                                Navigator.pop(context);
+                              }),
                         SwitchListTile(
                             title: const Text('显示控制按钮'),
                             value: pad.enabled,
@@ -241,14 +211,15 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                             title: const Text('电脑按键与输入方式'),
                             onTap: () => showSessionControls(context, ffi,
                                 keyboard: true)),
-                        ListTile(
-                            leading: const Icon(Icons.pan_tool_outlined),
-                            title: Text(pad.panMode ? '结束移动画面' : '移动画面'),
-                            subtitle: const Text('单指平移，双指缩放'),
-                            onTap: () {
-                              pad.togglePan();
-                              Navigator.pop(context);
-                            }),
+                        if (ffi != null)
+                          ListTile(
+                              leading: const Icon(Icons.pan_tool_outlined),
+                              title: Text(pad.panMode ? '结束移动画面' : '移动画面'),
+                              subtitle: const Text('单指平移，双指缩放'),
+                              onTap: () {
+                                pad.togglePan();
+                                Navigator.pop(context);
+                              }),
                         ListTile(
                             title: const Text('鼠标经过控制按钮'),
                             trailing: DropdownButton<String>(
@@ -264,38 +235,40 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                                         child: Text(item.value))
                                 ],
                                 onChanged: (v) => pad.setOverlayBehavior(v!))),
-                        SwitchListTile(
-                            title: const Text('紧凑工具栏'),
-                            value: pad.compact,
-                            onChanged: pad.setCompact),
-                        ListTile(
-                            title: const Text('画面自由移动'),
-                            trailing: DropdownButton<String>(
-                                value: pad.freePan,
-                                items: [
-                                  for (final item in const {
-                                    'off': '关闭',
-                                    'keyboard': '键盘展开时',
-                                    'always': '始终开启'
-                                  }.entries)
-                                    DropdownMenuItem(
-                                        value: item.key,
-                                        child: Text(item.value))
-                                ],
-                                onChanged: (v) => pad.setFreePan(v!))),
-                        SwitchListTile(
-                            title: const Text('展开键盘时避让鼠标'),
-                            value: pad.focusInput,
-                            onChanged: pad.setFocusInput),
-                        ListTile(
-                            title: Text('键盘上下留边  ${pad.keyboardMargin} dp'),
-                            subtitle: Slider(
-                                min: 0,
-                                max: 80,
-                                divisions: 20,
-                                value: pad.keyboardMargin.toDouble(),
-                                onChanged: (v) =>
-                                    pad.setKeyboardMargin(v.round()))),
+                        if (ffi != null) ...[
+                          SwitchListTile(
+                              title: const Text('紧凑工具栏'),
+                              value: pad.compact,
+                              onChanged: pad.setCompact),
+                          ListTile(
+                              title: const Text('画面自由移动'),
+                              trailing: DropdownButton<String>(
+                                  value: pad.freePan,
+                                  items: [
+                                    for (final item in const {
+                                      'off': '关闭',
+                                      'keyboard': '键盘展开时',
+                                      'always': '始终开启'
+                                    }.entries)
+                                      DropdownMenuItem(
+                                          value: item.key,
+                                          child: Text(item.value))
+                                  ],
+                                  onChanged: (v) => pad.setFreePan(v!))),
+                          SwitchListTile(
+                              title: const Text('展开键盘时避让鼠标'),
+                              value: pad.focusInput,
+                              onChanged: pad.setFocusInput),
+                          ListTile(
+                              title: Text('键盘上下留边  ${pad.keyboardMargin} dp'),
+                              subtitle: Slider(
+                                  min: 0,
+                                  max: 80,
+                                  divisions: 20,
+                                  value: pad.keyboardMargin.toDouble(),
+                                  onChanged: (v) =>
+                                      pad.setKeyboardMargin(v.round()))),
+                        ],
                       ],
                       const Divider(),
                       ListTile(

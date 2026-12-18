@@ -140,7 +140,63 @@ class _PeerTabPageState extends State<PeerTabPage>
                                 k: kOptionPeerCardUiType,
                                 v: next.index.toString());
                           }),
-                    if (stateGlobal.isPortrait.isTrue)
+                    if (isMobile) ...[
+                      if (model.currentTab == PeerTabIndex.ab.index)
+                        _createRefresh(
+                            index: PeerTabIndex.ab,
+                            loading: gFFI.abModel.currentAbLoading),
+                      if (model.currentTab == PeerTabIndex.group.index)
+                        _createRefresh(
+                            index: PeerTabIndex.group,
+                            loading: gFFI.groupModel.groupLoading),
+                      if (_showWebConsole(model)) _openWebConsole(),
+                      if (model.currentTab == PeerTabIndex.ab.index)
+                        _toggleTags(),
+                      PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_horiz, size: 22),
+                          tooltip: '设备操作',
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          onSelected: (v) async {
+                            if (v == 'select') {
+                              model.setMultiSelectionMode(true);
+                            } else if (v == 'tabs') {
+                              mobileShowTabVisibilityMenu();
+                            } else {
+                              peerSort.value = v;
+                              await bind.setLocalFlutterOption(
+                                  k: kOptionPeerSorting, v: v);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                                PopupMenuItem(
+                                    value: 'select',
+                                    enabled:
+                                        model.currentTabCachedPeers.isNotEmpty,
+                                    height: 40,
+                                    child: const Text('多选设备')),
+                                const PopupMenuItem(
+                                    value: 'tabs',
+                                    height: 40,
+                                    child: Text('管理标签页')),
+                                if (model.currentTab !=
+                                        PeerTabIndex.recent.index &&
+                                    !isOptionFixed(kOptionPeerSorting)) ...[
+                                  const PopupMenuDivider(height: 8),
+                                  for (final v in PeerSortType.values)
+                                    PopupMenuItem(
+                                        value: v,
+                                        height: 40,
+                                        child: Row(children: [
+                                          Expanded(
+                                              child: Text(
+                                                  '按' + translate(v) + '排序')),
+                                          if (peerSort.value == v)
+                                            const Icon(Icons.check, size: 16)
+                                        ]))
+                                ]
+                              ])
+                    ] else if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
                     else
                       ..._landscapeRightActions(context)
