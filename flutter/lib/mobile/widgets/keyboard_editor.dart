@@ -109,17 +109,19 @@ Future<void> showKeyboardEditor(
                                   borderRadius: BorderRadius.circular(16)),
                               insetPadding: const EdgeInsets.symmetric(
                                   horizontal: 18, vertical: 16),
-                              scrollable:true,title: Text(key['key']),
+                              scrollable: true,
+                              title: Text(key['key']),
                               content: SingleChildScrollView(
                                   child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                    TextFormField(
-                                        key: ValueKey(key['key']),
-                                        initialValue: key['label'],
-                                        decoration: const InputDecoration(
-                                            labelText: '显示名称'),
-                                        onChanged: (v) => key['label'] = v),
+                                    RdFormField(
+                                        label: '显示名称',
+                                        child: RdInput(
+                                            key: ValueKey(key['key']),
+                                            initialValue: key['label'],
+                                            onChanged: (v) =>
+                                                key['label'] = v)),
                                     TextButton(
                                         onPressed: () async {
                                           final v = await _chooseAction(dialog,
@@ -202,157 +204,220 @@ Future<void> showKeyboardEditor(
                             .primary
                             .withOpacity(.14),
                     child: child));
-            return FractionallySizedBox(
-                heightFactor: 0.95,
-                child: Column(children: [
-                  Row(children: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('取消')),
-                    const Expanded(child: Center(child: Text('电脑键盘布局'))),
-                    TextButton(
-                        onPressed: () async {
-                          await pad.saveLayouts(data);
-                          await pad.setKeyboardMode(mode);
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                        child: const Text('保存'))
-                  ]),
-                  Expanded(
-                      child: ListView(
-                          padding: EdgeInsets.fromLTRB(0, 0, 0,
-                              MediaQuery.viewInsetsOf(context).bottom + 24),
-                          children: [
-                        RdSection('输入方式', [
-                          RdSegments(
-                              options: const ['组合输入', '仅输入法', '仅电脑按键'],
-                              index:
-                                  const ['both', 'ime', 'panel'].indexOf(mode),
-                              select: (i) => refresh(() =>
-                                  mode = const ['both', 'ime', 'panel'][i])),
-                          RdSwitchTile(
-                              title: const Text('横竖屏共用布局'),
-                              value: data['shared'],
-                              onChanged: (v) =>
-                                  refresh(() => data['shared'] = v)),
-                          if (!data['shared'])
-                            RdSegments(
-                                options: const ['竖屏', '横屏'],
-                                index: wide ? 1 : 0,
-                                select: (i) => refresh(() => wide = i == 1))
-                        ]),
-                        RdSection('布局预设', [
-                          RdSegments(
-                              options: [for (final p in profiles) p['name']],
-                              index: index,
-                              select: (i) => refresh(() => data[slot] = i)),
-                          Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                              child: TextFormField(
-                                  key: ObjectKey(profile),
-                                  initialValue: profile['name'],
-                                  decoration:
-                                      const InputDecoration(labelText: '布局名称'),
+            return Padding(
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom),
+                child: SafeArea(
+                    top: false,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Row(children: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('取消',
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500))),
+                        const Expanded(
+                            child: Center(
+                                child: Text('电脑键盘布局',
+                                    style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w600)))),
+                        TextButton(
+                            onPressed: () async {
+                              await pad.saveLayouts(data);
+                              await pad.setKeyboardMode(mode);
+                              if (context.mounted) Navigator.pop(context);
+                            },
+                            child: const Text('保存',
+                                style: TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.w500)))
+                      ]),
+                      Flexible(
+                          child: ListView(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.only(bottom: 10),
+                              children: [
+                            RdSection('输入方式', [
+                              RdSegments(
+                                  options: const ['组合输入', '仅输入法', '仅电脑按键'],
+                                  index: const ['both', 'ime', 'panel']
+                                      .indexOf(mode),
+                                  select: (i) => refresh(() => mode =
+                                      const ['both', 'ime', 'panel'][i])),
+                              RdSwitchTile(
+                                  title: const Text('横竖屏共用布局'),
+                                  value: data['shared'],
                                   onChanged: (v) =>
-                                      refresh(() => profile['name'] = v))),
-                          Wrap(alignment: WrapAlignment.spaceEvenly, children: [
-                            for (final clone in [false, true])
-                              TextButton(
-                                  onPressed: () => refresh(() {
-                                        profiles.add(clone
-                                            ? jsonDecode(jsonEncode(profile))
-                                            : panelPreset('新布局', [[]]));
-                                        data[slot] = profiles.length - 1;
-                                        if (clone)
-                                          profiles.last['name'] += ' 副本';
-                                      }),
-                                  child: Text(clone ? '复制布局' : '新建布局')),
-                            if (profiles.length > 1)
-                              TextButton(
-                                  onPressed: () => refresh(() {
-                                        profiles.removeAt(index);
-                                        for (final k in [
-                                          'portrait',
-                                          'landscape'
-                                        ]) {
-                                          if (data[k] >= index)
-                                            data[k] = (data[k] - 1)
-                                                .clamp(0, profiles.length - 1);
-                                        }
-                                      }),
-                                  child: const Text('删除布局')),
-                            TextButton(
-                                onPressed: () => refresh(() {
-                                      final defaults =
-                                          panelData(ControlPadSettings());
-                                      profiles.addAll(defaults['profiles']);
-                                      data[slot] = profiles.length - 5;
-                                    }),
-                                child: const Text('添加默认预设'))
-                          ])
-                        ]),
-                        RdSection('点击编辑，长按拖动排序或跨行移动', [
-                          for (final List row in rows)
-                            Row(children: [
-                              Expanded(
-                                  child: Wrap(spacing: 4, children: [
-                                for (var i = 0; i < row.length; i++)
-                                  drop(
-                                      row,
-                                      i,
-                                      LongPressDraggable<Map>(
-                                          data: row[i],
-                                          feedback: Material(
-                                              type: MaterialType.transparency,
-                                              child: _KeyCap(row[i])),
-                                          child: _KeyCap(row[i],
-                                              onTap: () => edit(row, i)))),
-                                drop(
-                                    row,
-                                    row.length,
-                                    IconButton(
-                                        icon: const Icon(Icons.add),
-                                        onPressed: () => edit(row, null)))
-                              ])),
-                              IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                  onPressed: () =>
-                                      refresh(() => rows.remove(row)))
+                                      refresh(() => data['shared'] = v)),
+                              if (!data['shared'])
+                                RdSegments(
+                                    options: const ['竖屏', '横屏'],
+                                    index: wide ? 1 : 0,
+                                    select: (i) => refresh(() => wide = i == 1))
                             ]),
-                          TextButton(
-                              onPressed: () => refresh(() => rows.add([])),
-                              child: const Text('添加一行')),
-                        ]),
-                        RdSection('面板外观', [
-                          ListTile(
-                              title: const Text('停靠位置'),
-                              trailing: RdSelect(
-                                  value: profile['dock'],
-                                  options: docks,
-                                  onChanged: (v) =>
-                                      refresh(() => profile['dock'] = v))),
-                          for (final e in const {
-                            'size': ('按键大小', 28.0, 56.0),
-                            'gap': ('间距', 0.0, 12.0),
-                            'opacity': ('不透明度', 30.0, 100.0)
-                          }.entries)
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
-                                child: RdSlider(
-                                    stacked: true,
-                                    title: e.value.$1,
-                                    min: e.value.$2,
-                                    max: e.value.$3,
-                                    unit: e.key == 'opacity' ? '%' : 'dp',
-                                    value: profile[e.key] *
-                                        (e.key == 'opacity' ? 100.0 : 1.0),
-                                    onChanged: (v) => refresh(() =>
-                                        profile[e.key] =
-                                            e.key == 'opacity' ? v / 100 : v)))
-                        ])
-                      ]))
-                ]));
+                            RdSection(
+                                '布局预设',
+                                [
+                                  RdSegments(
+                                      options: [
+                                        for (final p in profiles) p['name']
+                                      ],
+                                      index: index,
+                                      select: (i) =>
+                                          refresh(() => data[slot] = i)),
+                                  Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 12),
+                                      child: RdFormField(
+                                          label: '布局名称',
+                                          child: RdInput(
+                                              key: ObjectKey(profile),
+                                              initialValue: profile['name'],
+                                              onChanged: (v) => refresh(
+                                                  () => profile['name'] = v)))),
+                                ],
+                                actions: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                          tooltip: '新建布局',
+                                          icon: const Icon(Icons.add, size: 20),
+                                          onPressed: () => refresh(() {
+                                                profiles.add(
+                                                    panelPreset('新布局', [[]]));
+                                                data[slot] =
+                                                    profiles.length - 1;
+                                              })),
+                                      PopupMenuButton<String>(
+                                          icon: const Icon(Icons.more_horiz,
+                                              size: 20),
+                                          onSelected: (action) => refresh(() {
+                                                if (action == 'copy') {
+                                                  final copy = jsonDecode(
+                                                      jsonEncode(profile));
+                                                  copy['name'] += ' 副本';
+                                                  profiles.add(copy);
+                                                  data[slot] =
+                                                      profiles.length - 1;
+                                                } else if (action ==
+                                                    'defaults') {
+                                                  data[slot] = profiles.length;
+                                                  profiles.addAll(panelData(
+                                                          ControlPadSettings())[
+                                                      'profiles']);
+                                                } else if (action == 'delete' &&
+                                                    profiles.length > 1) {
+                                                  profiles.removeAt(index);
+                                                  for (final k in [
+                                                    'portrait',
+                                                    'landscape'
+                                                  ]) {
+                                                    if (data[k] >= index) {
+                                                      data[k] = (data[k] - 1)
+                                                          .clamp(
+                                                              0,
+                                                              profiles.length -
+                                                                  1);
+                                                    }
+                                                  }
+                                                }
+                                              }),
+                                          itemBuilder: (context) => [
+                                                const PopupMenuItem(
+                                                    value: 'copy',
+                                                    height: 40,
+                                                    child: Text('复制布局')),
+                                                const PopupMenuItem(
+                                                    value: 'defaults',
+                                                    height: 40,
+                                                    child: Text('添加默认预设')),
+                                                if (profiles.length > 1)
+                                                  PopupMenuItem(
+                                                      value: 'delete',
+                                                      height: 40,
+                                                      child: Text('删除布局',
+                                                          style: TextStyle(
+                                                              color: Theme.of(
+                                                                      context)
+                                                                  .colorScheme
+                                                                  .error)))
+                                              ])
+                                    ])),
+                            RdSection('点击编辑，长按拖动排序或跨行移动', [
+                              for (final List row in rows)
+                                Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(12, 9, 6, 9),
+                                    child: Row(children: [
+                                      Expanded(
+                                          child: Wrap(
+                                              spacing: 7,
+                                              runSpacing: 4,
+                                              children: [
+                                            for (var i = 0; i < row.length; i++)
+                                              drop(
+                                                  row,
+                                                  i,
+                                                  LongPressDraggable<Map>(
+                                                      data: row[i],
+                                                      feedback: Material(
+                                                          type: MaterialType
+                                                              .transparency,
+                                                          child:
+                                                              _KeyCap(row[i])),
+                                                      child: _KeyCap(row[i],
+                                                          onTap: () =>
+                                                              edit(row, i)))),
+                                            drop(
+                                                row,
+                                                row.length,
+                                                IconButton(
+                                                    icon: const Icon(Icons.add),
+                                                    onPressed: () =>
+                                                        edit(row, null)))
+                                          ])),
+                                      IconButton(
+                                          icon: const Icon(
+                                              Icons.remove_circle_outline),
+                                          onPressed: () =>
+                                              refresh(() => rows.remove(row)))
+                                    ])),
+                              TextButton(
+                                  onPressed: () => refresh(() => rows.add([])),
+                                  child: const Text('添加一行')),
+                            ]),
+                            RdSection('面板外观', [
+                              ListTile(
+                                  title: const Text('停靠位置'),
+                                  trailing: RdSelect(
+                                      value: profile['dock'],
+                                      options: docks,
+                                      onChanged: (v) =>
+                                          refresh(() => profile['dock'] = v))),
+                              for (final e in const {
+                                'size': ('按键大小', 28.0, 56.0),
+                                'gap': ('间距', 0.0, 12.0),
+                                'opacity': ('不透明度', 30.0, 100.0)
+                              }.entries)
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 8),
+                                    child: RdSlider(
+                                        stacked: true,
+                                        title: e.value.$1,
+                                        min: e.value.$2,
+                                        max: e.value.$3,
+                                        unit: e.key == 'opacity' ? '%' : 'dp',
+                                        value: profile[e.key] *
+                                            (e.key == 'opacity' ? 100.0 : 1.0),
+                                        onChanged: (v) => refresh(() =>
+                                            profile[e.key] = e.key == 'opacity'
+                                                ? v / 100
+                                                : v)))
+                            ])
+                          ]))
+                    ])));
           }));
 }
 

@@ -218,8 +218,8 @@ class RdSegments extends StatelessWidget {
                   ]))));
     }
     return Padding(
-        padding: const EdgeInsets.all(8),
-        child: Wrap(spacing: 4, runSpacing: 4, children: [
+        padding: const EdgeInsets.all(12),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
           for (var i = 0; i < options.length; i++)
             Semantics(
                 selected: index == i,

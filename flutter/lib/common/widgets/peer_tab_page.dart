@@ -104,7 +104,31 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _sortMenu(int tab) {
     final parts = DeviceOrder.read(tab).split('|');
+    PopupMenuItem<String> option(String key, String label, bool checked) =>
+        PopupMenuItem<String>(
+            value: key,
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Semantics(
+                checked: checked,
+                child: Row(children: [
+                  SizedBox(
+                      width: 18,
+                      child: checked
+                          ? Icon(Icons.check_rounded,
+                              size: 17,
+                              color: Theme.of(context).colorScheme.primary)
+                          : null),
+                  const SizedBox(width: 7),
+                  Flexible(
+                      child: Text(label,
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w400)))
+                ])));
     return PopupMenuButton<String>(
+        constraints: BoxConstraints.tightFor(
+            width: (MediaQuery.textScalerOf(context).scale(90) + 54)
+                .clamp(144.0, 240.0)),
         tooltip: '设备排序',
         icon: const Icon(Icons.sort_rounded, size: 21),
         onSelected: (v) async {
@@ -120,23 +144,11 @@ class _PeerTabPageState extends State<PeerTabPage>
         itemBuilder: (_) => [
               for (final e in DeviceOrder.labels.entries)
                 if (e.key != 'recent' || tab == PeerTabIndex.recent.index)
-                  CheckedPopupMenuItem(
-                      value: e.key,
-                      checked: e.key == parts.first,
-                      height: 38,
-                      child: Text(e.value)),
-              const PopupMenuDivider(height: 8),
-              CheckedPopupMenuItem(
-                  value: 'reverse',
-                  checked: parts.contains('reverse'),
-                  height: 38,
-                  child: const Text('反向排列')),
+                  option(e.key, e.value, e.key == parts.first),
+              const PopupMenuDivider(height: 6),
+              option('reverse', '反向排列', parts.contains('reverse')),
               if (parts.first != 'Status')
-                CheckedPopupMenuItem(
-                    value: 'online',
-                    checked: parts.contains('online'),
-                    height: 38,
-                    child: const Text('在线设备优先'))
+                option('online', '在线设备优先', parts.contains('online'))
             ]);
   }
 

@@ -1,3 +1,5 @@
+import '../ui/input.dart';
+import 'package:flutter/services.dart';
 import '../widgets/rd_ui.dart';
 import '../../common/widgets/peers_view.dart';
 import 'dart:async';
@@ -6,10 +8,10 @@ import 'package:auto_size_text_field/auto_size_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
-import 'package:flutter_hbb/models/state_model.dart';
+import 'redesk_about.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../common.dart';
@@ -64,8 +66,16 @@ class _ConnectionPageState extends State<ConnectionPage> {
   @override
   void initState() {
     super.initState();
-    _allPeersLoader.init(setState);
+    _allPeersLoader.init((update) {
+      setState(update);
+      _peerRevision.value++;
+    });
     _idFocusNode.addListener(onFocusChanged);
+    if (isAndroid && mainGetLocalBoolOptionSync(kOptionEnableCheckUpdate)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) checkReDesk(context, automatic: true);
+      });
+    }
     if (_idController.text.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final lastRemoteId = await bind.mainGetLastRemoteId();
@@ -86,8 +96,6 @@ class _ConnectionPageState extends State<ConnectionPage> {
       slivers: [
         SliverList(
             delegate: SliverChildListDelegate([
-          if (!bind.isCustomClient() && !isIOS)
-            Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
           if (isMobile)
             Padding(
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
@@ -155,25 +163,170 @@ class _ConnectionPageState extends State<ConnectionPage> {
     ).marginOnly(top: 2, left: 10, right: 10);
   }
 
+  final _peerRevision = ValueNotifier(0);
+
   Future<void> _addDevice() async {
     FocusScope.of(context).unfocus();
     _idController.clear();
     _idEditingController.clear();
+    _allPeersLoader.getAllPeers();
     final id = await rdSheet<String>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (ctx) => Padding(
-            padding: EdgeInsets.fromLTRB(
-                16, 0, 16, MediaQuery.viewInsetsOf(ctx).bottom + 16),
-            child: SingleChildScrollView(
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text('添加设备', style: Theme.of(ctx).textTheme.titleLarge),
-                  _buildRemoteIDTextField(sheet: ctx)
-                ]))));
+        builder: (ctx) {
+          void fill(String value) {
+            final text = formatID(value.trim());
+            _idEditingController.value = TextEditingValue(
+                text: text,
+                selection: TextSelection.collapsed(offset: text.length));
+          }
+
+          void submit(String value) {
+            final id = trimID(value);
+            if (id.isNotEmpty && ModalRoute.of(ctx)?.isCurrent == true)
+              Navigator.pop(ctx, id);
+          }
+
+          return Padding(
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+              child: SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: LayoutBuilder(builder: (context, box) {
+                    final compact = box.maxHeight < 270 ||
+                        MediaQuery.textScalerOf(context).scale(16) > 22;
+                    final theme = Theme.of(context);
+                    return ListenableBuilder(
+                        listenable: Listenable.merge(
+                            [_peerRevision, _idEditingController]),
+                        builder: (context, _) {
+                          final raw = _idEditingController.text;
+                          final query = raw.trim().toLowerCase();
+                          final id = trimID(query);
+                          final matches = query.isEmpty
+                              ? gFFI.recentPeersModel.peers.take(4).toList()
+                              : _allPeersLoader.peers
+                                  .where((peer) =>
+                                      peer.id.toLowerCase().contains(id) ||
+                                      [
+                                        peer.alias,
+                                        peer.hostname,
+                                        peer.username
+                                      ].any((name) =>
+                                          name.toLowerCase().contains(query)))
+                                  .toList();
+                          final connectNow =
+                              id.isEmpty ? null : () => submit(raw);
+                          final input = RdInput(
+                              controller: _idEditingController,
+                              autofocus: true,
+                              hint: '输入设备 ID 或地址',
+                              formatters: [IDTextInputFormatter()],
+                              onSubmitted: submit,
+                              suffix: raw.isEmpty
+                                  ? IconButton(
+                                      tooltip: '粘贴',
+                                      icon: const Icon(
+                                          Icons.content_paste_rounded,
+                                          size: 19),
+                                      onPressed: () async {
+                                        final data = await Clipboard.getData(
+                                            Clipboard.kTextPlain);
+                                        if (ctx.mounted &&
+                                            _idEditingController.text.isEmpty &&
+                                            data?.text != null)
+                                          fill(data!.text!);
+                                      })
+                                  : IconButton(
+                                      tooltip: '清除',
+                                      icon: const Icon(Icons.close, size: 19),
+                                      onPressed: _idEditingController.clear));
+                          final header = Row(children: [
+                            Expanded(
+                                child: Text('添加设备',
+                                    style: theme.textTheme.titleMedium)),
+                            CloseButton(onPressed: () => Navigator.pop(ctx))
+                          ]);
+                          final entry = Row(children: [
+                            Expanded(child: input),
+                            if (compact) ...[
+                              const SizedBox(width: 8),
+                              IconButton.filled(
+                                  tooltip: '连接',
+                                  onPressed: connectNow,
+                                  icon: const Icon(Icons.arrow_forward))
+                            ]
+                          ]);
+                          final list = ListView.builder(
+                              key: ValueKey(query),
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              itemCount: matches.length,
+                              itemBuilder: (context, i) {
+                                final peer = matches[i];
+                                final name = [
+                                  peer.alias,
+                                  peer.hostname,
+                                  peer.username
+                                ].firstWhere((v) => v.isNotEmpty,
+                                    orElse: () => '');
+                                return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Icon(
+                                        Icons.desktop_windows_outlined,
+                                        size: 20,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant),
+                                    title: Text(
+                                        name.isEmpty ? formatID(peer.id) : name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis),
+                                    subtitle: name.isEmpty
+                                        ? null
+                                        : Text(formatID(peer.id)),
+                                    onTap: () => fill(peer.id),
+                                    trailing: IconButton(
+                                        tooltip: '连接',
+                                        icon: const Icon(Icons.arrow_outward,
+                                            size: 19),
+                                        onPressed: () => submit(peer.id)));
+                              });
+                          return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!compact) header,
+                                ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                        maxHeight: box.maxHeight),
+                                    child: SingleChildScrollView(child: entry)),
+                                if (matches.isNotEmpty) ...[
+                                  if (!compact)
+                                    Padding(
+                                        padding: const EdgeInsets.only(
+                                            top: 14, bottom: 2),
+                                        child: Text(
+                                            query.isEmpty ? '最近连接' : '匹配设备',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant))),
+                                  Flexible(
+                                      child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                              maxHeight: 245),
+                                          child: list))
+                                ],
+                                if (!compact) ...[
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                      onPressed: connectNow,
+                                      child: const Text('连接'))
+                                ]
+                              ]);
+                        });
+                  })));
+        });
     if (mounted && id != null) connect(context, id);
   }
 
@@ -198,46 +351,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
     }
   }
 
-  /// UI for software update.
-  /// If _updateUrl] is not empty, shows a button to update the software.
-  Widget _buildUpdateUI(String updateUrl) {
-    return updateUrl.isEmpty
-        ? const SizedBox(height: 0)
-        : InkWell(
-            onTap: () async {
-              final url = 'https://rustdesk.com/download';
-              // https://pub.dev/packages/url_launcher#configuration
-              // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
-              //
-              // `await launchUrl(Uri.parse(url))` can also run if skip
-              // 1. The following check
-              // 2. `<action android:name="android.support.customtabs.action.CustomTabsService" />` in AndroidManifest.xml
-              //
-              // But it is better to add the check.
-              await launchUrl(Uri.parse(url));
-            },
-            child: Container(
-                alignment: AlignmentDirectional.center,
-                width: double.infinity,
-                color: Colors.pinkAccent,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(translate('Download new version'),
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold))));
-  }
-
   /// UI for the remote ID TextField.
   /// Search for a peer and connect to it if the id exists.
-  Widget _buildRemoteIDTextField({BuildContext? sheet}) {
-    void submit() {
-      if (sheet == null) {
-        onConnect();
-        return;
-      }
-      if (_idController.id.trim().isNotEmpty)
-        Navigator.pop(sheet, _idController.id);
-    }
-
+  Widget _buildRemoteIDTextField() {
+    final submit = onConnect;
     final w = SizedBox(
       height: isMobile ? 76 : 84,
       child: Padding(
@@ -322,7 +439,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         focusNode: fieldFocusNode,
                         minFontSize: 18,
                         autocorrect: false,
-                        enableSuggestions: false,
+                        enableSuggestions: isAndroid,
                         keyboardType: TextInputType.text,
                         onChanged: (String text) {
                           _idController.id = text;
@@ -482,6 +599,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
     _idController.dispose();
     _idFocusNode.removeListener(onFocusChanged);
     _allPeersLoader.clear();
+    _peerRevision.dispose();
     _idFocusNode.dispose();
     _idEditingController.dispose();
     if (Get.isRegistered<IDTextEditingController>()) {

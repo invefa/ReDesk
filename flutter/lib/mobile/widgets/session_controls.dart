@@ -1,3 +1,4 @@
+import '../ui/input.dart';
 import '../ui/pad_icons.dart';
 import 'rd_ui.dart';
 import 'package:flutter/material.dart';
@@ -198,7 +199,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                 ];
                 return ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 24),
+                    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 10),
                     children: [
                       ListTile(
                           title: Text(keyboard ? '电脑按键' : '控制按钮',
@@ -444,11 +445,10 @@ Future<void> _editAppearance(
                         index: mode,
                         select: (i) => refresh(() => mode = i)),
                     if (mode == 2)
-                      TextFormField(
+                      RdFormField(label: '按钮文字', child: RdInput(
                           initialValue: label,
                           maxLength: 12,
-                          decoration: const InputDecoration(labelText: '按钮文字'),
-                          onChanged: (v) => refresh(() => label = v)),
+                          onChanged: (v) => refresh(() => label = v))),
                     if (mode == 1) ...[
                       TextField(
                           decoration: const InputDecoration(

@@ -1,3 +1,4 @@
+import 'redesk_about.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
@@ -381,7 +382,12 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   if (!incomingOnly)
                     RdTile(Icons.restore, '恢复远控默认值', () => remote('恢复默认')),
                   RdTile(
-                      Icons.info_outline, '关于 ReDesk', () => open('关于 ReDesk'),
+                      Icons.info_outline,
+                      '关于 ReDesk',
+                      () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ReDeskAbout())),
                       value: version)
                 ]),
                 const SizedBox(height: 24)

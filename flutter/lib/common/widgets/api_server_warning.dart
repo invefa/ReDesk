@@ -63,7 +63,14 @@ class ApiServerWarning extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: Text(
             controller.text.trim().isEmpty ? emptyMessage : message,
-            style: TextStyle(color: Colors.orange.shade700),
+            style: Theme.of(context).platform == TargetPlatform.android
+                ? TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: apiServer.trim().isEmpty
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : Colors.orange.shade700)
+                : TextStyle(color: Colors.orange.shade700),
           ),
         );
       },

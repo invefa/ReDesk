@@ -1,3 +1,4 @@
+import '../ui/input.dart';
 import 'rd_ui.dart';
 import 'display_panel.dart';
 import 'dart:async';
@@ -137,15 +138,37 @@ void showServerSettingsWithValue(
         );
       }
 
-      return serverSettingsTextFormField(
-        keyboardType:
-            controller == keyCtrl ? TextInputType.text : TextInputType.url,
-        label: label,
-        controller: controller,
-        errorMsg: errorMsg,
-        validator: validator,
-      ).workaroundFreezeLinuxMint();
+      final key = controller == keyCtrl;
+      return RdFormField(
+          label: key ? '公钥' : label,
+          note: controller == apiCtrl
+              ? ApiServerWarning(
+                  controller: apiCtrl,
+                  idController: idCtrl,
+                  message: translate('api_server_connection_tip'),
+                  emptyMessage: translate('api_server_empty_tip'))
+              : null,
+          child: RdInput(
+              controller: controller,
+              type: key ? TextInputType.text : TextInputType.url,
+              maxLines: key ? 4 : 1,
+              hint: key
+                  ? '输入服务器公钥'
+                  : controller == idCtrl
+                      ? '服务器地址'
+                      : '选填',
+              validator: validator,
+              error: errorMsg.isEmpty ? null : errorMsg));
     }
+
+    Widget group(Widget child) => isMobile
+        ? RdForm(labels: [
+            translate('ID Server'),
+            if (!isIOS) translate('Relay Server'),
+            translate('API Server'),
+            '公钥'
+          ], child: child)
+        : child;
 
     return CustomAlertDialog(
       title: Row(
@@ -157,17 +180,17 @@ void showServerSettingsWithValue(
       content: ConstrainedBox(
         constraints: BoxConstraints(minWidth: isMobile ? 280 : 500),
         child: Form(
-          child: Obx(() => Column(
+          child: group(Obx(() => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (isMobile) const SizedBox(height: 6),
                   buildField(translate('ID Server'), idCtrl, idServerMsg.value,
                       autofocus: true),
-                  SizedBox(height: 8),
+                  SizedBox(height: isMobile ? 14 : 8),
                   if (!isIOS && !isWeb) ...[
                     buildField(translate('Relay Server'), relayCtrl,
                         relayServerMsg.value),
-                    SizedBox(height: 8),
+                    SizedBox(height: isMobile ? 14 : 8),
                   ],
                   buildField(
                     translate('API Server'),
@@ -183,19 +206,20 @@ void showServerSettingsWithValue(
                       return null;
                     },
                   ),
-                  Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: isDesktop || isWeb ? labelWidth + labelSpacing : 0,
+                  if (!isMobile)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start:
+                            isDesktop || isWeb ? labelWidth + labelSpacing : 0,
+                      ),
+                      child: ApiServerWarning(
+                        controller: apiCtrl,
+                        idController: idCtrl,
+                        message: translate('api_server_connection_tip'),
+                        emptyMessage: translate('api_server_empty_tip'),
+                      ),
                     ),
-                    child: ApiServerWarning(
-                      controller: apiCtrl,
-                      idController: idCtrl,
-                      message: translate('api_server_connection_tip'),
-                      emptyMessage: translate('api_server_empty_tip'),
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  if (isMobile) const Divider(height: 20),
+                  SizedBox(height: isMobile ? 14 : 8),
                   buildField('Key', keyCtrl, ''),
                   if (isInProgress)
                     Padding(
@@ -203,7 +227,7 @@ void showServerSettingsWithValue(
                       child: LinearProgressIndicator(),
                     ),
                 ],
-              )),
+              ))),
         ),
       ),
       actions: [
@@ -251,7 +275,7 @@ TextFormField serverSettingsTextFormField({
     keyboardType: keyboardType,
     textCapitalization: TextCapitalization.none,
     autocorrect: false,
-    enableSuggestions: false,
+    enableSuggestions: isAndroid,
     smartDashesType: SmartDashesType.disabled,
     smartQuotesType: SmartQuotesType.disabled,
     enableIMEPersonalizedLearning: false,

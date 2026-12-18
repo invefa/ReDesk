@@ -25,7 +25,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('F8'), findsOneWidget);
-    await tester.tap(find.text('新建布局'));
+    await tester.tap(find.byTooltip('新建布局'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();

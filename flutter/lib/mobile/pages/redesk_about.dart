@@ -1,0 +1,172 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pub_semver/pub_semver.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../common.dart';
+import '../../consts.dart';
+import '../../models/platform_model.dart';
+import '../widgets/rd_ui.dart';
+
+const _repo = 'https://github.com/invefa/ReDesk';
+const _channel = 'redesk-release-channel';
+const _ignored = 'redesk-skipped-release';
+bool get _beta => bind.mainGetLocalOption(key: _channel) != 'stable';
+bool _checking = false;
+Future<void> _open(BuildContext context, String path) async {
+  try {
+    if (await launchUrl(Uri.parse('$_repo/$path'),
+        mode: LaunchMode.externalApplication)) return;
+  } catch (_) {}
+  if (context.mounted)
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('无法打开链接，请检查浏览器设置')));
+}
+
+Future<void> checkReDesk(BuildContext context, {bool automatic = false}) async {
+  if (_checking) return;
+  _checking = true;
+  void notify(String message) {
+    if (!automatic && context.mounted)
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  try {
+    final current = Version.parse((await PackageInfo.fromPlatform()).version);
+    final response = await http.get(
+        Uri.https('api.github.com', '/repos/invefa/ReDesk/releases'),
+        headers: {
+          'User-Agent': 'ReDesk-Android'
+        }).timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      notify('暂时无法查询 GitHub Releases');
+      return;
+    }
+    var newest = current;
+    Map? release;
+    for (final item in jsonDecode(utf8.decode(response.bodyBytes)) as List) {
+      final tag = item['tag_name'] as String;
+      if (item['draft'] == true ||
+          !RegExp(r'^v[0-9]+[.][0-9]+[.][0-9]+(-beta[.][0-9]+)?$')
+              .hasMatch(tag)) continue;
+      final candidate = Version.parse(tag.substring(1));
+      if (!_beta && (item['prerelease'] == true || candidate.isPreRelease))
+        continue;
+      if (candidate > newest) {
+        newest = candidate;
+        release = item;
+      }
+    }
+    if (release == null) {
+      notify('当前已是所选渠道的最新版本');
+      return;
+    }
+    if (!context.mounted ||
+        (automatic &&
+            (bind.mainGetLocalOption(key: _ignored) == newest.toString() ||
+                ModalRoute.of(context)?.isCurrent != true))) return;
+    final arch = Abi.current() == Abi.androidArm64 ? 'arm64-v8a' : 'x86_64';
+    final file = 'ReDesk-$newest-$arch.apk';
+    final available = (release['assets'] as List).any((a) => a['name'] == file);
+    final date = (release['published_at'] as String).split('T').first;
+    final body = release['body'] ?? '';
+    await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                scrollable: true,
+                title: Text('ReDesk $newest'),
+                content: Text('$date · $arch\n\n$body'),
+                actions: [
+                  TextButton(
+                      onPressed: () {
+                        bind.mainSetLocalOption(
+                            key: _ignored, value: newest.toString());
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('忽略此版本')),
+                  TextButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _open(
+                            context,
+                            available
+                                ? 'releases/download/v$newest/$file'
+                                : 'releases/tag/v$newest');
+                      },
+                      child: Text(available ? '下载安装包' : '查看发布页'))
+                ]));
+  } catch (_) {
+    notify('检查更新失败，请稍后重试');
+  } finally {
+    _checking = false;
+  }
+}
+
+class ReDeskAbout extends StatefulWidget {
+  const ReDeskAbout({super.key});
+  @override
+  State<ReDeskAbout> createState() => _AboutState();
+}
+
+class _AboutState extends State<ReDeskAbout> {
+  bool beta = _beta;
+  bool automatic = mainGetLocalBoolOptionSync(kOptionEnableCheckUpdate);
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('关于 ReDesk')),
+      body: ListView(children: [
+        const SizedBox(height: 16),
+        Center(child: Image.asset('assets/redesk_mark.png', width: 68)),
+        Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text('ReDesk $version',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium)),
+        RdSection('版本', [
+          RdTile(Icons.system_update, '检查更新', () => checkReDesk(context)),
+          RdSwitchTile(
+              title: const Text('启动时检查更新'),
+              value: automatic,
+              onChanged: (v) async {
+                await mainSetLocalBoolOption(kOptionEnableCheckUpdate, v);
+                if (mounted) setState(() => automatic = v);
+              }),
+          RdSwitchTile(
+              title: const Text('接收预览版'),
+              value: beta,
+              onChanged: (v) async {
+                await bind.mainSetLocalOption(
+                    key: _channel, value: v ? 'beta' : 'stable');
+                if (mounted) setState(() => beta = v);
+              }),
+          RdTile(Icons.history, '更新日志', () => _open(context, 'releases'))
+        ]),
+        RdSection('项目', [
+          for (final item in [
+            (Icons.code, 'GitHub 仓库', ''),
+            (Icons.feedback_outlined, '问题反馈', 'issues'),
+            (
+              Icons.privacy_tip_outlined,
+              '隐私与数据',
+              'blob/master/docs/PRIVACY.md'
+            ),
+            (Icons.description_outlined, 'AGPL v3', 'blob/master/LICENCE')
+          ])
+            RdTile(item.$1, item.$2, () => _open(context, item.$3)),
+          RdTile(
+              Icons.article_outlined,
+              '第三方许可',
+              () => showLicensePage(
+                  context: context,
+                  applicationName: 'ReDesk',
+                  applicationVersion: version))
+        ]),
+        const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text('基于 RustDesk 开发，由 invefa 独立维护',
+                textAlign: TextAlign.center))
+      ]));
+}

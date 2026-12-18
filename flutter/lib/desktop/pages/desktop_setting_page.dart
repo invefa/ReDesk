@@ -1,3 +1,4 @@
+import '../../mobile/ui/input.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -3344,7 +3345,15 @@ void changeSocks5Proxy() async {
       title: Text(translate('Socks5/Http(s) Proxy')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 500),
-        child: Column(
+        child: isMobile ? RdForm(labels:[translate('Server'), translate('Username'), translate('Password')],suffixWidth:48,
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
+            RdFormField(label:translate('Server'),child:RdInput(controller:proxyController,type:TextInputType.url,error:proxyMsg.isEmpty?null:proxyMsg,helper:translate('default_proxy_tip'),enabled:!isOptFixed)),
+            const SizedBox(height:14),
+            RdFormField(label:translate('Username'),child:RdInput(controller:userController,enabled:!isOptFixed)),
+            const SizedBox(height:14),
+            RdFormField(label:translate('Password'),child:Obx(()=>RdInput(controller:pwdController,enabled:!isOptFixed,secret:true,obscure:obscure.value,maxLength:bind.mainMaxEncryptLen(),suffix:IconButton(onPressed:()=>obscure.toggle(),icon:Icon(obscure.value?Icons.visibility_off_outlined:Icons.visibility_outlined,size:19))))),
+            if(isInProgress)const LinearProgressIndicator()
+          ])) : Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(

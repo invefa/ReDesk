@@ -121,7 +121,7 @@ class _PeerCardState extends State<_PeerCard>
                 child: Text(
                     _showNote(peer)
                         ? peer.note
-                        : translate(peer.online ? 'Online' : 'Offline'),
+                        : (Localizations.localeOf(context).languageCode == 'zh' ? (peer.online ? '在线' : '离线') : translate(peer.online ? 'Online' : 'Offline')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: muted, fontSize: 12))),

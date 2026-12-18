@@ -64,3 +64,8 @@ flutter/web/
 .worktrees/
 flutter/*.sh
 /.ignore/
+
+/.work/
+/flutter/android/key.properties
+*.jks
+*.keystore

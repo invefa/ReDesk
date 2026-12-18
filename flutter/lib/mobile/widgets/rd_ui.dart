@@ -11,10 +11,12 @@ export '../ui/slider.dart';
 export '../ui/theme.dart';
 
 class RdSection extends StatelessWidget {
-  const RdSection(this.title, this.children, {super.key, this.inset = 0});
+  const RdSection(this.title, this.children,
+      {super.key, this.inset = 0, this.actions});
   final String title;
   final List<Widget> children;
   final double inset;
+  final Widget? actions;
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -25,13 +27,17 @@ class RdSection extends StatelessWidget {
           if (title.isNotEmpty)
             Padding(
                 padding: const EdgeInsets.only(left: 3, bottom: 9),
-                child: Text(title,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: dark
-                            ? const Color(0xffa4afbf)
-                            : const Color(0xff626f83)))),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(title,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: dark
+                                  ? const Color(0xffa4afbf)
+                                  : const Color(0xff626f83)))),
+                  if (actions != null) actions!
+                ])),
           Material(
               color: Theme.of(context).colorScheme.surface,
               clipBehavior: Clip.antiAlias,
@@ -42,15 +48,21 @@ class RdSection extends StatelessWidget {
                           ? const Color(0xff303641)
                           : const Color(0xffe4e8ef))),
               child: Padding(
-                  padding: EdgeInsets.all(inset),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: inset, vertical: inset + 4),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (var i = 0; i < children.length; i++) ...[
                           if (i > 0)
-                            const Divider(
+                            Divider(
                                 height: 1,
-                                indent: 54,
+                                indent: children[i] is RdTile ||
+                                        (children[i] is ListTile &&
+                                            (children[i] as ListTile).leading !=
+                                                null)
+                                    ? 54
+                                    : 16,
                                 endIndent: 16,
                                 thickness: .4),
                           children[i]
