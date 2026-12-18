@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'dart:ui' as ui;
 import 'package:flutter_hbb/mobile/widgets/floating_control_pad.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
@@ -160,6 +162,44 @@ void main() {
     await tester.pump();
     expect(canvasPointerDown, 0);
     expect(ffi.input.taps, [MouseButtons.left]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('independent floating buttons leave the canvas pixels unchanged',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.setEnabled(true);
+    final ffi = _Ffi();
+    final boundaryKey = GlobalKey();
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(RepaintBoundary(
+      key: boundaryKey,
+      child: MaterialApp(
+        home: Scaffold(
+          body: Stack(children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0xFFF4F7FB))),
+            FloatingControlPad(ffi: ffi, settings: settings),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pump();
+    final boundary =
+        boundaryKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    int redAt(int x, int y) => bytes![(y * 400 + x) * 4];
+    expect(redAt(4, 4), 0xF4);
+    expect(redAt(200, 700), 0xF4);
+    final center = tester.getCenter(find.byIcon(Icons.ads_click));
+    final buttonRed = redAt(center.dx.round(), center.dy.round());
+    expect(buttonRed, lessThan(80));
     await tester.pumpWidget(const SizedBox());
   });
 }
