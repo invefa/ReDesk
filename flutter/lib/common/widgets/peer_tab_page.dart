@@ -78,6 +78,7 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   void _loadLocalOptions() {
     final uiType = bind.getLocalFlutterOption(k: kOptionPeerCardUiType);
+    if (isMobile && uiType.isEmpty) peerCardUiType.value = PeerUiType.tile;
     if (uiType != '') {
       peerCardUiType.value = int.parse(uiType) == 0
           ? PeerUiType.grid
@@ -111,7 +112,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
-              height: 32,
+              height: isMobile ? 46 : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
@@ -122,6 +123,23 @@ class _PeerTabPageState extends State<PeerTabPage>
                     Expanded(
                         child: visibleContextMenuListener(
                             _createSwitchBar(context))),
+                    if (isMobile && !isOptionFixed(kOptionPeerCardUiType))
+                      IconButton(
+                          tooltip: '切换设备视图',
+                          icon: Icon(
+                              peerCardUiType.value == PeerUiType.grid
+                                  ? Icons.view_list_outlined
+                                  : Icons.grid_view_outlined,
+                              size: 20),
+                          onPressed: () async {
+                            final next = peerCardUiType.value == PeerUiType.grid
+                                ? PeerUiType.tile
+                                : PeerUiType.grid;
+                            peerCardUiType.value = next;
+                            await bind.setLocalFlutterOption(
+                                k: kOptionPeerCardUiType,
+                                v: next.index.toString());
+                          }),
                     if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
                     else
@@ -137,6 +155,38 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    if (isMobile)
+      return ListView(scrollDirection: Axis.horizontal, children: [
+        for (final t in model.visibleEnabledOrderedIndexs)
+          InkWell(
+              onLongPress: mobileShowTabVisibilityMenu,
+              onTap: isOptionFixed(kOptionPeerTabIndex)
+                  ? null
+                  : () async {
+                      await handleTabSelection(t);
+                      await bind.setLocalFlutterOption(
+                          k: kOptionPeerTabIndex, v: t.toString());
+                    },
+              child: Container(
+                  alignment: Alignment.center,
+                  margin: const EdgeInsets.only(right: 18),
+                  decoration: BoxDecoration(
+                      border: Border(
+                          bottom: BorderSide(
+                              width: 2,
+                              color: model.currentTab == t
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.transparent))),
+                  child: Text(model.tabTooltip(t),
+                      style: TextStyle(
+                          fontWeight: model.currentTab == t
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          fontSize: 14,
+                          color: model.currentTab == t
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).hintColor))))
+      ]);
     var counter = -1;
     return ReorderableListView(
         buildDefaultDragHandles: false,

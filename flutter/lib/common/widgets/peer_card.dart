@@ -55,6 +55,9 @@ class _PeerCardState extends State<_PeerCard>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (isMobile)
+      return Obx(() =>
+          _mobileCard(widget.peer, peerCardUiType.value == PeerUiType.grid));
     return Obx(() =>
         stateGlobal.isPortrait.isTrue ? _buildPortrait() : _buildLandscape());
   }
@@ -81,6 +84,86 @@ class _PeerCardState extends State<_PeerCard>
         },
         onLongPress: () => peerTabModel.select(peer),
         child: child);
+  }
+
+  Widget _mobileCard(Peer peer, bool grid) {
+    hideUsernameOnCard ??=
+        bind.mainGetBuildinOption(key: kHideUsernameOnCard) == 'Y';
+    final name = peer.alias.isNotEmpty
+        ? peer.alias
+        : peer.hostname.isNotEmpty
+            ? peer.hostname
+            : formatID(peer.id);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final muted = dark ? const Color(0xffa4afbf) : const Color(0xff626f83);
+    final info = [
+      peer.platform,
+      if (name != formatID(peer.id)) formatID(peer.id)
+    ].where((s) => s.isNotEmpty).join(' · ');
+    final details = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(info,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: muted, fontSize: 12)),
+          const SizedBox(height: 4),
+          Row(children: [
+            getOnline(5, peer.online),
+            Expanded(
+                child: Text(
+                    _showNote(peer)
+                        ? peer.note
+                        : translate(peer.online ? 'Online' : 'Offline'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: muted, fontSize: 12))),
+            if (_shouldBuildPasswordIcon(peer)) const Icon(Icons.key, size: 14)
+          ])
+        ]);
+    final art = CustomPaint(
+        size: grid ? const Size(100, 76) : const Size(58, 46),
+        painter: _DevicePainter(peer.platform, peer.online));
+    final menu = checkBoxOrActionMorePortrait(peer);
+    return gestureDetector(
+        child: Container(
+            padding: EdgeInsets.fromLTRB(grid ? 12 : 6, 10, grid ? 10 : 0, 10),
+            decoration: BoxDecoration(
+                color: grid
+                    ? (dark ? const Color(0xff232832) : Colors.white)
+                    : Colors.transparent,
+                borderRadius: grid ? BorderRadius.circular(10) : null,
+                border: grid
+                    ? Border.all(color: muted.withOpacity(.2))
+                    : Border(
+                        bottom: BorderSide(color: muted.withOpacity(.16)))),
+            child: grid
+                ? Stack(children: [
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: Center(child: art)),
+                          Flexible(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: SizedBox(width: 160, child: details)))
+                        ]),
+                    Positioned(right: -9, top: -10, child: menu)
+                  ])
+                : Row(children: [
+                    art,
+                    const SizedBox(width: 14),
+                    Expanded(child: details),
+                    menu
+                  ])));
   }
 
   Widget _buildPortrait() {
@@ -669,7 +752,8 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
+        if (!isViewCameraMenuHidden())
+          action('View camera', isViewCamera: true),
         if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
         if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
@@ -1614,4 +1698,61 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
       isViewCamera: isViewCamera,
       isTcpTunneling: isTcpTunneling,
       isRDP: isRDP);
+}
+
+class _DevicePainter extends CustomPainter {
+  const _DevicePainter(this.platform, this.online);
+  final String platform;
+  final bool online;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100, size.height / 76);
+    final phone = ['Android', 'iOS'].contains(platform);
+    final linux = platform == 'Linux';
+    void block(double x, double y, double w, double h, int color,
+            [double radius = 3]) =>
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromLTWH(x, y, w, h), Radius.circular(radius)),
+            Paint()..color = Color(color));
+    if (linux) {
+      for (var y = 10.0; y < 65; y += 20) {
+        block(10, y, 80, 18, 0xff64748b);
+        block(14, y + 4, 42, 9, 0xff28394d);
+        block(78, y + 6, 5, 5, online ? 0xffa8daff : 0xffbac5cf);
+      }
+      return;
+    }
+    if (phone) {
+      block(31, 2, 38, 72, 0xff465569, 7);
+      block(34, 6, 32, 63, online ? 0xffa8daff : 0xffb8c4d2, 5);
+      block(44, 7, 12, 3, 0xff465569);
+      return;
+    }
+    block(43, 55, 14, 12, 0xff8190a5);
+    block(29, 66, 42, 4, 0xff52627a);
+    block(5, 6, 90, 53, 0xff42536a, 5);
+    block(9, 10, 82, 44, online ? 0xffa8daff : 0xffc0c9d5, 1);
+    canvas.drawPath(
+        Path()
+          ..moveTo(9, 51)
+          ..lineTo(48, 21)
+          ..lineTo(91, 46)
+          ..lineTo(91, 54)
+          ..lineTo(9, 54)
+          ..close(),
+        Paint()..color = Color(online ? 0xff093eb0 : 0xff818fa3));
+    canvas.drawPath(
+        Path()
+          ..moveTo(40, 54)
+          ..lineTo(72, 32)
+          ..lineTo(91, 43)
+          ..lineTo(91, 54)
+          ..close(),
+        Paint()..color = Color(online ? 0xff3778da : 0xff94a4b7));
+  }
+
+  @override
+  bool shouldRepaint(_DevicePainter old) =>
+      platform != old.platform || online != old.online;
 }

@@ -48,6 +48,7 @@ class HomePageState extends State<HomePage> {
 
   void initPages() {
     _pages.clear();
+    _chatPageTabIndex = -1;
     if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
         appBarActions: [],
@@ -60,51 +61,99 @@ class HomePageState extends State<HomePage> {
     _pages.add(SettingsPage());
   }
 
+  void openChat() {
+    if (_chatPageTabIndex < 0) return;
+    setState(() => _selectedIndex = _chatPageTabIndex);
+    gFFI.chatModel.hideChatIconOverlay();
+    gFFI.chatModel.hideChatWindowOverlay();
+    gFFI.chatModel.mobileClearClientUnread(gFFI.chatModel.currentKey.connId);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final page = _pages[_selectedIndex];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? const Color(0xff15181e) : const Color(0xfff8f9fc);
+    final ink = dark ? const Color(0xfff4f6fa) : const Color(0xff151e2e);
+    final tabs = _pages.where((p) => p is! ChatPage).toList();
+    String label(PageShape p) => p is ConnectionPage
+        ? '设备'
+        : p is ServerPage
+            ? '本机'
+            : p.title;
     return WillPopScope(
         onWillPop: () async {
-          if (_selectedIndex != 0) {
-            setState(() {
-              _selectedIndex = 0;
-            });
-          } else {
-            return true;
-          }
+          if (_selectedIndex == 0) return true;
+          setState(() => _selectedIndex = 0);
           return false;
         },
         child: Scaffold(
-          // backgroundColor: MyTheme.grayBg,
-          appBar: AppBar(
-            centerTitle: true,
-            title: appTitle(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
-          ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: navigationBarKey,
-            items: _pages
-                .map((page) =>
-                    BottomNavigationBarItem(icon: page.icon, label: page.title))
-                .toList(),
-            currentIndex: _selectedIndex,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
-            unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                _selectedIndex = index;
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
-                }
-              }
-            }),
-          ),
-          body: _pages.elementAt(_selectedIndex),
-        ));
+            backgroundColor: bg,
+            appBar: AppBar(
+                backgroundColor: bg,
+                foregroundColor: ink,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                toolbarHeight: 64,
+                centerTitle: false,
+                leading: isChatPageCurrentTab
+                    ? BackButton(
+                        onPressed: () => setState(() => _selectedIndex = 0))
+                    : null,
+                title: page is ConnectionPage
+                    ? Row(children: [
+                        Image.asset('assets/redesk_mark.png',
+                            width: 36, height: 36),
+                        const SizedBox(width: 10),
+                        Text(kAppName,
+                            style: TextStyle(
+                                color: ink,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.7))
+                      ])
+                    : isChatPageCurrentTab
+                        ? appTitle()
+                        : Text(label(page),
+                            style: TextStyle(
+                                color: ink, fontWeight: FontWeight.w600)),
+                actions: [
+                  if (_chatPageTabIndex >= 0 && !isChatPageCurrentTab)
+                    IconButton(
+                        tooltip: translate('Chat'),
+                        onPressed: openChat,
+                        icon: _pages[_chatPageTabIndex].icon),
+                  ...page.appBarActions
+                ]),
+            bottomNavigationBar: tabs.length < 2
+                ? null
+                : BottomNavigationBar(
+                    key: navigationBarKey,
+                    backgroundColor: bg,
+                    elevation: 1,
+                    selectedFontSize: 12,
+                    unselectedFontSize: 12,
+                    selectedItemColor: dark
+                        ? const Color(0xffa8daff)
+                        : const Color(0xff093eb0),
+                    unselectedItemColor: dark
+                        ? const Color(0xffa4afbf)
+                        : const Color(0xff626f83),
+                    type: BottomNavigationBarType.fixed,
+                    currentIndex: isChatPageCurrentTab ? 0 : tabs.indexOf(page),
+                    items: [
+                      for (final p in tabs)
+                        BottomNavigationBarItem(
+                            icon: Icon(p is ConnectionPage
+                                ? Icons.desktop_windows_outlined
+                                : p is ServerPage
+                                    ? Icons.smartphone_outlined
+                                    : Icons.settings_outlined),
+                            label: label(p))
+                    ],
+                    onTap: (index) => setState(
+                        () => _selectedIndex = _pages.indexOf(tabs[index]))),
+            body: page));
   }
 
   Widget appTitle() {
@@ -250,12 +299,12 @@ class WebHomePage extends StatelessWidget {
       }
     }
     if (id != null) {
-      connect(context, id, 
-        isFileTransfer: isFileTransfer, 
-        isViewCamera: isViewCamera, 
-        isTerminal: isTerminal,
-        loginMethod: loginMethod,
-        password: password);
+      connect(context, id,
+          isFileTransfer: isFileTransfer,
+          isViewCamera: isViewCamera,
+          isTerminal: isTerminal,
+          loginMethod: loginMethod,
+          password: password);
     }
   }
 }

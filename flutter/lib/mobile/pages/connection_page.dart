@@ -149,12 +149,20 @@ class _ConnectionPageState extends State<ConnectionPage> {
   /// Search for a peer and connect to it if the id exists.
   Widget _buildRemoteIDTextField() {
     final w = SizedBox(
-      height: 84,
+      height: isMobile ? 76 : 84,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         child: Ink(
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
+            color: isMobile
+                ? (Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xff232832)
+                    : Colors.white)
+                : Theme.of(context).cardColor,
+            border: isMobile
+                ? Border.all(
+                    color: Theme.of(context).dividerColor.withOpacity(.22))
+                : null,
             borderRadius: BorderRadius.all(Radius.circular(13)),
           ),
           child: Row(
@@ -230,14 +238,19 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         onChanged: (String text) {
                           _idController.id = text;
                         },
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'WorkSans',
                           fontWeight: FontWeight.bold,
-                          fontSize: 30,
-                          color: MyTheme.idColor,
+                          fontSize: isMobile ? 21 : 30,
+                          color: isMobile
+                              ? Theme.of(context).colorScheme.onSurface
+                              : MyTheme.idColor,
                         ),
                         decoration: InputDecoration(
-                          labelText: translate('Remote ID'),
+                          labelText: isMobile ? null : translate('Remote ID'),
+                          hintText: isMobile ? '输入设备 ID 或地址' : null,
+                          hintStyle: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.normal),
                           // hintText: 'Enter your remote ID',
                           border: InputBorder.none,
                           helperStyle: const TextStyle(
@@ -334,15 +347,28 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         },
                         icon: Icon(Icons.clear, color: MyTheme.darkGray)),
                   )),
-              SizedBox(
-                width: 60,
-                height: 60,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_forward,
-                      color: MyTheme.darkGray, size: 45),
-                  onPressed: onConnect,
+              if (isMobile)
+                Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xff093eb0),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9))),
+                        tooltip: translate('Connect'),
+                        onPressed: onConnect,
+                        icon: const Icon(Icons.arrow_forward)))
+              else
+                SizedBox(
+                  width: 60,
+                  height: 60,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_forward,
+                        color: MyTheme.darkGray, size: 45),
+                    onPressed: onConnect,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
