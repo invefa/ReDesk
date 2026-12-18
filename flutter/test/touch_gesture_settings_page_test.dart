@@ -69,7 +69,7 @@ void main() {
     expect(find.text('Two fingers'), findsOneWidget);
     expect(
         find.text(
-            'Two-finger canvas gestures are paused while two fingers are used for scrolling.'),
+            'With two-finger scrolling selected, parallel movement scrolls while a pinch zooms the canvas.'),
         findsOneWidget);
 
     await tester.ensureVisible(find.text('Scroll gesture'));
@@ -173,6 +173,16 @@ void main() {
     expect(toolbar.showInputMode, isTrue);
     expect(toolbar.showOrientation, isTrue);
     expect(toolbar.showChat, isTrue);
+    expect(toolbar.floatingToolbar, isFalse);
+    await tester.ensureVisible(find.text('Floating toolbar'));
+    await tester.tap(find.text('Floating toolbar'));
+    await tester.pumpAndSettle();
+    expect(toolbar.floatingToolbar, isTrue);
+    expect(store.values['toolbar-floating'], 'Y');
+    await tester.ensureVisible(find.text('Restore defaults'));
+    await tester.tap(find.text('Restore defaults'));
+    await tester.pumpAndSettle();
+    expect(toolbar.floatingToolbar, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 }

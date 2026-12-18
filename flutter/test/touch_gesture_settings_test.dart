@@ -63,7 +63,7 @@ void main() {
       expect(store.values['gesture-canvas-enabled'], 'Y');
       expect(store.values['gesture-tap-action'], 'right');
       expect(store.values['gesture-long-press-action'], 'middle');
-      expect(settings.canUseTwoFingerCanvas, isFalse);
+      expect(settings.canUseTwoFingerCanvas, isTrue);
     });
 
     test('invalid saved values fall back safely', () {

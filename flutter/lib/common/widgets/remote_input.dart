@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -88,6 +89,8 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
 /// mouseMode only:
 ///   DoubleFiner -> right click
 ///   HoldDrag -> left drag
+enum _TwoFingerMode { undecided, scroll, zoom }
+
 class _RawTouchGestureDetectorRegionState
     extends State<RawTouchGestureDetectorRegion> {
   Offset _cacheLongPressPosition = Offset(0, 0);
@@ -96,6 +99,10 @@ class _RawTouchGestureDetectorRegionState
   final ScrollGestureAccumulator _scrollAccumulator =
       ScrollGestureAccumulator();
   double _scale = 1;
+  _TwoFingerMode _twoFingerMode = _TwoFingerMode.undecided;
+  double _twoFingerScaleRatio = 1;
+  Offset _twoFingerDelta = Offset.zero;
+  Timer? _twoFingerDecideTimer;
 
   // Workaround tap down event when two fingers are used to scale(mobile)
   TapDownDetails? _lastTapDownDetails;
@@ -501,6 +508,10 @@ class _RawTouchGestureDetectorRegionState
   // scale + pan event
   onTwoFingerScaleStart(ScaleStartDetails d) {
     _lastTapDownDetails = null;
+    _twoFingerDecideTimer?.cancel();
+    _twoFingerMode = _TwoFingerMode.undecided;
+    _twoFingerScaleRatio = 1;
+    _twoFingerDelta = Offset.zero;
     if (isNotTouchBasedDevice()) {
       return;
     }
@@ -526,7 +537,35 @@ class _RawTouchGestureDetectorRegionState
 
     if (canvasLocked) return;
 
-    if ((isDesktop || isWebDesktop)) {
+    final dualTwoFinger = isMobile &&
+        !isWebDesktop &&
+        gestureSettings.scrollFingerCount == 2 &&
+        gestureSettings.canvasGesturesEnabled;
+    if (dualTwoFinger) {
+      if (_twoFingerMode == _TwoFingerMode.undecided) {
+        final scaleDelta = _scale == 0 ? 1.0 : d.scale / _scale;
+        _scale = d.scale;
+        _twoFingerScaleRatio *= scaleDelta;
+        _twoFingerDelta += d.focalPointDelta;
+        _twoFingerDecideTimer ??= Timer(
+          const Duration(milliseconds: 32),
+          () => _resolveTwoFingerMode(d.focalPoint),
+        );
+        return;
+      }
+      if (_twoFingerMode == _TwoFingerMode.scroll) {
+        final step = _scrollAccumulator.add(
+          d.focalPointDelta,
+          axis: gestureSettings.scrollAxis,
+          sensitivity: gestureSettings.scrollSensitivity,
+          invert: gestureSettings.scrollInverted,
+        );
+        if (step != null) await inputModel.scroll(step.y, x: step.x);
+        return;
+      }
+      if (_twoFingerMode == _TwoFingerMode.undecided) return;
+    }
+    if (isWebDesktop || (isDesktop && !isMobile)) {
       final scale = ((d.scale - _scale) * 1000).toInt();
       _scale = d.scale;
 
@@ -551,7 +590,18 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
-    if ((isDesktop || isWebDesktop)) {
+    final endedScrolling = _twoFingerMode == _TwoFingerMode.scroll;
+    _twoFingerDecideTimer?.cancel();
+    _twoFingerDecideTimer = null;
+    _twoFingerMode = _TwoFingerMode.undecided;
+    _twoFingerDelta = Offset.zero;
+    _twoFingerScaleRatio = 1;
+    if (endedScrolling) {
+      _scale = 1;
+      _scrollAccumulator.reset();
+      return;
+    }
+    if (isWebDesktop || (isDesktop && !isMobile)) {
       if (widget.isCamera) return;
       await bind.sessionSendPointer(
           sessionId: sessionId,
@@ -566,6 +616,33 @@ class _RawTouchGestureDetectorRegionState
     if (!isSpecialHoldDragActive) {
       await inputModel.sendMouse('up', MouseButtons.left);
     }
+  }
+
+  Future<void> _resolveTwoFingerMode(Offset focalPoint) async {
+    _twoFingerDecideTimer = null;
+    if (!mounted || _twoFingerMode != _TwoFingerMode.undecided) return;
+    final scaleChanged = (_twoFingerScaleRatio - 1).abs() >= 0.04;
+    final travel = _twoFingerDelta.distance;
+    if (!scaleChanged && travel < 12) return;
+    if (scaleChanged && travel < 24) {
+      _twoFingerMode = _TwoFingerMode.zoom;
+      ffi.canvasModel.updateScale(_twoFingerScaleRatio, focalPoint);
+      ffi.canvasModel.panX(_twoFingerDelta.dx);
+      ffi.canvasModel.panY(_twoFingerDelta.dy);
+    } else {
+      _twoFingerMode = _TwoFingerMode.scroll;
+      _touchModePanStarted = false;
+      if (handleTouch) await inputModel.sendMouse('up', MouseButtons.left);
+      final step = _scrollAccumulator.add(
+        _twoFingerDelta,
+        axis: gestureSettings.scrollAxis,
+        sensitivity: gestureSettings.scrollSensitivity,
+        invert: gestureSettings.scrollInverted,
+      );
+      if (step != null) await inputModel.scroll(step.y, x: step.x);
+    }
+    _twoFingerDelta = Offset.zero;
+    _twoFingerScaleRatio = 1;
   }
 
   Future<void> onScrollDragStart(DragStartDetails d) async {
@@ -653,7 +730,7 @@ class _RawTouchGestureDetectorRegionState
           ..onTwoFingerScaleUpdate = onTwoFingerScaleUpdate
           ..onTwoFingerScaleEnd = onTwoFingerScaleEnd
           ..scrollFingerCount = settings.scrollFingerCount
-          ..twoFingerCanvasEnabled = settings.canUseTwoFingerCanvas
+          ..twoFingerCanvasEnabled = settings.canvasGesturesEnabled
           ..onScrollDragStart = onScrollDragStart
           ..onScrollDragUpdate = onScrollDragUpdate
           ..onScrollDragEnd = onScrollDragEnd;

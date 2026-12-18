@@ -5,7 +5,7 @@ package ffi
 import android.content.Context
 import java.nio.ByteBuffer
 
-import com.invefa.redesk.RdClipboardManager
+import me.invefa.redesk.RdClipboardManager
 
 object FFI {
     init {

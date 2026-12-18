@@ -1,4 +1,4 @@
-package com.invefa.redesk
+package me.invefa.redesk
 
 import android.os.ParcelFileDescriptor
 import org.json.JSONObject

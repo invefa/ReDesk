@@ -872,5 +872,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Input mode button", "输入模式按钮"),
         ("Orientation button", "横竖屏按钮"),
         ("Chat button", "聊天按钮"),
+        ("With two-finger scrolling selected, parallel movement scrolls while a pinch zooms the canvas.", "选择双指滚动时，双指同向移动用于滚动，双指捏合用于缩放画布。"),
+        ("Floating toolbar", "悬浮工具栏"),
+        ("Show the blue remote toolbar as a floating panel over the session.", "将蓝色远程工具栏以悬浮面板显示在会话画面上方。"),
+        ("Not generated yet", "尚未生成"),
     ].iter().cloned().collect();
 }

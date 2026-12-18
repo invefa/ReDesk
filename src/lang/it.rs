@@ -872,5 +872,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Input mode button", ""),
         ("Orientation button", ""),
         ("Chat button", ""),
+        ("With two-finger scrolling selected, parallel movement scrolls while a pinch zooms the canvas.", ""),
+        ("Floating toolbar", ""),
+        ("Show the blue remote toolbar as a floating panel over the session.", ""),
+        ("Not generated yet", ""),
    ].iter().cloned().collect();
 }

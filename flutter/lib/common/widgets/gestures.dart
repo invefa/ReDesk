@@ -35,8 +35,7 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
   int scrollFingerCount = 3;
   bool twoFingerCanvasEnabled = true;
 
-  bool get _twoFingerCanvasActive =>
-      twoFingerCanvasEnabled && scrollFingerCount != 2;
+  bool get _twoFingerCanvasActive => twoFingerCanvasEnabled;
 
   var _currentState = GestureState.none;
   Timer? _debounceTimer;
@@ -48,6 +47,7 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
       _debounceTimer?.cancel();
       if (scrollFingerCount > 0 &&
           d.pointerCount == scrollFingerCount &&
+          !(d.pointerCount == 2 && twoFingerCanvasEnabled) &&
           _currentState != GestureState.scrollDrag) {
         _startScrollDrag(d);
       } else if (_twoFingerCanvasActive &&

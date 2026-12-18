@@ -1,4 +1,4 @@
-package com.invefa.redesk
+package me.invefa.redesk
 
 /**
  * Handle remote input and dispatch android gesture

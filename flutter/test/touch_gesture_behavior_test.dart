@@ -54,8 +54,20 @@ class _FfiModel extends Fake implements FfiModel {
 }
 
 class _Canvas extends Fake implements CanvasModel {
+  final scales = <double>[];
+  final pans = <Offset>[];
+
   @override
   bool get locked => false;
+
+  @override
+  void updateScale(double v, Offset focalPoint) => scales.add(v);
+
+  @override
+  void panX(double dx) => pans.add(Offset(dx, 0));
+
+  @override
+  void panY(double dy) => pans.add(Offset(0, dy));
 }
 
 class _Input extends Fake implements InputModel {
@@ -120,7 +132,7 @@ class _Ffi extends Fake implements FFI {
   final ffiModel = _FfiModel();
 
   @override
-  final canvasModel = _Canvas();
+  final _Canvas canvasModel = _Canvas();
 
   final input = _Input();
 
@@ -207,7 +219,7 @@ void main() {
     await fingers.first.moveBy(const Offset(0, 180));
     await tester.pump();
 
-    expect(ffi.input.scrolls, isNotEmpty);
+    expect(ffi.input.scrolls, isNotEmpty, reason: 'dual two-finger scroll');
     expect(ffi.input.scrolls.first.x, 0);
     expect(ffi.input.scrolls.first.y, greaterThan(0));
     await _liftFingers(tester, fingers);
@@ -223,10 +235,28 @@ void main() {
     await _pumpRegion(tester, settings, ffi);
 
     var fingers = await _putFingers(tester, 2);
-    await fingers.first.moveBy(const Offset(0, 180));
-    await tester.pump();
+    for (var step = 0; step < 12; step++) {
+      await fingers.first.moveBy(const Offset(0, 12));
+      await fingers.last.moveBy(const Offset(0, 12));
+      await tester.pump(const Duration(milliseconds: 4));
+    }
+    await tester.pump(const Duration(milliseconds: 40));
     expect(ffi.input.scrolls, isNotEmpty);
     expect(binding.pointerEvents, isEmpty);
+    expect(ffi.canvasModel.scales, isEmpty);
+    await _liftFingers(tester, fingers);
+
+    ffi.input.scrolls.clear();
+    fingers = await _putFingers(tester, 2);
+    for (var step = 0; step < 6; step++) {
+      await fingers.first.moveBy(const Offset(-10, 0));
+      await fingers.last.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 4));
+    }
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(ffi.canvasModel.scales, isNotEmpty,
+        reason: 'dual two-finger pinch zoom');
+    expect(ffi.input.scrolls, isEmpty);
     await _liftFingers(tester, fingers);
 
     ffi.input.scrolls.clear();
@@ -299,6 +329,7 @@ void main() {
     await fingers.first.moveBy(const Offset(-60, 0));
     await tester.pump();
     expect(binding.pointerEvents, isEmpty);
+    expect(ffi.canvasModel.scales, isEmpty);
     await _liftFingers(tester, fingers);
 
     await settings.setCanvasGesturesEnabled(true);
@@ -307,7 +338,8 @@ void main() {
     fingers = await _putFingers(tester, 2);
     await fingers.first.moveBy(const Offset(-60, 0));
     await tester.pump();
-    expect(binding.pointerEvents, isNotEmpty);
+    expect(ffi.canvasModel.scales, isNotEmpty);
+    expect(binding.pointerEvents, isEmpty);
     await _liftFingers(tester, fingers);
     await tester.pumpWidget(const SizedBox());
   });

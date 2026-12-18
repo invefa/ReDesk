@@ -1,4 +1,4 @@
-package com.invefa.redesk
+package me.invefa.redesk
 
 import android.content.Context
 import android.net.Uri

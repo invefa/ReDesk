@@ -509,6 +509,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         return false;
       },
       child: Scaffold(
+          extendBody: _toolbarSettings.floatingToolbar,
           // workaround for https://github.com/rustdesk/rustdesk/issues/3131
           floatingActionButtonLocation: keyboardIsVisible
               ? FABLocation(FloatingActionButtonLocation.endFloat, 0, -35)
@@ -615,7 +616,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
-    return BottomAppBar(
+    final bar = BottomAppBar(
       elevation: 10,
       color: MyTheme.accent,
       child: Row(
@@ -728,6 +729,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       },
               )),
         ],
+      ),
+    );
+    if (!toolbar.floatingToolbar) return bar;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Material(
+        elevation: 8,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        color: MyTheme.accent,
+        child: SizedBox(height: 58, child: bar.child),
       ),
     );
   }

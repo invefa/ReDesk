@@ -161,7 +161,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     final settings = _settings;
     final toolbar = _toolbar;
     final scrollEnabled = settings.scrollFingerCount != 0;
-    final twoFingerScrolling = settings.scrollFingerCount == 2;
 
     return Scaffold(
       appBar: AppBar(
@@ -282,14 +281,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             title: Text(translateGesture('Canvas gestures')),
             tiles: [
               SettingsTile.switchTile(
-                initialValue:
-                    settings.canvasGesturesEnabled && !twoFingerScrolling,
-                enabled: !twoFingerScrolling,
+                initialValue: settings.canvasGesturesEnabled,
                 title: Text(translateGesture('Two-finger move and zoom')),
-                description: twoFingerScrolling
-                    ? Text(translateGesture(
-                        'Two-finger canvas gestures are paused while two fingers are used for scrolling.'))
-                    : null,
+                description: Text(translateGesture(
+                    'With two-finger scrolling selected, parallel movement scrolls while a pinch zooms the canvas.')),
                 onToggle: (value) async {
                   await settings.setCanvasGesturesEnabled(value);
                   if (mounted) setState(() {});
@@ -337,6 +332,16 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 title: Text(translateGesture('Chat button')),
                 onToggle: (value) async {
                   await toolbar.setShowChat(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SettingsTile.switchTile(
+                initialValue: toolbar.floatingToolbar,
+                title: Text(translateGesture('Floating toolbar')),
+                description: Text(translateGesture(
+                    'Show the blue remote toolbar as a floating panel over the session.')),
+                onToggle: (value) async {
+                  await toolbar.setFloatingToolbar(value);
                   if (mounted) setState(() {});
                 },
               ),

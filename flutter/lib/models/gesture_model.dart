@@ -61,7 +61,7 @@ class TouchGestureSettings extends ChangeNotifier {
   bool get scrollInverted => _scrollInverted;
   double get scrollSensitivity => _scrollSensitivity;
   bool get canvasGesturesEnabled => _canvasEnabled;
-  bool get canUseTwoFingerCanvas => _canvasEnabled && _scrollFingers != 2;
+  bool get canUseTwoFingerCanvas => _canvasEnabled;
   GestureTapAction get tapAction => _tapAction;
   GestureLongPressAction get longPressAction => _longPressAction;
 

@@ -1102,7 +1102,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   title: Text(translate("Fingerprint")),
                   value: Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(_fingerprint),
+                  child: Text(_fingerprint.isEmpty
+                      ? translateGesture('Not generated yet')
+                      : _fingerprint),
                   ),
                   leading: Icon(Icons.fingerprint)),
             SettingsTile(

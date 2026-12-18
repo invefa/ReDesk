@@ -20,6 +20,7 @@ void main() {
     expect(settings.showInputMode, isTrue);
     expect(settings.showOrientation, isTrue);
     expect(settings.showChat, isTrue);
+    expect(settings.floatingToolbar, isFalse);
   });
 
   test('toolbar choices persist independently and restore together', () async {
@@ -36,17 +37,21 @@ void main() {
     expect(store.values['toolbar-show-input-mode'], 'N');
     expect(store.values['toolbar-show-orientation'], 'N');
     expect(store.values['toolbar-show-chat'], 'N');
+    await settings.setFloatingToolbar(true);
+    expect(store.values['toolbar-floating'], 'Y');
 
     final reloaded = ToolbarSettings(reader: store.read, writer: store.write)
       ..load();
     expect(reloaded.showOrientation, isFalse);
     expect(reloaded.showChat, isFalse);
+    expect(reloaded.floatingToolbar, isTrue);
     await reloaded.restoreDefaults();
     expect(reloaded.showDisplaySettings, isTrue);
     expect(reloaded.showKeyboard, isTrue);
     expect(reloaded.showInputMode, isTrue);
     expect(reloaded.showOrientation, isTrue);
     expect(reloaded.showChat, isTrue);
-    expect(store.values.values.every((value) => value == 'Y'), isTrue);
+    expect(reloaded.floatingToolbar, isFalse);
+    expect(store.values['toolbar-floating'], 'N');
   });
 }
