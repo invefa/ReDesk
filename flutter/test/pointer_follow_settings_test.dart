@@ -79,4 +79,31 @@ void main() {
     );
     expect(result, const Offset(16, -18));
   });
+
+  test('floating toolbar reserves only the edge where the toolbar sits', () {
+    final state = SessionOverlayState()
+      ..updateToolbar(
+          const Rect.fromLTWH(120, 742, 160, 58), const Size(400, 800));
+    expect(state.dockEdge, 3);
+    final bottom = pointerViewportInsets(
+      viewport: const Size(400, 800),
+      customInsetDp: 60,
+      floatingToolbar: true,
+      dockEdge: state.dockEdge,
+      dockThickness: state.dockThickness,
+    );
+    expect(bottom, (left: 8, right: 8, top: 8, bottom: 66));
+
+    state.updateToolbar(
+        const Rect.fromLTWH(10, 200, 120, 58), const Size(400, 800));
+    expect(state.dockEdge, 0);
+    final left = pointerViewportInsets(
+      viewport: const Size(400, 800),
+      customInsetDp: 60,
+      floatingToolbar: true,
+      dockEdge: state.dockEdge,
+      dockThickness: state.dockThickness,
+    );
+    expect(left, (left: 128, right: 8, top: 8, bottom: 8));
+  });
 }

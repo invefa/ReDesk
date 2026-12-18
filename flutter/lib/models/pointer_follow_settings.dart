@@ -1,4 +1,4 @@
-import 'dart:ui' show Offset, Size;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
 
@@ -6,6 +6,42 @@ const kPointerFollowOption = 'pointer-follow-inset-dp';
 const int kDefaultPointerFollowInset = 60;
 const int kMaxPointerFollowInset = 120;
 const double kPointerEdgeMargin = 8;
+const double kFloatingToolbarHeight = 58;
+
+class SessionOverlayState {
+  static final SessionOverlayState instance = SessionOverlayState();
+  Rect? toolbarRect;
+  Size screenSize = Size.zero;
+
+  bool updateToolbar(Rect? rect, Size screen) {
+    if (toolbarRect == rect && screenSize == screen) return false;
+    toolbarRect = rect;
+    screenSize = screen;
+    return true;
+  }
+
+  int get dockEdge {
+    final rect = toolbarRect;
+    if (rect == null || screenSize.isEmpty) return -1;
+    final gaps = [
+      rect.left,
+      screenSize.width - rect.right,
+      rect.top,
+      screenSize.height - rect.bottom,
+    ];
+    var edge = 0;
+    for (var i = 1; i < gaps.length; i++) {
+      if (gaps[i] < gaps[edge]) edge = i;
+    }
+    return edge;
+  }
+
+  double get dockThickness {
+    final rect = toolbarRect;
+    if (rect == null) return 0;
+    return dockEdge <= 1 ? rect.width : rect.height;
+  }
+}
 
 Offset clampCanvasToInsetZone({
   required Offset canvasOffset,
@@ -95,4 +131,29 @@ class PointerFollowSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() => setInsetDp(kDefaultPointerFollowInset);
+}
+
+({double left, double top, double right, double bottom}) pointerViewportInsets({
+  required Size viewport,
+  required int customInsetDp,
+  required bool floatingToolbar,
+  required int dockEdge,
+  required double dockThickness,
+}) {
+  const margin = kPointerEdgeMargin;
+  if (floatingToolbar && dockEdge >= 0) {
+    final reserve = dockThickness + margin;
+    return (
+      left: dockEdge == 0 ? reserve : margin,
+      right: dockEdge == 1 ? reserve : margin,
+      top: dockEdge == 2 ? reserve : margin,
+      bottom: dockEdge == 3 ? reserve : margin,
+    );
+  }
+  return (
+    left: margin,
+    right: margin,
+    top: margin,
+    bottom: customInsetDp == 0 ? margin : customInsetDp + margin,
+  );
 }

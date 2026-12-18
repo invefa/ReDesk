@@ -22,6 +22,7 @@ import '../../common/widgets/remote_input.dart';
 import '../../models/input_model.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import '../../models/pointer_follow_settings.dart';
 import '../../models/remote_orientation.dart';
 import '../../models/shortcut_model.dart';
 import '../../models/toolbar_settings.dart';
@@ -493,11 +494,28 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
   }
 
-  Widget _bottomWidget() => _showGestureHelp
-      ? getGestureHelp()
-      : (_showBar && gFFI.ffiModel.pi.displays.isNotEmpty
-          ? getBottomAppBar()
-          : Offstage());
+  Widget _bottomWidget() {
+    if (_showGestureHelp) {
+      if (_toolbarSettings.floatingToolbar) {
+        _syncFloatingOverlay(null, MediaQuery.of(context).size);
+      }
+      return getGestureHelp();
+    }
+    if (_showBar && gFFI.ffiModel.pi.displays.isNotEmpty) {
+      return getBottomAppBar();
+    }
+    if (_toolbarSettings.floatingToolbar) {
+      _syncFloatingOverlay(null, MediaQuery.of(context).size);
+    }
+    return Offstage();
+  }
+
+  void _syncFloatingOverlay(Rect? rect, Size screen) {
+    if (!SessionOverlayState.instance.updateToolbar(rect, screen)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) gFFI.canvasModel.updateSize();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -643,6 +661,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
+    if (!toolbar.floatingToolbar) {
+      _syncFloatingOverlay(null, Size.zero);
+    }
     final bar = BottomAppBar(
       elevation: 10,
       color: (toolbar.backgroundOverride ?? MyTheme.accent)
@@ -780,6 +801,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       minY + toolbar.floatingYFrac * (maxY - minY),
     );
     final position = _floatingDragPosition ?? saved;
+    _syncFloatingOverlay(
+      Rect.fromLTWH(position.dx, position.dy, barWidth, 58),
+      screen,
+    );
     return SizedBox(
       width: screen.width,
       height: screen.height,

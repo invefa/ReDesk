@@ -23,7 +23,6 @@ import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/pointer_follow_settings.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
-import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/models/desktop_render_texture.dart';
@@ -2365,9 +2364,6 @@ class CanvasModel with ChangeNotifier {
           mediaData.viewInsets.bottom -
           (parent.target?.cursorModel.keyHelpToolsRectToAdjustCanvas?.bottom ??
               0);
-      if (ToolbarSettings.instance.floatingToolbar) {
-        h -= 68;
-      }
       // Orientation-specific handling:
       //  - Portrait: additionally subtract top padding (e.g. status bar / notch)
       //  - Landscape: does not subtract mediaData.padding.top/bottom (home indicator auto-hides)
@@ -2858,9 +2854,16 @@ class CanvasModel with ChangeNotifier {
   void _keepCursorWithinFollowZone() {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
-    final bottomInset = ToolbarSettings.instance.floatingToolbar
-        ? kPointerEdgeMargin
-        : PointerFollowSettings.instance.effectiveInset;
+    final overlay = SessionOverlayState.instance;
+    final insets = pointerViewportInsets(
+      viewport: _size,
+      customInsetDp: PointerFollowSettings.instance.effectiveInset == 0
+          ? 0
+          : PointerFollowSettings.instance.insetDp,
+      floatingToolbar: overlay.toolbarRect != null,
+      dockEdge: overlay.dockEdge,
+      dockThickness: overlay.dockThickness,
+    );
     final cursorPosition = cursorModel.getCursorViewportPosition(_x, _y);
     final imageRect = parent.target?.ffiModel.rect;
     if (imageRect == null) return;
@@ -2870,10 +2873,10 @@ class CanvasModel with ChangeNotifier {
       canvasOffset: Offset(_x, _y),
       cursorViewportPosition: cursorPosition,
       viewport: _size,
-      left: kPointerEdgeMargin,
-      top: kPointerEdgeMargin,
-      right: kPointerEdgeMargin,
-      bottom: bottomInset,
+      left: insets.left,
+      top: insets.top,
+      right: insets.right,
+      bottom: insets.bottom,
       constrainX: minX < 0,
       constrainY: minY < 0,
     );
