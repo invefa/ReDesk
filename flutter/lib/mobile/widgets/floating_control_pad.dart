@@ -1,3 +1,4 @@
+import '../ui/pad_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -96,9 +97,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       _settings.commandAt(3) == 'scrollUp' &&
       _settings.commandAt(4) == 'scrollDown';
   bool _isWheel(int slot) => slot == 3 && _combined;
-  double get _padButtonSize => _settings.buttonSize.toDouble();
-  double get _scale => _padButtonSize / ControlPadSettings.defaultButtonSize;
-  double _height(int slot) => _isWheel(slot) ? 128 * _scale : _padButtonSize;
+  double _width(int slot) => _settings.diameter(slot);
+  double _factor(int slot) =>
+      _width(slot) / ControlPadSettings.defaultButtonSize;
+  double _height(int slot) =>
+      _isWheel(slot) ? 128 * _factor(slot) : _width(slot);
   Size? _viewport;
   List<Rect> _blockedRects = const [];
   bool _dragLocked = false;
@@ -139,7 +142,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     for (final slot in positions.keys) {
       if (_slotVisible(slot)) {
         next.add(Rect.fromLTWH(positions[slot]!.dx, positions[slot]!.dy,
-            _padButtonSize, _height(slot)));
+            _width(slot), _height(slot)));
       }
     }
     for (final rect in _blockedRects) {
@@ -236,7 +239,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Offset _extent(int slot, Size viewport) => Offset(
-      math.max(0, viewport.width - _padButtonSize - 2 * _padMargin),
+      math.max(0, viewport.width - _width(slot) - 2 * _padMargin),
       math.max(0, viewport.height - _height(slot) - 2 * _padMargin));
 
   Offset _limit(int slot, Size viewport, Offset p) {
@@ -253,24 +256,24 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return Offset(
           _padMargin + saved.dx * extent.dx, _padMargin + saved.dy * extent.dy);
     }
-    final right = size.width - _padButtonSize - _padMargin;
-    final spacing = _padButtonSize + 10;
+    final right = size.width - _width(slot) - _padMargin;
+    final spacing = _width(slot) + 10;
     final center = (size.height - _height(slot)) / 2;
     // Keep the wheel under the opposite thumb in landscape.
     if (wide && (slot == 3 || slot == 4)) {
       return Offset(10, center + (slot == 4 ? spacing : 0));
     }
-    if (slot >= 6) return Offset(10, 10 + (slot - 6) * (_padButtonSize + 6));
+    if (slot >= 6) return Offset(10, 10 + (slot - 6) * (_width(slot) + 6));
     final row = const [0, 2, 1, 0, 1, 3][slot];
     if (wide) return Offset(right, center + (row - 1.5) * spacing);
     if (slot == 3 || slot == 4)
-      return Offset(right, center - 112 * _scale + row * spacing);
+      return Offset(right, center - 112 * _factor(slot) + row * spacing);
     return Offset(right, center - 10 + row * spacing);
   }
 
   Offset? _nearest(
       int slot, Size viewport, Offset target, Iterable<Rect> occupied) {
-    final size = Size(_padButtonSize, _height(slot));
+    final size = Size(_width(slot), _height(slot));
     if (size.height > viewport.height || size.width > viewport.width)
       return null;
     final xs = {target.dx, _padMargin};
@@ -303,7 +306,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           _limit(slot, viewport, _initialPosition(slot, viewport)), occupied);
       if (point == null) continue;
       _positions[slot] = point;
-      occupied.add(point & Size(_padButtonSize, _height(slot)));
+      occupied.add(point & Size(_width(slot), _height(slot)));
     }
   }
 
@@ -330,7 +333,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_viewport != viewport || _moving != slot) return;
     final others = _positions.entries
         .where((e) => e.key != slot)
-        .map((e) => e.value & Size(_padButtonSize, _height(e.key)))
+        .map((e) => e.value & Size(_width(e.key), _height(e.key)))
         .toList();
     final p = _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
     setState(() {
@@ -431,7 +434,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           final point = cursor.getCursorViewportPosition(canvas.x, canvas.y);
           final origin = _positions[slot];
           if (origin == null) return child!;
-          final rect = origin & Size(_padButtonSize, _height(slot));
+          final rect = origin & Size(_width(slot), _height(slot));
           final active = _pressed.containsValue(slot) ||
               (_isWheel(slot) && _wheelPointer != null);
           return AnimatedOpacity(
@@ -488,8 +491,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) {
             if (_wheelPointer != null ||
-                e.localPosition.dy < 30 * _scale ||
-                e.localPosition.dy > 98 * _scale) return;
+                e.localPosition.dy < 30 * _factor(3) ||
+                e.localPosition.dy > 98 * _factor(3)) return;
             _wheelPointer = e.pointer;
             _wheelStart = e.position.dy;
           },
@@ -497,11 +500,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPointerUp: _resetWheel,
           onPointerCancel: _resetWheel,
           child: Container(
-            width: _padButtonSize,
+            width: _width(3),
             height: _height(3),
             decoration: BoxDecoration(
                 color: _padColor,
-                borderRadius: BorderRadius.circular(_padButtonSize / 2),
+                borderRadius: BorderRadius.circular(_width(3) / 2),
                 border: Border.all(color: Colors.white24)),
             child: Column(children: [
               for (final direction in [1, -1]) ...[
@@ -509,14 +512,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   Expanded(
                       child: Center(
                           child: Transform.translate(
-                              offset: Offset(0, _wheelOffset * 0.48 * _scale),
+                              offset:
+                                  Offset(0, _wheelOffset * 0.48 * _factor(3)),
                               child: Container(
-                                  width: 16 * _scale,
-                                  height: 30 * _scale,
+                                  width: 16 * _factor(3),
+                                  height: 30 * _factor(3),
                                   decoration: BoxDecoration(
                                       color: Colors.white70,
                                       borderRadius: BorderRadius.circular(
-                                          8 * _scale)))))),
+                                          8 * _factor(3))))))),
                 Listener(
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (_) => _startScrolling(direction),
@@ -527,7 +531,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                         color: Colors.white,
-                        size: 28 * _scale)),
+                        size: 28 * _factor(3))),
               ]
             ]),
           ),
@@ -540,9 +544,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final pressed = _pressed.containsValue(slot);
     final sustained = _sustained.any((id) => _pressed[id] == slot);
     final active = pressed || (action.command == 'dragLock' && _dragLocked);
+    final style = _settings.styleFor(slot);
+    final icon = padIcons[style['icon']];
+    final label = style['label'];
     final content = Container(
-      width: _padButtonSize,
-      height: _padButtonSize,
+      width: _width(slot),
+      height: _width(slot),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: sustained
@@ -556,23 +563,32 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           width: sustained ? 3 : 1,
         ),
       ),
-      child: const ['left', 'middle', 'right'].contains(command)
-          ? CustomPaint(
-              key: ValueKey('mouse-$command'),
-              size: Size(22 * _scale, 24 * _scale),
-              painter: _MouseButtonIcon(command))
-          : action.icon == Icons.keyboard
+      child: icon != null
+          ? Icon(icon, size: 21 * _factor(slot), color: Colors.white)
+          : label is String && label.isNotEmpty
               ? Padding(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(5),
                   child: FittedBox(
-                      child: Text(command,
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 13))))
-              : Icon(
-                  action.icon,
-                  color: active ? _padColor : Colors.white,
-                  size: 21 * _scale,
-                ),
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          style: const TextStyle(color: Colors.white))))
+              : const ['left', 'middle', 'right'].contains(command)
+                  ? CustomPaint(
+                      key: ValueKey('mouse-$command'),
+                      size: Size(22 * _factor(slot), 24 * _factor(slot)),
+                      painter: _MouseButtonIcon(command))
+                  : action.icon == Icons.keyboard
+                      ? Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: FittedBox(
+                              child: Text(command,
+                                  style: const TextStyle(
+                                      color: Colors.white, fontSize: 13))))
+                      : Icon(
+                          action.icon,
+                          color: active ? _padColor : Colors.white,
+                          size: 21 * _factor(slot),
+                        ),
     );
     Widget child = content;
     final mouse = const {

@@ -1,3 +1,4 @@
+import '../../models/pointer_follow_settings.dart';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:debounce_throttle/debounce_throttle.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,7 @@ class DraggableChatWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isAndroid) return _MobileChat(chatModel);
     if (draggablePositions.chatWindow.isInvalid()) {
       draggablePositions.chatWindow.update(position);
     }
@@ -607,8 +609,7 @@ class QualityMonitor extends StatelessWidget {
                           "Codec", qualityMonitorModel.data.codecFormat ?? '-'),
                       _row("Chroma", qualityMonitorModel.data.chroma ?? '-'),
                       if (qualityMonitorModel.webrtcTransport != null)
-                        _row("Transport",
-                            qualityMonitorModel.webrtcTransport!),
+                        _row("Transport", qualityMonitorModel.webrtcTransport!),
                     ],
                   ),
                 )
@@ -673,5 +674,115 @@ class BlockableOverlay extends StatelessWidget {
 
     /// set key
     return Overlay(key: state.key, initialEntries: initialEntries);
+  }
+}
+
+class _MobileChat extends StatefulWidget {
+  const _MobileChat(this.model);
+  final ChatModel model;
+  @override
+  State<_MobileChat> createState() => _MobileChatState();
+}
+
+class _MobileChatState extends State<_MobileChat> {
+  void updateBounds(Rect? rect) {
+    final state = SessionOverlayState.instance;
+    if (state.chatRect == rect) return;
+    state.chatRect = rect;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted || state.chatRect == null) gFFI.canvasModel.updateSize();
+    });
+  }
+
+  @override
+  void dispose() {
+    if (widget.model.currentKey.isOut) updateBounds(null);
+    super.dispose();
+  }
+
+  bool left = false;
+  double fraction = .56;
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final wide = media.orientation == Orientation.landscape;
+    final colors = Theme.of(context).colorScheme;
+    final model = widget.model;
+    return SafeArea(child: LayoutBuilder(builder: (context, box) {
+      final space =
+          (media.size.height - media.viewInsets.bottom - media.padding.vertical)
+              .clamp(0.0, box.maxHeight);
+      final height =
+          wide || media.viewInsets.bottom > 0 ? space : space * fraction;
+      final width = wide
+          ? (box.maxWidth * .42).clamp(300.0, 440.0).clamp(0.0, box.maxWidth)
+          : box.maxWidth;
+      if (model.currentKey.isOut)
+        updateBounds(Rect.fromLTWH(
+            media.padding.left + (wide && !left ? box.maxWidth - width : 0),
+            media.padding.top + space - height,
+            width,
+            height));
+      return Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+              padding: EdgeInsets.only(
+                  top: space - height,
+                  left: wide && !left ? box.maxWidth - width : 0),
+              child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Material(
+                      color: colors.surface,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(
+                              color: Theme.of(context).dividerColor)),
+                      child: Column(children: [
+                        if (height > 110)
+                          GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragUpdate: wide
+                                  ? null
+                                  : (d) => setState(() => fraction =
+                                      (fraction - d.delta.dy / space)
+                                          .clamp(.35, 1.0)),
+                              child: SizedBox(
+                                  height: height < 210 ? 34 : 44,
+                                  child: Row(children: [
+                                    const SizedBox(width: 12),
+                                    if (!wide)
+                                      const Icon(Icons.drag_handle, size: 18),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                        child: Text(translate('Chat'),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w600))),
+                                    if (wide)
+                                      IconButton(
+                                          icon: const Icon(Icons.swap_horiz,
+                                              size: 19),
+                                          onPressed: () =>
+                                              setState(() => left = !left)),
+                                    IconButton(
+                                        icon: const Icon(Icons.expand_more,
+                                            size: 20),
+                                        onPressed: () =>
+                                            model.hideChatWindowOverlay()),
+                                    IconButton(
+                                        icon: const Icon(Icons.close, size: 19),
+                                        onPressed: () {
+                                          model.hideChatWindowOverlay();
+                                          model.hideChatIconOverlay();
+                                        })
+                                  ]))),
+                        Expanded(
+                            child: MediaQuery.removeViewInsets(
+                                context: context,
+                                removeBottom: true,
+                                child: ChatPage(chatModel: model)))
+                      ])))));
+    }));
   }
 }

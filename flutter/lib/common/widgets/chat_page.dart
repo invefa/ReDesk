@@ -96,6 +96,8 @@ class ChatPage extends StatelessWidget implements PageShape {
             return Stack(
               children: [
                 LayoutBuilder(builder: (context, constraints) {
+                  final colors = Theme.of(context).colorScheme;
+                  final ink = isMobile ? colors.onSurface : Colors.white;
                   final chat = DashChat(
                     onSend: chatModel.send,
                     currentUser: chatModel.me,
@@ -113,7 +115,8 @@ class ChatPage extends StatelessWidget implements PageShape {
                         isDense: true,
                         hintText: translate('Write a message'),
                         filled: true,
-                        fillColor: Theme.of(context).colorScheme.background,
+                        fillColor:
+                            isMobile ? colors.surface : colors.background,
                         contentPadding: EdgeInsets.all(10),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10.0),
@@ -126,7 +129,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                       sendButtonBuilder: (send) => defaultSendButton(
                         padding:
                             EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                        color: MyTheme.accent,
+                        color: isMobile ? colors.primary : MyTheme.accent,
                         icon: Icons.send_rounded,
                       )(chatModel.isConnManager
                           ? () => chatModel.checkSend(send)
@@ -144,13 +147,12 @@ class ChatPage extends StatelessWidget implements PageShape {
                               ? CrossAxisAlignment.end
                               : CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(message.text,
-                                style: TextStyle(color: Colors.white)),
+                            Text(message.text, style: TextStyle(color: ink)),
                             Text(
                               "${message.createdAt.hour}:${message.createdAt.minute.toString().padLeft(2, '0')}",
                               style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 8,
+                                color: ink.withOpacity(.7),
+                                fontSize: isMobile ? 10 : 8,
                               ),
                             ).marginOnly(top: 3),
                           ],
@@ -160,8 +162,16 @@ class ChatPage extends StatelessWidget implements PageShape {
                           (message, previousMessage, nextMessage) {
                         final isOwnMessage = message.user.id.isBlank!;
                         return defaultMessageDecoration(
-                          color:
-                              isOwnMessage ? MyTheme.accent : Colors.blueGrey,
+                          color: isMobile
+                              ? Color.alphaBlend(
+                                  (isOwnMessage
+                                          ? colors.primary
+                                          : colors.onSurface)
+                                      .withOpacity(isOwnMessage ? 0.16 : .07),
+                                  colors.surface)
+                              : isOwnMessage
+                                  ? MyTheme.accent
+                                  : Colors.blueGrey,
                           borderTopLeft: 8,
                           borderTopRight: 8,
                           borderBottomRight: isOwnMessage ? 2 : 8,

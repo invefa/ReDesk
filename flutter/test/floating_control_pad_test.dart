@@ -92,7 +92,13 @@ void main() {
         }
       }
     }
+    await settings.updateStyle('0', {'size': 47, 'label': '保存'});
+    settings.load();
+    await tester.pumpAndSettle();
+    expect(settings.diameter(0), 47);
+    expect(find.text('保存'), findsOneWidget);
     await settings.restoreDefaults();
+    expect(settings.diameter(0), 40);
     expect(settings.buttonSize, 40);
   });
   testWidgets('control pad buttons send clicks, wheel and drag lock',

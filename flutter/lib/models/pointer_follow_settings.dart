@@ -56,6 +56,7 @@ Offset clampCanvasOffsetToViewport({
 class SessionOverlayState {
   static final SessionOverlayState instance = SessionOverlayState();
   Rect? toolbarRect;
+  Rect? chatRect;
   Size screenSize = Size.zero;
 
   bool updateToolbar(Rect? rect, Size screen) {

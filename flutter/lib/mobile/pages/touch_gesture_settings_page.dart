@@ -100,6 +100,43 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     return text;
   }
 
+  Future<void> _orderToolbar(ControlPadSettings pad) async {
+    const defaults = ['退出', '画面', '键盘', '控制', '聊天', '旋转', '更多'];
+    final items = {
+      ...(pad.appearance['order'] as List? ?? [])
+          .whereType<String>()
+          .where(defaults.contains),
+      ...defaults
+    }.toList();
+    final save = await rdSheet<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+            builder: (ctx, refresh) =>
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  ListTile(
+                      title: const Text('工具栏排序'),
+                      trailing: TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('保存'))),
+                  Flexible(
+                      child: ReorderableListView(
+                          shrinkWrap: true,
+                          buildDefaultDragHandles: false,
+                          onReorder: (a, b) => refresh(() => items.insert(
+                              b > a ? b - 1 : b, items.removeAt(a))),
+                          children: [
+                        for (final name in items)
+                          ListTile(
+                              key: ValueKey(name),
+                              title: Text(name),
+                              trailing: ReorderableDragStartListener(
+                                  index: items.indexOf(name),
+                                  child: const Icon(Icons.drag_handle)))
+                      ]))
+                ])));
+    if (save == true) await pad.updateStyle('order', items);
+  }
+
   Future<void> _choose<T>({
     required String title,
     required T current,
@@ -457,6 +494,47 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                     if (mounted) setState(() {});
                   },
                 ),
+                SettingsTile(
+                    title: const Text('工具栏排序'),
+                    onPressed: (_) => _orderToolbar(controlPad)),
+                if (toolbar.floatingToolbar) ...[
+                  SettingsTile(
+                      title: const Text('排列方向'),
+                      trailing: RdSelect(
+                          value: controlPad.appearance['axis'] ?? 'horizontal',
+                          options: const {
+                            'horizontal': '横向',
+                            'vertical': '纵向',
+                            'auto': '自动'
+                          },
+                          onChanged: (v) async {
+                            await controlPad.updateStyle('axis', v);
+                            if (mounted) setState(() {});
+                          })),
+                  for (final e
+                      in const {'border': '显示边框', 'fade': '鼠标经过时淡化'}.entries)
+                    SettingsTile.switchTile(
+                        title: Text(e.value),
+                        initialValue: controlPad.appearance[e.key] != false,
+                        onToggle: (v) async {
+                          await controlPad.updateStyle(e.key, v);
+                          if (mounted) setState(() {});
+                        }),
+                  if (controlPad.appearance['fade'] != false)
+                    SettingsTile(
+                        title: const Text('淡化后不透明度'),
+                        trailing: RdSlider(
+                            title: '淡化后不透明度',
+                            min: 10,
+                            max: 100,
+                            unit: '%',
+                            value: (controlPad.appearance['alpha'] ?? 30)
+                                .toDouble(),
+                            onChanged: (v) async {
+                              await controlPad.updateStyle('alpha', v.round());
+                              if (mounted) setState(() {});
+                            })),
+                ],
                 _choiceTile<String>(
                   context,
                   title: translateGesture('Toolbar background'),

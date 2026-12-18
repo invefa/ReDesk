@@ -2931,6 +2931,7 @@ class CanvasModel with ChangeNotifier {
     final keyboard = cursorModel.lastKeyboardIsVisible;
     if (!keyboard &&
         blocked.isEmpty &&
+        overlay.chatRect == null &&
         overlay.toolbarRect == null &&
         PointerFollowSettings.instance.effectiveInset <= 0) {
       return;
@@ -2983,6 +2984,10 @@ class CanvasModel with ChangeNotifier {
     final obstacles = [
       ...blocked,
       if (floatingPanel != null) floatingPanel!,
+      if (overlay.chatRect != null)
+        overlay.chatRect!.translate(
+            -MediaQueryData.fromView(ui.window).padding.left,
+            -adjust - MediaQueryData.fromView(ui.window).padding.top),
       if (avoid && overlay.toolbarRect != null)
         overlay.toolbarRect!.translate(
             -MediaQueryData.fromView(ui.window).padding.left,

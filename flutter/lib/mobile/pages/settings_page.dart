@@ -337,6 +337,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     RdTile(Icons.tune, '进阶手势', () => remote('进阶手势'))
                   ]),
                 RdSection('应用', [
+                  ListTile(leading:const Icon(Icons.color_lens_outlined,size:21),title:const Text('主题色'),trailing:RdSelect(value:(pad.appearance['accent']??0).toString(),options:const {'0':'默认蓝','4278218099':'青绿','4284437943':'紫罗兰','4289618944':'琥珀','4289734520':'玫红'},onChanged:(v)=>pad.updateStyle('accent',v=='0'?null:int.parse(v)))),
                   RdTile(Icons.palette_outlined, '外观与语言', () => open('外观与语言')),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
                   if (kDebugMode) RdTile(

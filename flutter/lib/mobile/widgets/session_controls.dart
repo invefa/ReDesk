@@ -1,3 +1,4 @@
+import '../ui/pad_icons.dart';
 import 'rd_ui.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
@@ -310,7 +311,13 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                       for (final e in actions.entries)
                         ListTile(
                             title: Text(_labels[e.value] ?? e.value),
-                            leading: const Icon(Icons.edit_outlined),
+                            leading: IconButton(
+                                tooltip: '外观与大小',
+                                icon: Icon(
+                                    padIcons[pad.styleFor(e.key)['icon']] ??
+                                        Icons.palette_outlined),
+                                onPressed: () =>
+                                    _editAppearance(context, pad, e.key)),
                             onTap: () => edit(e.key),
                             trailing: !keyboard && e.key < 6
                                 ? RdSwitch(
@@ -322,4 +329,124 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                         pad.editButton(e.key, null))),
                     ]);
               })));
+}
+
+Future<void> _editAppearance(
+    BuildContext context, ControlPadSettings pad, int id) async {
+  final style = pad.styleFor(id);
+  final wheel = id == 3 &&
+      pad.commandAt(3) == 'scrollUp' &&
+      pad.commandAt(4) == 'scrollDown';
+  String? icon = style['icon'];
+  String label = style['label'] ?? '';
+  int? size = style['size'];
+  var mode = icon != null
+      ? 1
+      : label.isEmpty
+          ? 0
+          : 2;
+  var filter = '';
+  final recent = (pad.appearance['recent'] as List? ?? [])
+      .whereType<String>()
+      .where(padIcons.containsKey);
+  final result = await rdSheet<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+            final diameter = (size ?? pad.buttonSize).toDouble();
+            return ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.fromLTRB(
+                    16, 0, 16, MediaQuery.viewInsetsOf(ctx).bottom + 18),
+                children: [
+                  Row(children: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消')),
+                    const Expanded(child: Center(child: Text('外观与大小'))),
+                    TextButton(
+                        onPressed: mode == 1 && icon == null ||
+                                mode == 2 && label.trim().isEmpty
+                            ? null
+                            : () => Navigator.pop(ctx, true),
+                        child: const Text('保存'))
+                  ]),
+                  Center(
+                      child: CircleAvatar(
+                          radius: diameter / 2,
+                          child: mode == 1
+                              ? Icon(padIcons[icon] ?? Icons.add,
+                                  size: diameter * .53)
+                              : Padding(
+                                  padding: const EdgeInsets.all(5),
+                                  child: FittedBox(
+                                      child: Text(mode == 2
+                                          ? label
+                                          : (_labels[pad.commandAt(id)] ??
+                                              pad.commandAt(id))))))),
+                  if (!wheel) ...[
+                    RdSegments(
+                        options: const ['自动', '图标', '文字'],
+                        index: mode,
+                        select: (i) => refresh(() => mode = i)),
+                    if (mode == 2)
+                      TextFormField(
+                          initialValue: label,
+                          maxLength: 12,
+                          decoration: const InputDecoration(labelText: '按钮文字'),
+                          onChanged: (v) => refresh(() => label = v)),
+                    if (mode == 1) ...[
+                      TextField(
+                          decoration: const InputDecoration(
+                              hintText: '搜索图标', prefixIcon: Icon(Icons.search)),
+                          onChanged: (v) => refresh(() => filter = v.trim())),
+                      Wrap(children: [
+                        for (final name in {...recent, ...padIcons.keys})
+                          if (name.contains(filter))
+                            IconButton(
+                                tooltip: name,
+                                isSelected: icon == name,
+                                style: IconButton.styleFrom(
+                                    backgroundColor: icon == name
+                                        ? Theme.of(ctx)
+                                            .colorScheme
+                                            .primary
+                                            .withOpacity(.16)
+                                        : null),
+                                icon: Icon(padIcons[name]),
+                                onPressed: () => refresh(() => icon = name))
+                      ])
+                    ]
+                  ],
+                  RdSwitchTile(
+                      title: const Text('跟随全局大小'),
+                      value: size == null,
+                      onChanged: (v) =>
+                          refresh(() => size = v ? null : pad.buttonSize)),
+                  if (size != null)
+                    RdSlider(
+                        stacked: true,
+                        title: '按钮大小',
+                        unit: 'dp',
+                        min: 32,
+                        max: 64,
+                        value: diameter,
+                        onChanged: (v) => refresh(() => size = v.round())),
+                  TextButton(
+                      onPressed: () => refresh(() {
+                            mode = 0;
+                            size = null;
+                            icon = null;
+                            label = '';
+                          }),
+                      child: const Text('恢复默认外观'))
+                ]);
+          }));
+  if (result != true) return;
+  await pad.updateStyle(id.toString(), {
+    if (mode == 1) 'icon': icon,
+    if (mode == 2) 'label': label.trim(),
+    if (size != null) 'size': size
+  });
+  if (mode == 1)
+    await pad.updateStyle('recent', {icon, ...recent}.take(6).toList());
 }

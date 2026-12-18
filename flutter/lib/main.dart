@@ -452,9 +452,16 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> with WidgetsBindingObserver {
+  int? _accent;
+  void _refreshAccent(){
+    final seed=ControlPadSettings.instance.appearance['accent'];
+    if(mounted&&_accent!=seed)setState(()=>_accent=seed);
+  }
   @override
   void initState() {
     super.initState();
+    _accent=ControlPadSettings.instance.appearance['accent'];
+    if(isMobile)ControlPadSettings.instance.addListener(_refreshAccent);
     WidgetsBinding.instance.window.onPlatformBrightnessChanged = () {
       final userPreference = MyTheme.getThemeModePreference();
       if (userPreference != ThemeMode.system) return;
@@ -481,6 +488,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if(isMobile)ControlPadSettings.instance.removeListener(_refreshAccent);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -526,8 +534,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           title: isWeb
         ? '$kAppName Web Client V2 (Preview)'
         : kAppName,
-          theme: isMobile?rdMobileTheme(MyTheme.lightTheme):MyTheme.lightTheme,
-          darkTheme: isMobile?rdMobileTheme(MyTheme.darkTheme):MyTheme.darkTheme,
+          theme: isMobile?rdMobileTheme(MyTheme.lightTheme,seed:_accent):MyTheme.lightTheme,
+          darkTheme: isMobile?rdMobileTheme(MyTheme.darkTheme,seed:_accent):MyTheme.darkTheme,
           themeMode: MyTheme.currentThemeMode(),
           home: isDesktop
               ? const DesktopTabPage()

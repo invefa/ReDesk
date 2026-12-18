@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 class RdSlider extends StatelessWidget {
@@ -65,9 +66,14 @@ class RdNumberButton extends StatelessWidget {
   Widget build(BuildContext context) => TextButton(
       style: TextButton.styleFrom(
           minimumSize: const Size(46, 36),
+          textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              fontFeatures: [FontFeature.tabularFigures()]),
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           backgroundColor:
-              Theme.of(context).colorScheme.primary.withOpacity(.08),
+              Theme.of(context).colorScheme.onSurface.withOpacity(.055),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
       onPressed: () async {
@@ -99,6 +105,7 @@ class _NumberDialogState extends State<_NumberDialog> {
 
   @override
   void dispose() {
+    repeat?.cancel();
     controller.dispose();
     super.dispose();
   }
@@ -112,54 +119,108 @@ class _NumberDialogState extends State<_NumberDialog> {
         number <= field.max &&
         RegExp(r'^[0-9]+([.][0-9]+)?$').hasMatch(input) &&
         (!input.contains('.') || input.split('.').last.length <= field.digits);
-    Widget step(int direction) => IconButton(
-        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-        onPressed: !valid
-            ? null
-            : () {
-                final next =
-                    (number + direction * (field.digits == 1 ? 0.1 : 1))
-                        .clamp(field.min, field.max);
-                setState(
-                    () => controller.text = next.toStringAsFixed(field.digits));
-              });
+    void nudge(int direction) {
+      final current =
+          double.tryParse(controller.text.trim().replaceAll(',', '.'));
+      if (current == null || !valid) return;
+      final next = (current + direction * (field.digits == 1 ? 0.1 : 1))
+          .clamp(field.min, field.max);
+      setState(() => controller.text = next.toStringAsFixed(field.digits));
+    }
+
+    Widget step(int direction) => GestureDetector(
+        onLongPressStart: valid
+            ? (_) {
+                repeat?.cancel();
+                repeat = Timer.periodic(const Duration(milliseconds: 110),
+                    (timer) => nudge(direction * (timer.tick > 15 ? 3 : 1)));
+              }
+            : null,
+        onLongPressEnd: (_) => repeat?.cancel(),
+        onLongPressCancel: () => repeat?.cancel(),
+        child: IconButton(
+            icon: Icon(direction < 0 ? Icons.remove : Icons.add),
+            onPressed: valid ? () => nudge(direction) : null));
     void submit() {
       if (valid) Navigator.pop(context, number);
     }
 
+    final media = MediaQuery.of(context);
+    final compact = media.size.height - media.viewInsets.bottom < 300;
+    final colors = Theme.of(context).colorScheme;
     final range = [
       field.min.toStringAsFixed(field.digits),
       field.max.toStringAsFixed(field.digits)
     ].join(' – ');
-    return AlertDialog(
-        title: Text(field.title),
-        scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            step(-1),
-            Expanded(
-                child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.numberWithOptions(
-                        decimal: field.digits > 0),
-                    decoration: InputDecoration(suffixText: field.unit),
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => submit())),
-            step(1)
-          ]),
-          Text(valid ? range : '请输入范围内的有效数值  $range',
-              style: TextStyle(
-                  fontSize: 13,
-                  color: valid ? null : Theme.of(context).colorScheme.error))
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(
-              onPressed: valid ? submit : null, child: const Text('确定'))
-        ]);
+    const border = OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(8)),
+        borderSide: BorderSide.none);
+    final editor = Row(children: [
+      step(-1),
+      Expanded(
+          child: TextField(
+              controller: controller,
+              autofocus: true,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
+              keyboardType:
+                  TextInputType.numberWithOptions(decimal: field.digits > 0),
+              decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  suffixText: field.unit,
+                  border: border,
+                  enabledBorder: border,
+                  focusedBorder: border.copyWith(
+                      borderSide:
+                          BorderSide(color: colors.primary.withOpacity(.36)))),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => submit())),
+      step(1)
+    ]);
+    final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+      TextButton(
+          onPressed: () => Navigator.pop(context), child: const Text('取消')),
+      FilledButton(onPressed: valid ? submit : null, child: const Text('确定'))
+    ]);
+    return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: compact ? 490 : 330),
+            child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                    horizontal: 16, vertical: compact ? 5 : 16),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(field.title,
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w600)),
+                            Text(valid ? range : '请输入有效数值  $range',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: valid
+                                        ? colors.onSurfaceVariant
+                                        : colors.error))
+                          ]),
+                      SizedBox(height: compact ? 3 : 12),
+                      if (compact &&
+                          media.size.width > 440 &&
+                          media.textScaler.scale(14) < 18)
+                        Row(children: [Expanded(child: editor), actions])
+                      else ...[
+                        editor,
+                        Align(alignment: Alignment.centerRight, child: actions)
+                      ]
+                    ]))));
   }
+
+  Timer? repeat;
 }

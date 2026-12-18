@@ -9,7 +9,7 @@ class RdStyle {
   static const menuPadding = EdgeInsets.symmetric(horizontal: 12);
 }
 
-ThemeData rdMobileTheme(ThemeData theme) {
+ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   final dark = theme.brightness == Brightness.dark;
   final surface = dark ? const Color(0xff22252a) : Colors.white;
   final page = dark ? const Color(0xff17191d) : const Color(0xfff5f6f8);
@@ -17,7 +17,13 @@ ThemeData rdMobileTheme(ThemeData theme) {
   final border = dark ? const Color(0xff353940) : const Color(0xffe3e6eb);
   final ink = dark ? const Color(0xfff1f3f6) : const Color(0xff171a20);
   final secondary = dark ? const Color(0xffa6adb8) : const Color(0xff69717d);
-  final accent = dark ? const Color(0xff91baff) : const Color(0xff093eb0);
+  final accent = seed != null
+      ? ColorScheme.fromSeed(
+              seedColor: Color(seed), brightness: theme.brightness)
+          .primary
+      : dark
+          ? const Color(0xff91baff)
+          : const Color(0xff093eb0);
   final title = theme.textTheme.titleMedium
       ?.copyWith(color: ink, fontWeight: FontWeight.w600, fontSize: 18);
   const control = RoundedRectangleBorder(borderRadius: RdStyle.controlRadius);
@@ -41,7 +47,7 @@ ThemeData rdMobileTheme(ThemeData theme) {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent),
-    switchTheme: rdSwitchTheme(theme),
+    switchTheme: rdSwitchTheme(theme, accent),
     iconTheme: theme.iconTheme.copyWith(color: ink),
     dialogTheme: theme.dialogTheme.copyWith(
         backgroundColor: surface,
@@ -109,10 +115,10 @@ ThemeData rdMobileTheme(ThemeData theme) {
   );
 }
 
-SwitchThemeData rdSwitchTheme(ThemeData theme) {
+SwitchThemeData rdSwitchTheme(ThemeData theme, [Color? primary]) {
   final dark = theme.brightness == Brightness.dark;
   final edge = dark ? const Color(0xffa9b0be) : const Color(0xff626b79);
-  final accent = dark ? const Color(0xff22edf4) : const Color(0xff007b89);
+  final accent = primary ?? theme.colorScheme.primary;
   return SwitchThemeData(
     trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
         states.contains(WidgetState.selected) ? Colors.transparent : edge),

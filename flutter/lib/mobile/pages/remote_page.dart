@@ -101,6 +101,19 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _immersiveTimer;
   Timer? _backWindow;
   final _actionsKey = GlobalKey();
+  bool _voiceAvailable = false;
+
+  Future<void> _loadVoiceSupport() async {
+    try {
+      final supported =
+          await gFFI.invokeMethod('get_value', 'KEY_IS_SUPPORT_VOICE_CALL');
+      if (mounted && supported == true)
+        _updateToolbar(() => _voiceAvailable = true);
+    } catch (error) {
+      debugPrint('Voice capability unavailable: $error');
+    }
+  }
+
   final _chatKey = GlobalKey();
   final _pad = ControlPadSettings.instance;
   final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
@@ -207,6 +220,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (isAndroid) _loadVoiceSupport();
     _toolbarSettings.addListener(_onToolbarSettingsChanged);
     _pad.addListener(_onToolbarSettingsChanged);
     gFFI.ffiModel.updateEventListener(sessionId, widget.id);
@@ -770,7 +784,27 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               Theme.of(context).brightness == Brightness.light
           ? const Color(0xff253550)
           : toolbar.iconColor;
-  Widget getBottomAppBar() {
+  List<Widget> _orderedButtons(List<Widget> buttons) {
+    final order = _pad.appearance['order'];
+    if (order is! List) return buttons;
+    int rank(Widget w) {
+      final key = w.key;
+      final name = key == _chatKey
+          ? '聊天'
+          : key == _actionsKey
+              ? '更多'
+              : key is ValueKey<String>
+                  ? key.value
+                  : '旋转';
+      final i = order.indexOf(name);
+      return i < 0 ? order.length : i;
+    }
+
+    return buttons..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+
+  Widget getBottomAppBar({bool vertical = false}) {
+    final direction = vertical ? Axis.vertical : Axis.horizontal;
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
     final iconSize = _pad.compact ? 20.0 : 24.0;
@@ -785,7 +819,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             .withOpacity(toolbar.opacityFactor),
         child: Theme(
           data: Theme.of(context).copyWith(
-              iconTheme: IconThemeData(size: iconSize, color: _toolbarInk(toolbar)),
+              iconTheme:
+                  IconThemeData(size: iconSize, color: _toolbarInk(toolbar)),
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity:
                   _pad.compact ? VisualDensity.compact : VisualDensity.standard,
@@ -796,21 +831,26 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       fixedSize: Size.square(_pad.compact ? 36 : 48),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap))),
-          child: Row(
+          child: Flex(
+            direction: direction,
             mainAxisSize: MainAxisSize.max,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               if (toolbar.floatingToolbar)
                 SizedBox(
-                    width: 24,
+                    width: vertical ? null : 24,
+                    height: vertical ? 24 : null,
                     child: Icon(Icons.drag_indicator,
-                        size: iconSize, color: _toolbarInk(toolbar).withOpacity(.65))),
+                        size: iconSize,
+                        color: _toolbarInk(toolbar).withOpacity(.65))),
               Expanded(
                 child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                      children: <Widget>[
+                  scrollDirection: direction,
+                  child: Flex(
+                      direction: direction,
+                      children: _orderedButtons(<Widget>[
                             IconButton(
+                              key: const ValueKey('退出'),
                               color: _toolbarInk(toolbar),
                               icon: Icon(Icons.clear),
                               onPressed: () {
@@ -823,6 +863,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                             kOptionHideToolbarDisplaySettings) !=
                                     'Y')
                               IconButton(
+                                key: const ValueKey('画面'),
                                 color: _toolbarInk(toolbar),
                                 icon: Icon(Icons.tv),
                                 onPressed: () {
@@ -840,11 +881,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   ? [
                                       if (toolbar.showKeyboard)
                                         IconButton(
+                                            key: const ValueKey('键盘'),
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode)
                                         IconButton(
+                                          key: const ValueKey('控制'),
                                           color: _toolbarInk(toolbar),
                                           icon: const Icon(Icons.build),
                                           onPressed: () => gFFI.dialogManager
@@ -855,6 +898,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   : [
                                       if (toolbar.showKeyboard)
                                         IconButton(
+                                            key: const ValueKey('键盘'),
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard),
                                             onPressed: openKeyboard),
@@ -864,10 +908,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                       kOptionHideToolbarKeyboardSettings) !=
                                               'Y')
                                         IconButton(
+                                          key: const ValueKey('控制'),
                                           color: _toolbarInk(toolbar),
-                                          icon: Icon(gFFI.ffiModel.touchMode
-                                              ? Icons.touch_app
-                                              : Icons.mouse),
+                                          icon: const Icon(
+                                              Icons.sports_esports_outlined),
                                           tooltip: '控制按钮',
                                           onPressed: () async {
                                             await showSessionControls(
@@ -880,37 +924,26 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               ? []
                               : <Widget>[
                                   if (toolbar.showChat)
-                                    futureBuilder(
-                                        future: gFFI.invokeMethod("get_value",
-                                            "KEY_IS_SUPPORT_VOICE_CALL"),
-                                        hasData: (isSupportVoiceCall) =>
-                                            IconButton(
-                                              key: _chatKey,
-                                              color: _toolbarInk(toolbar),
-                                              icon: isAndroid &&
-                                                      isSupportVoiceCall
-                                                  ? SvgPicture.asset(
-                                                      'assets/chat.svg',
-                                                      width: iconSize,
-                                                      height: iconSize,
-                                                      colorFilter:
-                                                          ColorFilter.mode(
-                                                              _toolbarInk(
-                                                                  toolbar),
-                                                              BlendMode.srcIn))
-                                                  : Icon(Icons.message),
-                                              onPressed: () => isAndroid &&
-                                                      isSupportVoiceCall
-                                                  ? showChatOptions(widget.id)
-                                                  : onPressedTextChat(
-                                                      widget.id),
-                                            ))
+                                    IconButton(
+                                      key: _chatKey,
+                                      color: _toolbarInk(toolbar),
+                                      icon: SvgPicture.asset('assets/chat.svg',
+                                          width: iconSize * 1.16,
+                                          height: iconSize * 1.16,
+                                          colorFilter: ColorFilter.mode(
+                                              _toolbarInk(toolbar),
+                                              BlendMode.srcIn)),
+                                      onPressed: () => _voiceAvailable
+                                          ? showChatOptions(widget.id)
+                                          : onPressedTextChat(widget.id),
+                                    )
                                 ]) +
                           [
                             if (isAndroid && toolbar.showOrientation)
                               IconTheme.merge(
                                   data: IconThemeData(
-                                      color: _toolbarInk(toolbar), size: iconSize),
+                                      color: _toolbarInk(toolbar),
+                                      size: iconSize),
                                   child: const RemoteOrientationButton()),
                             IconButton(
                               color: _toolbarInk(toolbar),
@@ -921,7 +954,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 showActions(widget.id);
                               },
                             ),
-                          ]),
+                          ])),
                 ),
               ),
               Obx(() => IconButton(
@@ -1001,6 +1034,30 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _updateToolbar(() {});
   }
 
+  Widget _surface(Rect bounds, Widget child, {bool round = false}) {
+    final prefs = _pad.appearance;
+    final framed = Container(
+        foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(round ? 40 : 14),
+            border: prefs['border'] == false
+                ? null
+                : Border.all(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withOpacity(.22))),
+        child: child);
+    if (prefs['fade'] == false) return framed;
+    final cursor = gFFI.cursorModel;
+    final canvas = gFFI.canvasModel;
+    return _ToolbarFade(
+        bounds: bounds,
+        position: () => cursor.getCursorViewportPosition(canvas.x, canvas.y),
+        changes: Listenable.merge([cursor, canvas]),
+        opacity: ((prefs['alpha'] as num? ?? 30) / 100).clamp(.1, 1.0),
+        child: framed);
+  }
+
   Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
     final size = _pad.compact ? 38.0 : 48.0;
     final item = Size.square(size);
@@ -1059,11 +1116,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             range,
           ),
           onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child: Icon(Icons.drag_indicator,
-                color: _toolbarInk(toolbar), size: 22),
-          ),
+          child: _surface(
+              position & item,
+              DecoratedBox(
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: Icon(Icons.drag_indicator,
+                    color: _toolbarInk(toolbar), size: 22),
+              ),
+              round: true),
         ),
       ),
     );
@@ -1080,9 +1140,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           key: ValueKey(viewport),
           children: [_floatingBall(viewport, toolbar)]);
     }
-    final barWidth =
-        _floatingToolbarWidth(viewport.width - 24, toolbar, ffiModel);
-    final barHeight = _pad.compact ? 40.0 : 58.0;
+    final axis = _pad.appearance['axis'];
+    final vertical = axis == 'vertical' ||
+        (axis == 'auto' && viewport.width > viewport.height);
+    final length = _floatingToolbarWidth(
+        ((vertical ? viewport.height : viewport.width) - 24)
+            .clamp(1.0, double.infinity),
+        toolbar,
+        ffiModel);
+    final thickness = _pad.compact ? 40.0 : 58.0;
+    final barWidth = vertical ? thickness : length;
+    final barHeight = vertical ? length : thickness;
     final item = Size(barWidth, barHeight);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
@@ -1131,13 +1199,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             range,
           ),
           onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: ColoredBox(
-              color: color,
-              child: (getBottomAppBar() as BottomAppBar).child,
-            ),
-          ),
+          child: _surface(
+              (position + origin) & item,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: ColoredBox(
+                  color: color,
+                  child: (getBottomAppBar(vertical: vertical) as BottomAppBar)
+                      .child,
+                ),
+              )),
         ),
       ),
     ]);
@@ -2327,4 +2398,40 @@ class FABLocation extends FloatingActionButtonLocation {
     final offset = location.getOffset(scaffoldGeometry);
     return Offset(offset.dx + offsetX, offset.dy + offsetY);
   }
+}
+
+class _ToolbarFade extends StatefulWidget {
+  const _ToolbarFade(
+      {required this.bounds,
+      required this.position,
+      required this.changes,
+      required this.opacity,
+      required this.child});
+  final Rect bounds;
+  final Offset Function() position;
+  final Listenable changes;
+  final double opacity;
+  final Widget child;
+  @override
+  State<_ToolbarFade> createState() => _ToolbarFadeState();
+}
+
+class _ToolbarFadeState extends State<_ToolbarFade> {
+  bool touching = false;
+  @override
+  Widget build(BuildContext context) => Listener(
+      onPointerDown: (_) => setState(() => touching = true),
+      onPointerUp: (_) => setState(() => touching = false),
+      onPointerCancel: (_) => setState(() => touching = false),
+      child: AnimatedBuilder(
+          animation: widget.changes,
+          child: widget.child,
+          builder: (context, child) => AnimatedOpacity(
+              duration: RdStyle.motion,
+              opacity: !touching &&
+                      ModalRoute.of(context)?.isCurrent != false &&
+                      widget.bounds.inflate(5).contains(widget.position())
+                  ? widget.opacity
+                  : 1,
+              child: child)));
 }

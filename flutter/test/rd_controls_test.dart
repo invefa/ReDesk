@@ -3,6 +3,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('landscape number entry fits above the IME', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(720, 320);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RdNumberButton(
+                title: '控制按钮大小',
+                min: 32,
+                max: 64,
+                value: 40,
+                unit: 'dp',
+                onChanged: (_) {}))));
+    await tester.tap(find.text('40 dp'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(find.text('确定')).dy, lessThan(120));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('switch hides state text and accepts taps and drags',
       (tester) async {
     var value = false;

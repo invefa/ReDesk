@@ -7,8 +7,8 @@ class RemoteOrientationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final landscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
+    final orientation = MediaQuery.orientationOf(context);
+    final landscape = orientation == Orientation.landscape;
     return IconButton(
       color: IconTheme.of(context).color,
       tooltip: translateGesture(
@@ -18,7 +18,7 @@ class RemoteOrientationButton extends StatelessWidget {
           : Icons.stay_current_landscape),
       onPressed: () async {
         final target =
-            nextRemoteOrientation(MediaQuery.of(context).orientation);
+            nextRemoteOrientation(orientation);
         await applyRemoteOrientation(target);
       },
     );

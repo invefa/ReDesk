@@ -99,6 +99,29 @@ class ControlPadSettings extends ChangeNotifier {
       _apply('keyboard-layouts', jsonEncode(data), () => layouts = data);
   bool locked = true;
   bool align = true;
+  Map<String, dynamic> appearance = {};
+  Map<String, dynamic> styleFor(int id) {
+    final value = appearance[id.toString()];
+    return value is Map<String, dynamic> ? value : {};
+  }
+
+  double diameter(int id) {
+    final size = styleFor(id)['size'];
+    return (size is num ? size : buttonSize)
+        .clamp(minButtonSize, maxButtonSize)
+        .toDouble();
+  }
+
+  Future<void> updateStyle(String key, dynamic value) {
+    final next = Map<String, dynamic>.of(appearance);
+    if (value == null) {
+      next.remove(key);
+    } else {
+      next[key] = value;
+    }
+    return _apply('pad-appearance', jsonEncode(next), () => appearance = next);
+  }
+
   final custom = <int, String>{};
   final _portrait = <int, Offset>{};
   List<String> keys = List.of(defaultKeys);
@@ -124,6 +147,7 @@ class ControlPadSettings extends ChangeNotifier {
     final id = slot ??
         (custom.isEmpty ? 6 : custom.keys.reduce((a, b) => a > b ? a : b) + 1);
     if (command == null) {
+      await updateStyle(id.toString(), null);
       custom.remove(id);
       _portrait.remove(id);
       _landscapePositions.remove(id);
@@ -232,6 +256,8 @@ class ControlPadSettings extends ChangeNotifier {
       }
     }
 
+    final styles = decode('pad-appearance');
+    appearance = styles is Map<String, dynamic> ? styles : {};
     final stored = decode('keyboard-layouts');
     layouts = stored is Map<String, dynamic> ? stored : {};
     final saved = decode('pad-custom');
@@ -343,6 +369,7 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() async {
+    await _apply('pad-appearance', '{}', () => appearance = {});
     await setButtonSize(defaultButtonSize);
     await setKeyboardMargin(12);
     await setOverlayBehavior('normal');

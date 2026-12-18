@@ -1,0 +1,33 @@
+import 'package:flutter/material.dart';
+
+const padIcons = {
+  '鼠标': Icons.mouse_outlined,
+  '控制': Icons.sports_esports_outlined,
+  '键盘': Icons.keyboard_outlined,
+  '拖动': Icons.pan_tool_outlined,
+  '滚动': Icons.swap_vert,
+  '保存': Icons.save_outlined,
+  '复制': Icons.copy,
+  '粘贴': Icons.paste,
+  '剪切': Icons.cut,
+  '撤销': Icons.undo,
+  '重做': Icons.redo,
+  '搜索': Icons.search,
+  '主页': Icons.home_outlined,
+  '返回': Icons.arrow_back,
+  '向前': Icons.arrow_forward,
+  '上': Icons.arrow_upward,
+  '下': Icons.arrow_downward,
+  '关闭': Icons.close,
+  '全屏': Icons.fullscreen,
+  '窗口': Icons.web_asset,
+  '播放': Icons.play_arrow,
+  '暂停': Icons.pause,
+  '静音': Icons.volume_off_outlined,
+  '音量': Icons.volume_up_outlined,
+  '星标': Icons.star_outline,
+  '加': Icons.add,
+  '减': Icons.remove,
+  '聊天': Icons.chat_bubble_outline,
+  '确认': Icons.check
+};
