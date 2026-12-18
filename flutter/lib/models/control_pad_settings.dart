@@ -71,6 +71,15 @@ class ControlPadSettings extends ChangeNotifier {
 
   Future<void> setOverlayBehavior(String mode) =>
       _apply('pad-overlay-behavior', mode, () => overlayBehavior = mode);
+  static const minButtonSize = 32;
+  static const maxButtonSize = 64;
+  static const defaultButtonSize = 40;
+  int buttonSize = defaultButtonSize;
+  Future<void> setButtonSize(int value) {
+    final size = value.clamp(minButtonSize, maxButtonSize);
+    return _apply('pad-button-size', size.toString(), () => buttonSize = size);
+  }
+
   int keyboardMargin = 12;
   Future<void> setKeyboardMargin(int value) => _apply('keyboard-margin',
       value.clamp(0, 80).toString(), () => keyboardMargin = value.clamp(0, 80));
@@ -192,6 +201,8 @@ class ControlPadSettings extends ChangeNotifier {
     overlayBehavior = read('pad-overlay-behavior');
     if (!['fade', 'avoid'].contains(overlayBehavior))
       overlayBehavior = 'normal';
+    buttonSize = (int.tryParse(read('pad-button-size')) ?? defaultButtonSize)
+        .clamp(minButtonSize, maxButtonSize);
     keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);
     compact = read('toolbar-compact') != 'N';
     focusInput = read('focus-input') != 'N';
@@ -332,6 +343,7 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() async {
+    await setButtonSize(defaultButtonSize);
     await setKeyboardMargin(12);
     await setOverlayBehavior('normal');
     await setFreePan('keyboard');

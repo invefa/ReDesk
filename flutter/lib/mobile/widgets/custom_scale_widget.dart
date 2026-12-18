@@ -1,3 +1,4 @@
+import 'rd_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/common.dart';
@@ -6,13 +7,16 @@ import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
 class MobileCustomScaleControls extends StatefulWidget {
   final FFI ffi;
   final ValueChanged<int>? onChanged;
-  const MobileCustomScaleControls({super.key, required this.ffi, this.onChanged});
+  const MobileCustomScaleControls(
+      {super.key, required this.ffi, this.onChanged});
 
   @override
-  State<MobileCustomScaleControls> createState() => _MobileCustomScaleControlsState();
+  State<MobileCustomScaleControls> createState() =>
+      _MobileCustomScaleControlsState();
 }
 
-class _MobileCustomScaleControlsState extends CustomScaleControls<MobileCustomScaleControls> {
+class _MobileCustomScaleControlsState
+    extends CustomScaleControls<MobileCustomScaleControls> {
   @override
   FFI get ffi => widget.ffi;
 
@@ -28,7 +32,9 @@ class _MobileCustomScaleControlsState extends CustomScaleControls<MobileCustomSc
       value: scalePos,
       min: 0.0,
       max: 1.0,
-      divisions: (CustomScaleControls.maxPercent - CustomScaleControls.minPercent).round(),
+      divisions:
+          (CustomScaleControls.maxPercent - CustomScaleControls.minPercent)
+              .round(),
       label: '$scaleValue%',
       onChanged: onSliderChanged,
     );
@@ -38,10 +44,19 @@ class _MobileCustomScaleControlsState extends CustomScaleControls<MobileCustomSc
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${translate("Scale custom")}: $scaleValue%',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
+          Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(translate('Scale custom')),
+                RdNumberButton(
+                    title: translate('Scale custom'),
+                    unit: '%',
+                    min: CustomScaleControls.minPercent.toDouble(),
+                    max: CustomScaleControls.maxPercent.toDouble(),
+                    value: scaleValue.toDouble(),
+                    onChanged: (v) => nudgeScale(v.round() - scaleValue))
+              ]),
           const SizedBox(height: 8),
           Row(
             children: [

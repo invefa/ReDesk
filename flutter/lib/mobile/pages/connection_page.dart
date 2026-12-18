@@ -312,8 +312,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         minFontSize: 18,
                         autocorrect: false,
                         enableSuggestions: false,
-                        keyboardType: TextInputType.visiblePassword,
-                        // keyboardType: TextInputType.number,
+                        keyboardType: TextInputType.text,
                         onChanged: (String text) {
                           _idController.id = text;
                         },

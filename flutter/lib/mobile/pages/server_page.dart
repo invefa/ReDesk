@@ -729,7 +729,7 @@ class PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile(
+    return RdSwitchTile(
         visualDensity: VisualDensity.compact,
         contentPadding: EdgeInsets.all(0),
         title: Text(name),

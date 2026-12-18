@@ -1,3 +1,4 @@
+import 'rd_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/gesture_labels.dart';
@@ -215,12 +216,14 @@ class _GestureHelpState extends State<GestureHelp> {
                                         child: Text(translate('Small')),
                                       ),
                                       Expanded(
-                                        child: Slider(
+                                        child: RdSlider(
+                                          title: translate('Virtual mouse size'),
+                                          digits: 1,
+                                          unit: '倍',
                                           value: _virtualMouseMode
                                               .virtualMouseScale,
                                           min: 0.8,
                                           max: 1.8,
-                                          divisions: 10,
                                           onChanged: (value) {
                                             _virtualMouseMode
                                                 .setVirtualMouseScale(value);

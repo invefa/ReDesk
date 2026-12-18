@@ -136,6 +136,7 @@ void showServerSettingsWithValue(
       }
 
       return serverSettingsTextFormField(
+        keyboardType: controller == keyCtrl ? TextInputType.text : TextInputType.url,
         label: label,
         controller: controller,
         errorMsg: errorMsg,
@@ -222,6 +223,7 @@ void showServerSettingsWithValue(
 }
 
 TextFormField serverSettingsTextFormField({
+  TextInputType keyboardType = TextInputType.text,
   required String label,
   required TextEditingController controller,
   required String errorMsg,
@@ -239,7 +241,7 @@ TextFormField serverSettingsTextFormField({
     ),
     validator: validator,
     autofocus: autofocus,
-    keyboardType: TextInputType.visiblePassword,
+    keyboardType: keyboardType,
     textCapitalization: TextCapitalization.none,
     autocorrect: false,
     enableSuggestions: false,

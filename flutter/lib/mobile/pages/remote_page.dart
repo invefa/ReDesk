@@ -772,6 +772,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
+    final iconSize = _pad.compact ? 20.0 : 24.0;
     final bar = BottomAppBar(
         height: _pad.compact ? 40 : 58,
         padding: EdgeInsets.zero,
@@ -783,12 +784,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             .withOpacity(toolbar.opacityFactor),
         child: Theme(
           data: Theme.of(context).copyWith(
+              iconTheme: IconThemeData(size: iconSize, color: _toolbarInk(toolbar)),
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity:
                   _pad.compact ? VisualDensity.compact : VisualDensity.standard,
               iconButtonTheme: IconButtonThemeData(
                   style: IconButton.styleFrom(
-                      iconSize: _pad.compact ? 19 : 24,
+                      iconSize: iconSize,
                       padding: EdgeInsets.zero,
                       fixedSize: Size.square(_pad.compact ? 36 : 48),
                       minimumSize: Size.zero,
@@ -798,10 +800,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               if (toolbar.floatingToolbar)
-                const SizedBox(
+                SizedBox(
                     width: 24,
                     child: Icon(Icons.drag_indicator,
-                        size: 18, color: Colors.grey)),
+                        size: iconSize, color: _toolbarInk(toolbar).withOpacity(.65))),
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -888,6 +890,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                       isSupportVoiceCall
                                                   ? SvgPicture.asset(
                                                       'assets/chat.svg',
+                                                      width: iconSize,
+                                                      height: iconSize,
                                                       colorFilter:
                                                           ColorFilter.mode(
                                                               _toolbarInk(
@@ -903,7 +907,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 ]) +
                           [
                             if (isAndroid && toolbar.showOrientation)
-                              const RemoteOrientationButton(),
+                              IconTheme.merge(
+                                  data: IconThemeData(
+                                      color: _toolbarInk(toolbar), size: iconSize),
+                                  child: const RemoteOrientationButton()),
                             IconButton(
                               color: _toolbarInk(toolbar),
                               key: _actionsKey,

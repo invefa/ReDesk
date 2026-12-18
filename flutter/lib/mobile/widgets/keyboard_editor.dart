@@ -115,6 +115,7 @@ Future<void> showKeyboardEditor(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                     TextFormField(
+                                        key: ValueKey(key['key']),
                                         initialValue: key['label'],
                                         decoration: const InputDecoration(
                                             labelText: '显示名称'),
@@ -128,31 +129,33 @@ Future<void> showKeyboardEditor(
                                                 () => key.addAll(panelKey(v)));
                                         },
                                         child: const Text('更换动作')),
-                                    DropdownButton<String>(
-                                        value: key['icon'],
-                                        items: [
-                                          for (final name in [
-                                            '',
-                                            ...panelIcons.keys
-                                          ])
-                                            DropdownMenuItem(
-                                                value: name,
-                                                child: Text(name.isEmpty
-                                                    ? '显示文字'
-                                                    : name))
-                                        ],
-                                        onChanged: (v) =>
-                                            update(() => key['icon'] = v)),
-                                    Text(
-                                        '宽度 ${key["width"].toStringAsFixed(1)} 倍'),
-                                    Slider(
-                                        min: 0.5,
+                                    ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: const Text('键面'),
+                                        trailing: RdSelect(
+                                            value: key['icon'],
+                                            icons: panelIcons,
+                                            options: {
+                                              '': '显示文字',
+                                              for (final name
+                                                  in panelIcons.keys)
+                                                name: name
+                                            },
+                                            onChanged: (v) =>
+                                                update(() => key['icon'] = v))),
+                                    const Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text('按键宽度')),
+                                    RdSlider(
+                                        title: '按键宽度',
+                                        unit: '倍',
+                                        digits: 1,
+                                        min: .5,
                                         max: 3,
-                                        divisions: 25,
                                         value: key['width'],
                                         onChanged: (v) =>
                                             update(() => key['width'] = v)),
-                                    SwitchListTile(
+                                    RdSwitchTile(
                                         title: const Text('长按连续触发'),
                                         value: key['repeat'],
                                         onChanged: (v) =>
@@ -196,7 +199,10 @@ Future<void> showKeyboardEditor(
                 builder: (_, items, __) => ColoredBox(
                     color: items.isEmpty
                         ? Colors.transparent
-                        : Colors.amber.shade200,
+                        : Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withOpacity(.14),
                     child: child));
             return FractionallySizedBox(
                 heightFactor: 0.95,
@@ -216,139 +222,212 @@ Future<void> showKeyboardEditor(
                   ]),
                   Expanded(
                       child: ListView(
-                          padding: EdgeInsets.fromLTRB(16, 0, 16,
+                          padding: EdgeInsets.fromLTRB(0, 0, 0,
                               MediaQuery.viewInsetsOf(context).bottom + 24),
                           children: [
-                        Wrap(spacing: 6, children: [
-                          for (final e in const {
-                            'both': '组合输入',
-                            'ime': '仅输入法',
-                            'panel': '仅电脑按键'
-                          }.entries)
-                            ChoiceChip(
-                                label: Text(e.value),
-                                selected: mode == e.key,
-                                onSelected: (_) => refresh(() => mode = e.key))
+                        RdSection('输入方式', [
+                          _LayoutChoices(
+                              options: const ['组合输入', '仅输入法', '仅电脑按键'],
+                              index:
+                                  const ['both', 'ime', 'panel'].indexOf(mode),
+                              select: (i) => refresh(() =>
+                                  mode = const ['both', 'ime', 'panel'][i])),
+                          RdSwitchTile(
+                              title: const Text('横竖屏共用布局'),
+                              value: data['shared'],
+                              onChanged: (v) =>
+                                  refresh(() => data['shared'] = v)),
+                          if (!data['shared'])
+                            _LayoutChoices(
+                                options: const ['竖屏', '横屏'],
+                                index: wide ? 1 : 0,
+                                select: (i) => refresh(() => wide = i == 1))
                         ]),
-                        SwitchListTile(
-                            title: const Text('横竖屏共用布局'),
-                            value: data['shared'],
-                            onChanged: (v) =>
-                                refresh(() => data['shared'] = v)),
-                        if (!data['shared'])
-                          Wrap(children: [
-                            for (final flag in [false, true])
-                              ChoiceChip(
-                                  label: Text(flag ? '横屏' : '竖屏'),
-                                  selected: wide == flag,
-                                  onSelected: (_) => refresh(() => wide = flag))
-                          ]),
-                        Wrap(spacing: 6, children: [
-                          for (var n = 0; n < profiles.length; n++)
-                            ChoiceChip(
-                                label: Text(profiles[n]['name']),
-                                selected: index == n,
-                                onSelected: (_) =>
-                                    refresh(() => data[slot] = n))
-                        ]),
-                        TextFormField(
-                            key: ObjectKey(profile),
-                            initialValue: profile['name'],
-                            decoration:
-                                const InputDecoration(labelText: '布局名称'),
-                            onChanged: (v) =>
-                                refresh(() => profile['name'] = v)),
-                        Wrap(children: [
-                          for (final clone in [false, true])
+                        RdSection('布局预设', [
+                          _LayoutChoices(
+                              options: [for (final p in profiles) p['name']],
+                              index: index,
+                              select: (i) => refresh(() => data[slot] = i)),
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                              child: TextFormField(
+                                  key: ObjectKey(profile),
+                                  initialValue: profile['name'],
+                                  decoration:
+                                      const InputDecoration(labelText: '布局名称'),
+                                  onChanged: (v) =>
+                                      refresh(() => profile['name'] = v))),
+                          Wrap(alignment: WrapAlignment.spaceEvenly, children: [
+                            for (final clone in [false, true])
+                              TextButton(
+                                  onPressed: () => refresh(() {
+                                        profiles.add(clone
+                                            ? jsonDecode(jsonEncode(profile))
+                                            : panelPreset('新布局', [[]]));
+                                        data[slot] = profiles.length - 1;
+                                        if (clone)
+                                          profiles.last['name'] += ' 副本';
+                                      }),
+                                  child: Text(clone ? '复制布局' : '新建布局')),
+                            if (profiles.length > 1)
+                              TextButton(
+                                  onPressed: () => refresh(() {
+                                        profiles.removeAt(index);
+                                        for (final k in [
+                                          'portrait',
+                                          'landscape'
+                                        ]) {
+                                          if (data[k] >= index)
+                                            data[k] = (data[k] - 1)
+                                                .clamp(0, profiles.length - 1);
+                                        }
+                                      }),
+                                  child: const Text('删除布局')),
                             TextButton(
                                 onPressed: () => refresh(() {
-                                      profiles.add(clone
-                                          ? jsonDecode(jsonEncode(profile))
-                                          : panelPreset('新布局', [[]]));
-                                      data[slot] = profiles.length - 1;
-                                      if (clone) profiles.last['name'] += ' 副本';
+                                      final defaults =
+                                          panelData(ControlPadSettings());
+                                      profiles.addAll(defaults['profiles']);
+                                      data[slot] = profiles.length - 5;
                                     }),
-                                child: Text(clone ? '复制布局' : '新建布局')),
-                          if (profiles.length > 1)
-                            TextButton(
-                                onPressed: () => refresh(() {
-                                      profiles.removeAt(index);
-                                      for (final k in [
-                                        'portrait',
-                                        'landscape'
-                                      ]) {
-                                        if (data[k] >= index)
-                                          data[k] = (data[k] - 1)
-                                              .clamp(0, profiles.length - 1);
-                                      }
-                                    }),
-                                child: const Text('删除布局')),
-                          TextButton(
-                              onPressed: () => refresh(() {
-                                    final defaults =
-                                        panelData(ControlPadSettings());
-                                    profiles.addAll(defaults['profiles']);
-                                    data[slot] = profiles.length - 5;
-                                  }),
-                              child: const Text('添加默认预设'))
+                                child: const Text('添加默认预设'))
+                          ])
                         ]),
-                        const Text('点击编辑，长按拖动排序或跨行移动'),
-                        for (final List row in rows)
-                          Row(children: [
-                            Expanded(
-                                child: Wrap(spacing: 4, children: [
-                              for (var i = 0; i < row.length; i++)
+                        RdSection('点击编辑，长按拖动排序或跨行移动', [
+                          for (final List row in rows)
+                            Row(children: [
+                              Expanded(
+                                  child: Wrap(spacing: 4, children: [
+                                for (var i = 0; i < row.length; i++)
+                                  drop(
+                                      row,
+                                      i,
+                                      LongPressDraggable<Map>(
+                                          data: row[i],
+                                          feedback: Material(
+                                              type: MaterialType.transparency,
+                                              child: _KeyCap(row[i])),
+                                          child: _KeyCap(row[i],
+                                              onTap: () => edit(row, i)))),
                                 drop(
                                     row,
-                                    i,
-                                    LongPressDraggable<Map>(
-                                        data: row[i],
-                                        feedback: Material(
-                                            child: Chip(
-                                                label: Text(row[i]['label']))),
-                                        child: ActionChip(
-                                            label: Text(row[i]['label']),
-                                            onPressed: () => edit(row, i)))),
-                              drop(
-                                  row,
-                                  row.length,
-                                  IconButton(
-                                      icon: const Icon(Icons.add),
-                                      onPressed: () => edit(row, null)))
-                            ])),
-                            IconButton(
-                                icon: const Icon(Icons.remove_circle_outline),
-                                onPressed: () =>
-                                    refresh(() => rows.remove(row)))
-                          ]),
-                        TextButton(
-                            onPressed: () => refresh(() => rows.add([])),
-                            child: const Text('添加一行')),
-                        DropdownButton<String>(
-                            value: profile['dock'],
-                            items: [
-                              for (final e in docks.entries)
-                                DropdownMenuItem(
-                                    value: e.key, child: Text(e.value))
-                            ],
-                            onChanged: (v) =>
-                                refresh(() => profile['dock'] = v)),
-                        for (final e in const {
-                          'size': ('按键大小', 28.0, 56.0),
-                          'gap': ('间距', 0.0, 12.0),
-                          'opacity': ('不透明度', 0.3, 1.0)
-                        }.entries)
-                          Row(children: [
-                            Text(e.value.$1),
-                            Expanded(
-                                child: Slider(
-                                    value: profile[e.key],
-                                    min: e.value.$2,
-                                    max: e.value.$3,
-                                    onChanged: (v) =>
-                                        refresh(() => profile[e.key] = v)))
-                          ])
+                                    row.length,
+                                    IconButton(
+                                        icon: const Icon(Icons.add),
+                                        onPressed: () => edit(row, null)))
+                              ])),
+                              IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  onPressed: () =>
+                                      refresh(() => rows.remove(row)))
+                            ]),
+                          TextButton(
+                              onPressed: () => refresh(() => rows.add([])),
+                              child: const Text('添加一行')),
+                        ]),
+                        RdSection('面板外观', [
+                          ListTile(
+                              title: const Text('停靠位置'),
+                              trailing: RdSelect(
+                                  value: profile['dock'],
+                                  options: docks,
+                                  onChanged: (v) =>
+                                      refresh(() => profile['dock'] = v))),
+                          for (final e in const {
+                            'size': ('按键大小', 28.0, 56.0),
+                            'gap': ('间距', 0.0, 12.0),
+                            'opacity': ('不透明度', 30.0, 100.0)
+                          }.entries)
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                child: Row(children: [
+                                  Text(e.value.$1),
+                                  Expanded(
+                                      child: RdSlider(
+                                          title: e.value.$1,
+                                          min: e.value.$2,
+                                          max: e.value.$3,
+                                          unit: e.key == 'opacity' ? '%' : 'dp',
+                                          value: profile[e.key] *
+                                              (e.key == 'opacity'
+                                                  ? 100.0
+                                                  : 1.0),
+                                          onChanged: (v) => refresh(() =>
+                                              profile[e.key] =
+                                                  e.key == 'opacity'
+                                                      ? v / 100
+                                                      : v)))
+                                ]))
+                        ])
                       ]))
                 ]));
           }));
+}
+
+class _LayoutChoices extends StatelessWidget {
+  const _LayoutChoices(
+      {required this.options, required this.index, required this.select});
+  final List<String> options;
+  final int index;
+  final ValueChanged<int> select;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(spacing: 4, runSpacing: 4, children: [
+          for (var i = 0; i < options.length; i++)
+            Semantics(
+                selected: index == i,
+                child: TextButton(
+                    style: TextButton.styleFrom(
+                        backgroundColor:
+                            (index == i ? colors.primary : colors.onSurface)
+                                .withOpacity(index == i ? 0.13 : .045),
+                        foregroundColor:
+                            index == i ? colors.primary : colors.onSurface,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(7)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(44, 36)),
+                    onPressed: () => select(i),
+                    child: Text(options[i].isEmpty ? '未命名' : options[i],
+                        overflow: TextOverflow.ellipsis)))
+        ]));
+  }
+}
+
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.data, {this.onTap});
+  final Map data;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final icon = panelIcons[data['icon']];
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Material(
+            color: Color.alphaBlend(
+                colors.onSurface.withOpacity(.055), colors.surface),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(7),
+                side: BorderSide(color: colors.onSurface.withOpacity(.13))),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+                onTap: onTap,
+                child: Container(
+                    constraints: BoxConstraints(
+                        minWidth: 34.0 * data['width'], minHeight: 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Center(
+                        widthFactor: 1,
+                        child: icon == null
+                            ? Text(data['label'],
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w500, fontSize: 13))
+                            : Icon(icon,
+                                size: 18, semanticLabel: data['label']))))));
+  }
 }

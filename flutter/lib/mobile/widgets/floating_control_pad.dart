@@ -8,7 +8,6 @@ import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 
-const _padButtonSize = 40.0;
 const _padMargin = 10.0;
 const _padColor = Color(0xFF20262E);
 const _padActiveColor = Color(0xFFF4B95F);
@@ -97,7 +96,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       _settings.commandAt(3) == 'scrollUp' &&
       _settings.commandAt(4) == 'scrollDown';
   bool _isWheel(int slot) => slot == 3 && _combined;
-  double _height(int slot) => _isWheel(slot) ? 128 : _padButtonSize;
+  double get _padButtonSize => _settings.buttonSize.toDouble();
+  double get _scale => _padButtonSize / ControlPadSettings.defaultButtonSize;
+  double _height(int slot) => _isWheel(slot) ? 128 * _scale : _padButtonSize;
   Size? _viewport;
   List<Rect> _blockedRects = const [];
   bool _dragLocked = false;
@@ -252,17 +253,19 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return Offset(
           _padMargin + saved.dx * extent.dx, _padMargin + saved.dy * extent.dy);
     }
-    final right = size.width - 50;
+    final right = size.width - _padButtonSize - _padMargin;
+    final spacing = _padButtonSize + 10;
     final center = (size.height - _height(slot)) / 2;
     // Keep the wheel under the opposite thumb in landscape.
     if (wide && (slot == 3 || slot == 4)) {
-      return Offset(10, center + (slot == 4 ? 50 : 0));
+      return Offset(10, center + (slot == 4 ? spacing : 0));
     }
-    if (slot >= 6) return Offset(10, 10 + (slot - 6) * 46.0);
+    if (slot >= 6) return Offset(10, 10 + (slot - 6) * (_padButtonSize + 6));
     final row = const [0, 2, 1, 0, 1, 3][slot];
-    if (wide) return Offset(right, center + (row - 1.5) * 50);
-    if (slot == 3 || slot == 4) return Offset(right, center - 112 + row * 50);
-    return Offset(right, center - 10 + row * 50);
+    if (wide) return Offset(right, center + (row - 1.5) * spacing);
+    if (slot == 3 || slot == 4)
+      return Offset(right, center - 112 * _scale + row * spacing);
+    return Offset(right, center - 10 + row * spacing);
   }
 
   Offset? _nearest(
@@ -327,7 +330,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_viewport != viewport || _moving != slot) return;
     final others = _positions.entries
         .where((e) => e.key != slot)
-        .map((e) => e.value & Size(40, _height(e.key)))
+        .map((e) => e.value & Size(_padButtonSize, _height(e.key)))
         .toList();
     final p = _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
     setState(() {
@@ -485,8 +488,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) {
             if (_wheelPointer != null ||
-                e.localPosition.dy < 30 ||
-                e.localPosition.dy > 98) return;
+                e.localPosition.dy < 30 * _scale ||
+                e.localPosition.dy > 98 * _scale) return;
             _wheelPointer = e.pointer;
             _wheelStart = e.position.dy;
           },
@@ -494,11 +497,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPointerUp: _resetWheel,
           onPointerCancel: _resetWheel,
           child: Container(
-            width: 40,
+            width: _padButtonSize,
             height: _height(3),
             decoration: BoxDecoration(
                 color: _padColor,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(_padButtonSize / 2),
                 border: Border.all(color: Colors.white24)),
             child: Column(children: [
               for (final direction in [1, -1]) ...[
@@ -506,14 +509,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   Expanded(
                       child: Center(
                           child: Transform.translate(
-                              offset: Offset(0, _wheelOffset * 0.48),
+                              offset: Offset(0, _wheelOffset * 0.48 * _scale),
                               child: Container(
-                                  width: 16,
-                                  height: 30,
+                                  width: 16 * _scale,
+                                  height: 30 * _scale,
                                   decoration: BoxDecoration(
                                       color: Colors.white70,
-                                      borderRadius:
-                                          BorderRadius.circular(8)))))),
+                                      borderRadius: BorderRadius.circular(
+                                          8 * _scale)))))),
                 Listener(
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (_) => _startScrolling(direction),
@@ -524,7 +527,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                         color: Colors.white,
-                        size: 28)),
+                        size: 28 * _scale)),
               ]
             ]),
           ),
@@ -556,7 +559,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       child: const ['left', 'middle', 'right'].contains(command)
           ? CustomPaint(
               key: ValueKey('mouse-$command'),
-              size: const Size(22, 24),
+              size: Size(22 * _scale, 24 * _scale),
               painter: _MouseButtonIcon(command))
           : action.icon == Icons.keyboard
               ? Padding(
@@ -568,7 +571,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               : Icon(
                   action.icon,
                   color: active ? _padColor : Colors.white,
-                  size: 21,
+                  size: 21 * _scale,
                 ),
     );
     Widget child = content;
@@ -618,6 +621,8 @@ class _MouseButtonIcon extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 22, size.height / 24);
     final outline = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
@@ -643,6 +648,7 @@ class _MouseButtonIcon extends CustomPainter {
           highlight);
       canvas.restore();
     }
+    canvas.restore();
   }
 
   @override

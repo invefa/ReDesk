@@ -238,15 +238,16 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             SettingsSection(tiles: [
               SettingsTile(
                   title: const Text('键盘上下留边'),
-                  value: Text('${controlPad.keyboardMargin} dp '),
-                  onPressed: (_) => _choose<int>(
+                  trailing: RdSlider(
                       title: '键盘上下留边',
-                      current: controlPad.keyboardMargin,
-                      choices: [
-                        for (var n = 0; n <= 80; n += 4)
-                          _GestureChoice(n, '$n dp')
-                      ],
-                      onSelected: controlPad.setKeyboardMargin)),
+                      unit: 'dp',
+                      min: 0,
+                      max: 80,
+                      value: controlPad.keyboardMargin.toDouble(),
+                      onChanged: (v) async {
+                        await controlPad.setKeyboardMargin(v.round());
+                        if (mounted) setState(() {});
+                      })),
               SettingsTile(
                   title: const Text('画面自由移动'),
                   value: Text(const {
@@ -523,23 +524,16 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   title: Text(translateGesture('Pointer edge inset')),
                   description: Text(translateGesture(
                       'Move the view when the pointer crosses this inset from any edge. The pointer keeps an additional 8 dp margin.')),
-                  value: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text('${pointerFollow.insetDp} dp'),
-                  ),
-                  trailing: SizedBox(
-                    width: 150,
-                    child: Slider(
-                      min: 0,
-                      max: kMaxPointerFollowInset.toDouble(),
-                      divisions: kMaxPointerFollowInset,
-                      value: pointerFollow.insetDp.toDouble(),
-                      label: '${pointerFollow.insetDp} dp',
-                      onChanged: (value) async {
-                        await pointerFollow.setInsetDp(value.round());
-                        if (mounted) setState(() {});
-                      },
-                    ),
+                  trailing: RdSlider(
+                    title: translateGesture('Pointer edge inset'),
+                    unit: 'dp',
+                    min: 0,
+                    max: kMaxPointerFollowInset.toDouble(),
+                    value: pointerFollow.insetDp.toDouble(),
+                    onChanged: (value) async {
+                      await pointerFollow.setInsetDp(value.round());
+                      if (mounted) setState(() {});
+                    },
                   ),
                 ),
               ],
@@ -653,16 +647,14 @@ class _ToolbarColorPageState extends State<_ToolbarColorPage> {
     return Row(children: [
       SizedBox(width: 22, child: Text(label)),
       Expanded(
-        child: Slider(
+        child: RdSlider(
+          title: label,
           min: 0,
           max: 255,
-          divisions: 255,
           value: value.toDouble(),
-          label: '$value',
           onChanged: (next) => apply(build(next.round())),
         ),
       ),
-      SizedBox(width: 32, child: Text('$value', textAlign: TextAlign.end)),
     ]);
   }
 

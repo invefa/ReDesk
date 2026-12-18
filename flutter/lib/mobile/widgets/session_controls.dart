@@ -180,25 +180,36 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                               onPressed: () => Navigator.pop(context))),
                       ...[
                         if (ffi != null)
-                          SwitchListTile(
+                          RdSwitchTile(
                               title: const Text('触控模式'),
                               value: ffi.ffiModel.touchMode,
                               onChanged: (_) {
                                 ffi.ffiModel.toggleTouchMode();
                                 Navigator.pop(context);
                               }),
-                        SwitchListTile(
+                        RdSwitchTile(
                             title: const Text('显示控制按钮'),
                             value: pad.enabled,
                             onChanged: pad.setEnabled),
-                        SwitchListTile(
+                        ListTile(
+                          title: const Text('控制按钮大小'),
+                          subtitle: RdSlider(
+                            title: '控制按钮大小',
+                            unit: 'dp',
+                            min: ControlPadSettings.minButtonSize.toDouble(),
+                            max: ControlPadSettings.maxButtonSize.toDouble(),
+                            value: pad.buttonSize.toDouble(),
+                            onChanged: (v) => pad.setButtonSize(v.round()),
+                          ),
+                        ),
+                        RdSwitchTile(
                             secondary:
                                 Icon(pad.locked ? Icons.lock : Icons.lock_open),
                             title: const Text('锁定位置'),
                             subtitle: const Text('解锁后拖动按钮调整位置，锁定后操作电脑'),
                             value: pad.locked,
                             onChanged: pad.setLocked),
-                        SwitchListTile(
+                        RdSwitchTile(
                             title: const Text('对齐辅助线与吸附'),
                             value: pad.align,
                             onChanged: pad.setAlign),
@@ -222,49 +233,40 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                               }),
                         ListTile(
                             title: const Text('鼠标经过控制按钮'),
-                            trailing: DropdownButton<String>(
+                            trailing: RdSelect(
                                 value: pad.overlayBehavior,
-                                items: [
-                                  for (final item in const {
-                                    'normal': '正常显示',
-                                    'fade': '自动淡化',
-                                    'avoid': '自动避让'
-                                  }.entries)
-                                    DropdownMenuItem(
-                                        value: item.key,
-                                        child: Text(item.value))
-                                ],
-                                onChanged: (v) => pad.setOverlayBehavior(v!))),
+                                options: const {
+                                  'normal': '正常显示',
+                                  'fade': '自动淡化',
+                                  'avoid': '自动避让'
+                                },
+                                onChanged: pad.setOverlayBehavior)),
                         if (ffi != null) ...[
-                          SwitchListTile(
+                          RdSwitchTile(
                               title: const Text('紧凑工具栏'),
                               value: pad.compact,
                               onChanged: pad.setCompact),
                           ListTile(
                               title: const Text('画面自由移动'),
-                              trailing: DropdownButton<String>(
+                              trailing: RdSelect(
                                   value: pad.freePan,
-                                  items: [
-                                    for (final item in const {
-                                      'off': '关闭',
-                                      'keyboard': '键盘展开时',
-                                      'always': '始终开启'
-                                    }.entries)
-                                      DropdownMenuItem(
-                                          value: item.key,
-                                          child: Text(item.value))
-                                  ],
-                                  onChanged: (v) => pad.setFreePan(v!))),
-                          SwitchListTile(
+                                  options: const {
+                                    'off': '关闭',
+                                    'keyboard': '键盘展开时',
+                                    'always': '始终开启'
+                                  },
+                                  onChanged: pad.setFreePan)),
+                          RdSwitchTile(
                               title: const Text('展开键盘时避让鼠标'),
                               value: pad.focusInput,
                               onChanged: pad.setFocusInput),
                           ListTile(
-                              title: Text('键盘上下留边  ${pad.keyboardMargin} dp'),
-                              subtitle: Slider(
+                              title: const Text('键盘上下留边'),
+                              subtitle: RdSlider(
+                                  title: '键盘上下留边',
+                                  unit: 'dp',
                                   min: 0,
                                   max: 80,
-                                  divisions: 20,
                                   value: pad.keyboardMargin.toDouble(),
                                   onChanged: (v) =>
                                       pad.setKeyboardMargin(v.round()))),
@@ -281,7 +283,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                             leading: const Icon(Icons.edit_outlined),
                             onTap: () => edit(e.key),
                             trailing: !keyboard && e.key < 6
-                                ? Switch(
+                                ? RdSwitch(
                                     value: visibility[e.key],
                                     onChanged: toggles[e.key])
                                 : IconButton(

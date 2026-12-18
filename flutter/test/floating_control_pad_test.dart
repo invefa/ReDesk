@@ -62,6 +62,39 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('pad size persists and reflows hits on rotation', (tester) async {
+    final store = _Store();
+    final settings = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write);
+    await settings.setEnabled(true);
+    await settings.setButtonSize(53);
+    settings.load();
+    expect(settings.buttonSize, 53);
+    final ffi = _Ffi();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    for (final size in [const Size(320, 640), const Size(640, 320)]) {
+      tester.view.physicalSize = size;
+      for (final width in [32, 53, 64]) {
+        await settings.setButtonSize(width);
+        await tester.pumpAndSettle();
+        final rects = (ffi.cursorModel as _Cursor).rects;
+        expect(rects.length, 5);
+        for (final rect in rects) {
+          expect(rect.width, closeTo(width, 0.001));
+          expect((Offset.zero & size).contains(rect.bottomRight), isTrue);
+          expect(rects.where(rect.overlaps).length, 1);
+        }
+      }
+    }
+    await settings.restoreDefaults();
+    expect(settings.buttonSize, 40);
+  });
   testWidgets('control pad buttons send clicks, wheel and drag lock',
       (tester) async {
     final store = _Store();

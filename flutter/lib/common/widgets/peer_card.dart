@@ -634,12 +634,22 @@ abstract class BasePeerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PeerCard(
+    final card = _PeerCard(
       peer: peer,
       tab: tab,
       connect: (BuildContext context, String id) =>
           connectInPeerTab(context, peer, tab),
       popupMenuEntryBuilder: _buildPopupMenuEntry,
+    );
+    if (!isMobile) return card;
+    // The menu route captures this theme for both the row and its action.
+    return TextButtonTheme(
+      data: TextButtonThemeData(style: TextButton.styleFrom(
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      )),
+      child: card,
     );
   }
 
@@ -649,7 +659,7 @@ abstract class BasePeerCard extends StatelessWidget {
           .map((e) => e.build(
               context,
               MenuConfig(
-                  boxWidth: isMobile ? 204 : null,
+                  boxWidth: isMobile ? 192 : null,
                   commonColor: CustomPopupMenuTheme.commonColor,
                   height: CustomPopupMenuTheme.height,
                   dividerHeight: CustomPopupMenuTheme.dividerHeight)))
