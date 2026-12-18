@@ -234,6 +234,29 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                             title: const Text('电脑按键与输入方式'),
                             onTap: () => showSessionControls(context, ffi,
                                 keyboard: true)),
+                        ListTile(
+                            leading: const Icon(Icons.pan_tool_outlined),
+                            title: Text(pad.panMode ? '结束移动画面' : '移动画面'),
+                            subtitle: const Text('单指平移，双指缩放'),
+                            onTap: () {
+                              pad.togglePan();
+                              Navigator.pop(context);
+                            }),
+                        ListTile(
+                            title: const Text('鼠标经过控制按钮'),
+                            trailing: DropdownButton<String>(
+                                value: pad.overlayBehavior,
+                                items: [
+                                  for (final item in const {
+                                    'normal': '正常显示',
+                                    'fade': '自动淡化',
+                                    'avoid': '自动避让'
+                                  }.entries)
+                                    DropdownMenuItem(
+                                        value: item.key,
+                                        child: Text(item.value))
+                                ],
+                                onChanged: (v) => pad.setOverlayBehavior(v!))),
                         SwitchListTile(
                             title: const Text('紧凑工具栏'),
                             value: pad.compact,

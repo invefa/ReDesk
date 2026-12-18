@@ -10,6 +10,27 @@ class _Store {
 }
 
 void main() {
+  test('overlay preference persists while canvas movement stays session local',
+      () async {
+    final data = <String, String>{};
+    ControlPadSettings load() => ControlPadSettings()
+      ..configureStorage(
+          reader: (k) => data[k] ?? '',
+          writer: (k, v) async {
+            data[k] = v;
+          })
+      ..load();
+    final pad = load();
+    expect(pad.overlayBehavior, 'normal');
+    expect(pad.keyboardMargin, 12);
+    pad.togglePan();
+    await pad.setOverlayBehavior('fade');
+    await pad.setKeyboardMargin(32);
+    final restored = load();
+    expect(restored.overlayBehavior, 'fade');
+    expect(restored.panMode, isFalse);
+    expect(restored.keyboardMargin, 32);
+  });
   test('custom actions survive reload and reset by orientation', () async {
     final data = <String, String>{};
     ControlPadSettings load() => ControlPadSettings()

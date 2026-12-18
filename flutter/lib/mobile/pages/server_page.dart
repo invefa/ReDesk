@@ -1,3 +1,4 @@
+import '../widgets/rd_ui.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -210,6 +211,43 @@ class _ServerPageState extends State<ServerPage> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
+                        RdSection(
+                            '本机状态',
+                            [
+                              Row(children: [
+                                Container(
+                                    width: 58,
+                                    height: 66,
+                                    decoration: BoxDecoration(
+                                        color: const Color(0xff093eb0),
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    child: const Icon(
+                                        Icons.phone_android_outlined,
+                                        color: Color(0xffa8daff),
+                                        size: 38)),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      const Text('Android',
+                                          style: TextStyle(
+                                              fontSize: 19,
+                                              fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                          serverModel.isStart
+                                              ? '被控服务已启动'
+                                              : '被控服务已关闭',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall)
+                                    ]))
+                              ])
+                            ],
+                            inset: 16),
                         buildPresetPasswordWarningMobile(),
                         gFFI.serverModel.isStart
                             ? ServerInfo()
@@ -519,10 +557,12 @@ class ServerInfo extends StatelessWidget {
               )
             ]),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                model.serverId.value.text,
-                style: textStyleValue,
-              ),
+              Expanded(
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(model.serverId.value.text,
+                          style: textStyleValue))),
               IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.copy_outlined),
@@ -539,27 +579,10 @@ class ServerInfo extends StatelessWidget {
                 style: textStyleHeading,
               )
             ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                !showOneTime ? '-' : model.serverPasswd.value.text,
-                style: textStyleValue,
-              ),
-              !showOneTime
-                  ? SizedBox.shrink()
-                  : Row(children: [
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh),
-                          onPressed: () => bind.mainUpdateTemporaryPassword()),
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.copy_outlined),
-                          onPressed: () {
-                            copyToClipboard(
-                                model.serverPasswd.value.text.trim());
-                          })
-                    ])
-            ]).marginOnly(left: 40, bottom: 15),
+            _AccessCode(
+                code: showOneTime ? model.serverPasswd.value.text : null,
+                onCopy: () =>
+                    copyToClipboard(model.serverPasswd.value.text.trim())),
             ConnectionStateNotification()
           ],
         ));
@@ -859,40 +882,19 @@ class PaddingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final children = [child];
-    if (title != null) {
-      children.insert(
-          0,
-          Padding(
-              padding: const EdgeInsets.fromLTRB(0, 5, 0, 8),
-              child: Row(
-                children: [
-                  titleIcon?.marginOnly(right: 10) ?? const SizedBox.shrink(),
-                  Expanded(
-                    child: Text(title!,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.merge(TextStyle(fontWeight: FontWeight.bold))),
-                  )
-                ],
-              )));
-    }
-    return SizedBox(
-        width: double.maxFinite,
-        child: Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-          margin: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 0),
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(vertical: 15.0, horizontal: 20.0),
-            child: Column(
-              children: children,
-            ),
-          ),
-        ));
+    return RdSection(
+        title ?? '',
+        [
+          if (titleIcon != null)
+            Row(children: [
+              titleIcon!,
+              const SizedBox(width: 12),
+              Expanded(child: child)
+            ])
+          else
+            child
+        ],
+        inset: 16);
   }
 }
 
@@ -1004,4 +1006,52 @@ void showScamWarning(BuildContext context, ServerModel serverModel) {
       return ScamWarningDialog(serverModel: serverModel);
     },
   );
+}
+
+class _AccessCode extends StatefulWidget {
+  const _AccessCode({required this.code, required this.onCopy});
+  final String? code;
+  final VoidCallback onCopy;
+  @override
+  State<_AccessCode> createState() => _AccessCodeState();
+}
+
+class _AccessCodeState extends State<_AccessCode> {
+  bool reveal = false;
+  @override
+  void didUpdateWidget(_AccessCode old) {
+    super.didUpdateWidget(old);
+    if (old.code != widget.code) reveal = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Expanded(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                    widget.code == null
+                        ? '-'
+                        : reveal
+                            ? widget.code!
+                            : '••••••',
+                    style: const TextStyle(fontSize: 22, letterSpacing: 2)))),
+        if (widget.code != null) ...[
+          IconButton(
+              tooltip: reveal ? '隐藏' : '显示',
+              onPressed: () => setState(() => reveal = !reveal),
+              icon: Icon(reveal
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined)),
+          IconButton(
+              tooltip: '刷新',
+              onPressed: () => bind.mainUpdateTemporaryPassword(),
+              icon: const Icon(Icons.refresh)),
+          IconButton(
+              tooltip: '复制',
+              onPressed: widget.onCopy,
+              icon: const Icon(Icons.copy_outlined))
+        ]
+      ]);
 }

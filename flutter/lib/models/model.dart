@@ -2295,6 +2295,7 @@ class CanvasModel with ChangeNotifier {
 
   double get keyboardTravel => min(
       _size.height / 5, ControlPadSettings.instance.keyboardMargin.toDouble());
+  Size? mobileViewport;
   double panelBottom = 0;
   Rect? floatingPanel;
   Timer? _timerMobileFocusCanvasCursor;
@@ -2365,6 +2366,7 @@ class CanvasModel with ChangeNotifier {
       isDesktop ? windowBorderWidth + kDragToResizeAreaPadding.bottom : 0;
 
   Size getSize() {
+    if (isMobile && mobileViewport != null) return mobileViewport!;
     final mediaData = MediaQueryData.fromView(ui.window);
     final size = mediaData.size;
     // If minimized, w or h may be negative here.
@@ -2787,9 +2789,6 @@ class CanvasModel with ChangeNotifier {
       scaledContent: scaledContent,
       offset: Offset(_x, _y),
       free: freePan,
-      travel: parent.target?.cursorModel.lastKeyboardIsVisible == true
-          ? keyboardTravel
-          : null,
     );
     if (next.dx == _x && next.dy == _y) return;
     _x = next.dx;
@@ -2849,6 +2848,7 @@ class CanvasModel with ChangeNotifier {
     _lastViewStyle = ViewStyle.defaultViewStyle();
     _manualPan = false;
     _focusInput = false;
+    mobileViewport = null;
     panelBottom = 0;
     floatingPanel = null;
     _timerMobileFocusCanvasCursor?.cancel();
@@ -2926,9 +2926,9 @@ class CanvasModel with ChangeNotifier {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
     final overlay = SessionOverlayState.instance;
-    final blocked = cursorModel.blockedRects;
-    final keyboard = cursorModel.lastKeyboardIsVisible ||
-        cursorModel.keyHelpToolsRectToAdjustCanvas != null;
+    final avoid = ControlPadSettings.instance.overlayBehavior == 'avoid';
+    final blocked = avoid ? cursorModel.blockedRects : const <Rect>[];
+    final keyboard = cursorModel.lastKeyboardIsVisible;
     if (!keyboard &&
         blocked.isEmpty &&
         overlay.toolbarRect == null &&
@@ -2983,7 +2983,7 @@ class CanvasModel with ChangeNotifier {
     final obstacles = [
       ...blocked,
       if (floatingPanel != null) floatingPanel!,
-      if (overlay.toolbarRect != null)
+      if (avoid && overlay.toolbarRect != null)
         overlay.toolbarRect!.translate(
             -MediaQueryData.fromView(ui.window).padding.left,
             -adjust - MediaQueryData.fromView(ui.window).padding.top)

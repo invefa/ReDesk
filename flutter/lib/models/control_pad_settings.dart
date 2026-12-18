@@ -62,7 +62,16 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> Function(String key, String value)? _writer;
 
   String freePan = 'keyboard';
-  int keyboardMargin = 24;
+  String overlayBehavior = 'normal';
+  bool panMode = false;
+  void togglePan() {
+    panMode = !panMode;
+    notifyListeners();
+  }
+
+  Future<void> setOverlayBehavior(String mode) =>
+      _apply('pad-overlay-behavior', mode, () => overlayBehavior = mode);
+  int keyboardMargin = 12;
   Future<void> setKeyboardMargin(int value) => _apply('keyboard-margin',
       value.clamp(0, 80).toString(), () => keyboardMargin = value.clamp(0, 80));
   bool compact = true;
@@ -180,7 +189,10 @@ class ControlPadSettings extends ChangeNotifier {
           .hasMatch(value);
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
-    keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 24).clamp(0, 80);
+    overlayBehavior = read('pad-overlay-behavior');
+    if (!['fade', 'avoid'].contains(overlayBehavior))
+      overlayBehavior = 'normal';
+    keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);
     compact = read('toolbar-compact') != 'N';
     focusInput = read('focus-input') != 'N';
     final policy = read('canvas-free-pan');
@@ -320,7 +332,8 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() async {
-    await setKeyboardMargin(24);
+    await setKeyboardMargin(12);
+    await setOverlayBehavior('normal');
     await setFreePan('keyboard');
     await setCompact(true);
     await setEnabled(false);

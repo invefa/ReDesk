@@ -168,6 +168,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   bool _showBar = !isWebDesktop;
   bool _showGestureHelp = false;
+  double _panScale = 1;
   bool _tuckToolbar = false;
   String _value = '';
   Orientation? _currentOrientation;
@@ -275,6 +276,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _backWindow?.cancel();
     _immersiveTimer?.cancel();
     _timer?.cancel();
+    _pad.panMode = false;
     _panelHeight.dispose();
     _toolbarRevision.dispose();
     _toolbarSettings.removeListener(_onToolbarSettingsChanged);
@@ -1137,10 +1139,25 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         Positioned.fill(
             child: ValueListenableBuilder<int>(
                 valueListenable: _toolbarRevision,
-                builder: (_, revision, __) => !inputModel.isPhysicalMouse.value
-                    ? RawTouchGestureDetectorRegion(
-                        ffi: gFFI, child: getBodyForMobile())
-                    : getBodyForMobile())),
+                builder: (_, revision, __) => _pad.panMode
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onScaleUpdate: (d) {
+                          final canvas = gFFI.canvasModel;
+                          canvas.panX(d.focalPointDelta.dx);
+                          canvas.panY(d.focalPointDelta.dy);
+                          if (d.pointerCount > 1 && d.scale > 0) {
+                            canvas.updateScale(
+                                d.scale / _panScale, d.localFocalPoint);
+                            _panScale = d.scale;
+                          }
+                        },
+                        onScaleStart: (_) => _panScale = 1,
+                        child: getBodyForMobile())
+                    : !inputModel.isPhysicalMouse.value
+                        ? RawTouchGestureDetectorRegion(
+                            ffi: gFFI, child: getBodyForMobile())
+                        : getBodyForMobile())),
         ValueListenableBuilder<int>(
             valueListenable: _toolbarRevision,
             builder: (_, revision, child) => Obx(() {
@@ -1172,6 +1189,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   peer.keyboard && !peer.viewOnly
                                       ? FloatingControlPad(ffi: gFFI)
                                       : const SizedBox.shrink())),
+                      ListenableBuilder(
+                          listenable: _pad,
+                          builder: (context, _) => _pad.panMode
+                              ? Align(
+                                  alignment: Alignment.topCenter,
+                                  child: FilledButton.icon(
+                                      onPressed: _pad.togglePan,
+                                      icon: const Icon(Icons.pan_tool_outlined),
+                                      label: const Text('结束移动画面')))
+                              : const SizedBox.shrink()),
                       ListenableBuilder(
                           listenable: _pad,
                           builder: (context, _) => _pad.enabled && !_pad.locked
@@ -1717,7 +1744,12 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
     final side = dock == 'left' || dock == 'right';
     final floating = dock == 'float';
     final double size = profile['size'], gap = profile['gap'];
-    final List rows = profile['rows'];
+    final rows = [
+      for (final List row in profile['rows'])
+        row
+            .where((k) => !const ['固定', '切换布局', '设置', '收起'].contains(k['key']))
+            .toList()
+    ];
     return Positioned.fill(child: LayoutBuilder(builder: (context, c) {
       final bounds = c.biggest;
       final width = side
@@ -1745,50 +1777,103 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
             right: dock == 'right' ? w : 0);
         widget.onHeight(insets);
         final canvas = gFFI.canvasModel;
-        final obstacle = (side || floating) && rect != null
-            ? rect.shift(-((context.findRenderObject() as RenderBox)
-                .localToGlobal(Offset.zero)))
-            : null;
-        final changed = canvas.panelBottom != insets.bottom ||
+        final obstacle =
+            (side || (floating && pad.overlayBehavior == 'avoid')) &&
+                    rect != null
+                ? rect.shift(-((context.findRenderObject() as RenderBox)
+                    .localToGlobal(Offset.zero)))
+                : null;
+        final measured = Size(bounds.width,
+            (bounds.height - insets.vertical).clamp(0.0, bounds.height));
+        final changed = canvas.mobileViewport != measured ||
+            canvas.panelBottom != insets.bottom ||
             canvas.floatingPanel != obstacle;
+        canvas.mobileViewport = measured;
         canvas.panelBottom = insets.bottom;
         canvas.floatingPanel = obstacle;
         gFFI.cursorModel.keyHelpToolsVisibilityChanged(
-            dock == 'top' ? rect : null, widget.keyboardIsVisible || visible);
+            dock == 'top' ? rect : null, widget.keyboardIsVisible);
         if (changed) canvas.mobileFocusCanvasCursor();
       });
       if (!visible) return const SizedBox.shrink();
-      final tools = [
-        if (floating)
+      final axis = side ? Axis.vertical : Axis.horizontal;
+      Widget tool(IconData icon, String label, VoidCallback tap,
+              {bool active = false, VoidCallback? hold}) =>
           GestureDetector(
-              onPanUpdate: (e) => setState(() => position = pos + e.delta),
-              child: const Icon(Icons.drag_indicator, color: Colors.white)),
-        IconButton(
-            padding: EdgeInsets.zero,
-            constraints: BoxConstraints.tightFor(width: size, height: size),
-            icon: Icon(collapsed ? Icons.expand_less : Icons.tune,
-                color: Colors.white, size: 17),
-            onPressed: () {
-              if (collapsed) {
-                setState(() => collapsed = false);
-              } else {
-                showKeyboardEditor(context, pad);
-              }
-            })
+              onLongPress: hold,
+              child: IconButton(
+                  tooltip: hold == null ? label : null,
+                  padding: EdgeInsets.zero,
+                  constraints: BoxConstraints.tightFor(width: 32, height: 32),
+                  icon: Icon(icon,
+                      size: 17,
+                      color: active ? const Color(0xffa8daff) : Colors.white),
+                  onPressed: tap));
+      final tools = [
+        if (collapsed)
+          tool(Icons.expand_less, '展开', () => setState(() => collapsed = false))
+        else ...[
+          tool(pinned ? Icons.push_pin : Icons.push_pin_outlined, '固定',
+              () => setState(() => pinned = !pinned),
+              active: pinned),
+          tool(Icons.swap_horiz, '切换布局', () => action('切换布局', data, slot),
+              hold: () async {
+            final List profiles = data['profiles'];
+            final index = await showModalBottomSheet<int>(
+                context: context,
+                builder: (ctx) => SafeArea(
+                        child: ListView(shrinkWrap: true, children: [
+                      for (var i = 0; i < profiles.length; i++)
+                        ListTile(
+                            title: Text(profiles[i]['name']),
+                            selected: i == data[slot],
+                            onTap: () => Navigator.pop(ctx, i))
+                    ])));
+            if (index != null && mounted) {
+              data[slot] = index;
+              await pad.saveLayouts(data);
+            }
+          }),
+          tool(Icons.tune, '设置', () => showKeyboardEditor(context, pad)),
+          tool(Icons.expand_more, '收起', () => setState(() => collapsed = true)),
+          if (floating)
+            GestureDetector(
+                onPanUpdate: (e) => setState(() => position = pos + e.delta),
+                child: const Icon(Icons.drag_indicator, color: Colors.white))
+        ]
       ];
-      Widget line(List items, bool first) => SingleChildScrollView(
-          scrollDirection: side ? Axis.vertical : Axis.horizontal,
-          child: Flex(
-              mainAxisSize: MainAxisSize.min,
-              direction: side ? Axis.vertical : Axis.horizontal,
-              children: [
-                if (first) ...tools,
-                for (final item in items)
-                  Padding(
-                      padding: EdgeInsets.only(
-                          right: side ? 0 : gap, bottom: side ? gap : 0),
-                      child: button(item, data, slot, size))
-              ]));
+      Widget line(List items, bool first) =>
+          LayoutBuilder(builder: (ctx, limits) {
+            final available = side ? limits.maxHeight : limits.maxWidth;
+            final extent = (tools.length * 32.0)
+                .clamp(0.0, collapsed ? available : available * 0.55);
+            return Flex(direction: axis, children: [
+              if (first)
+                SizedBox(
+                    width: side ? null : extent,
+                    height: side ? extent : null,
+                    child: SingleChildScrollView(
+                        scrollDirection: axis,
+                        child: Flex(
+                            mainAxisSize: MainAxisSize.min,
+                            direction: axis,
+                            children: tools))),
+              Expanded(
+                  child: SingleChildScrollView(
+                      scrollDirection: axis,
+                      child: Flex(
+                          mainAxisSize: MainAxisSize.min,
+                          direction: axis,
+                          children: [
+                            for (final item in items)
+                              Padding(
+                                  padding: EdgeInsets.only(
+                                      right: side ? 0 : gap,
+                                      bottom: side ? gap : 0),
+                                  child: button(item, data, slot, size))
+                          ])))
+            ]);
+          });
       final panel = Container(
           key: anchor,
           width: collapsed ? size + 8 : width,

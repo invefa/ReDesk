@@ -405,14 +405,37 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               key: ValueKey(slot),
               left: _positions[slot]!.dx,
               top: _positions[slot]!.dy,
-              child: _editable(
+              child: _fade(
                   slot,
-                  viewport,
-                  _isWheel(slot)
-                      ? _wheel(viewport)
-                      : _buildButton(slot, viewport))),
+                  _editable(
+                      slot,
+                      viewport,
+                      _isWheel(slot)
+                          ? _wheel(viewport)
+                          : _buildButton(slot, viewport)))),
       ]);
     }));
+  }
+
+  Widget _fade(int slot, Widget child) {
+    if (_settings.overlayBehavior != 'fade' || !_settings.locked) return child;
+    final cursor = widget.ffi.cursorModel;
+    final canvas = widget.ffi.canvasModel;
+    return AnimatedBuilder(
+        animation: Listenable.merge([cursor, canvas]),
+        child: child,
+        builder: (context, child) {
+          final point = cursor.getCursorViewportPosition(canvas.x, canvas.y);
+          final origin = _positions[slot];
+          if (origin == null) return child!;
+          final rect = origin & Size(_padButtonSize, _height(slot));
+          final active = _pressed.containsValue(slot) ||
+              (_isWheel(slot) && _wheelPointer != null);
+          return AnimatedOpacity(
+              duration: const Duration(milliseconds: 140),
+              opacity: !active && rect.inflate(8).contains(point) ? 0.35 : 1,
+              child: child);
+        });
   }
 
   void _resetWheel(PointerEvent event) {
