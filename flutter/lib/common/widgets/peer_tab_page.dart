@@ -90,6 +90,56 @@ class _PeerTabPageState extends State<PeerTabPage>
         bind.mainGetLocalOption(key: kOptionHideAbTagsPanel) == 'Y';
   }
 
+  double _direction = 1;
+  Future<void> _selectMobile(int tab) async {
+    final model = gFFI.peerTabModel;
+    if (tab == model.currentTab ||
+        model.multiSelectionMode ||
+        isOptionFixed(kOptionPeerTabIndex)) return;
+    final tabs = model.visibleEnabledOrderedIndexs;
+    _direction = tabs.indexOf(tab) > tabs.indexOf(model.currentTab) ? 1 : -1;
+    await handleTabSelection(tab);
+    await bind.setLocalFlutterOption(k: kOptionPeerTabIndex, v: tab.toString());
+  }
+
+  Widget _sortMenu(int tab) {
+    final parts = DeviceOrder.read(tab).split('|');
+    return PopupMenuButton<String>(
+        tooltip: '设备排序',
+        icon: const Icon(Icons.sort_rounded, size: 21),
+        onSelected: (v) async {
+          final next = parts.toList();
+          if (v == 'online' || v == 'reverse') {
+            if (!next.remove(v)) next.add(v);
+          } else {
+            next[0] = v;
+          }
+          await DeviceOrder.save(tab, next.join('|'));
+          if (mounted) setState(() {});
+        },
+        itemBuilder: (_) => [
+              for (final e in DeviceOrder.labels.entries)
+                if (e.key != 'recent' || tab == PeerTabIndex.recent.index)
+                  CheckedPopupMenuItem(
+                      value: e.key,
+                      checked: e.key == parts.first,
+                      height: 38,
+                      child: Text(e.value)),
+              const PopupMenuDivider(height: 8),
+              CheckedPopupMenuItem(
+                  value: 'reverse',
+                  checked: parts.contains('reverse'),
+                  height: 38,
+                  child: const Text('反向排列')),
+              if (parts.first != 'Status')
+                CheckedPopupMenuItem(
+                    value: 'online',
+                    checked: parts.contains('online'),
+                    height: 38,
+                    child: const Text('在线设备优先'))
+            ]);
+  }
+
   Future<void> handleTabSelection(int tabIndex) async {
     if (tabIndex < entries.length) {
       if (tabIndex != gFFI.peerTabModel.currentTab) {
@@ -123,6 +173,8 @@ class _PeerTabPageState extends State<PeerTabPage>
                     Expanded(
                         child: visibleContextMenuListener(
                             _createSwitchBar(context))),
+                    if (isMobile && !isOptionFixed(kOptionPeerSorting))
+                      _sortMenu(model.currentTab),
                     if (isMobile && !isOptionFixed(kOptionPeerCardUiType))
                       IconButton(
                           tooltip: '切换设备视图',
@@ -162,10 +214,6 @@ class _PeerTabPageState extends State<PeerTabPage>
                               model.setMultiSelectionMode(true);
                             } else if (v == 'tabs') {
                               mobileShowTabVisibilityMenu();
-                            } else {
-                              peerSort.value = v;
-                              await bind.setLocalFlutterOption(
-                                  k: kOptionPeerSorting, v: v);
                             }
                           },
                           itemBuilder: (_) => [
@@ -179,22 +227,6 @@ class _PeerTabPageState extends State<PeerTabPage>
                                     value: 'tabs',
                                     height: 40,
                                     child: Text('管理标签页')),
-                                if (model.currentTab !=
-                                        PeerTabIndex.recent.index &&
-                                    !isOptionFixed(kOptionPeerSorting)) ...[
-                                  const PopupMenuDivider(height: 8),
-                                  for (final v in PeerSortType.values)
-                                    PopupMenuItem(
-                                        value: v,
-                                        height: 40,
-                                        child: Row(children: [
-                                          Expanded(
-                                              child: Text(
-                                                  '按' + translate(v) + '排序')),
-                                          if (peerSort.value == v)
-                                            const Icon(Icons.check, size: 16)
-                                        ]))
-                                ]
                               ])
                     ] else if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
@@ -214,21 +246,56 @@ class _PeerTabPageState extends State<PeerTabPage>
     if (isMobile)
       return ListView(scrollDirection: Axis.horizontal, children: [
         for (final t in model.visibleEnabledOrderedIndexs)
-          Padding(padding:const EdgeInsetsDirectional.only(end:4),child:Material(color:Colors.transparent,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),clipBehavior:Clip.antiAlias,child:InkWell(
-              splashFactory:NoSplash.splashFactory,
-              highlightColor:Theme.of(context).colorScheme.primary.withOpacity(.09),
-              onLongPress: mobileShowTabVisibilityMenu,
-              onTap: isOptionFixed(kOptionPeerTabIndex)
-                  ? null
-                  : () async {
-                      await handleTabSelection(t);
-                      await bind.setLocalFlutterOption(
-                          k: kOptionPeerTabIndex, v: t.toString());
-                    },
-              child:Padding(padding:const EdgeInsets.symmetric(horizontal:7),child:Stack(alignment:Alignment.center,children:[
-                Text(model.tabTooltip(t).replaceFirst('最近访问过','最近访问'),style:TextStyle(fontWeight:model.currentTab==t?FontWeight.w600:FontWeight.w400,fontSize:14,color:model.currentTab==t?Theme.of(context).colorScheme.primary:Theme.of(context).hintColor)),
-                Positioned(left:0,right:0,bottom:2,child:AnimatedFractionallySizedBox(duration:const Duration(milliseconds:160),curve:Curves.easeOut,widthFactor:model.currentTab==t ? 0.7:0,child:Container(height:2.5,decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary,borderRadius:BorderRadius.circular(3)))))
-              ])))))
+          Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: Material(
+                  color: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withOpacity(.09),
+                      onLongPress: mobileShowTabVisibilityMenu,
+                      onTap: isOptionFixed(kOptionPeerTabIndex)
+                          ? null
+                          : () => _selectMobile(t),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          child: Stack(alignment: Alignment.center, children: [
+                            Text(
+                                model
+                                    .tabTooltip(t)
+                                    .replaceFirst('最近访问过', '最近访问'),
+                                style: TextStyle(
+                                    fontWeight: model.currentTab == t
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    fontSize: 14,
+                                    color: model.currentTab == t
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).hintColor)),
+                            Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 2,
+                                child: AnimatedFractionallySizedBox(
+                                    duration: const Duration(milliseconds: 160),
+                                    curve: Curves.easeOut,
+                                    widthFactor:
+                                        model.currentTab == t ? 0.7 : 0,
+                                    child: Container(
+                                        height: 2.5,
+                                        decoration: BoxDecoration(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary,
+                                            borderRadius:
+                                                BorderRadius.circular(3)))))
+                          ])))))
       ]);
     var counter = -1;
     return ReorderableListView(
@@ -296,6 +363,43 @@ class _PeerTabPageState extends State<PeerTabPage>
         });
         child = entries[0].widget;
       }
+    }
+    if (isMobile) {
+      final tabs = model.visibleEnabledOrderedIndexs;
+      child = GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            if (velocity.abs() < 100) return;
+            final next =
+                tabs.indexOf(model.currentTab) + (velocity < 0 ? 1 : -1);
+            if (next >= 0 && next < tabs.length) _selectMobile(tabs[next]);
+          },
+          child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 190),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (content, animation) => AnimatedBuilder(
+                  animation: animation,
+                  child: content,
+                  builder: (_, body) {
+                    final outgoing =
+                        animation.status == AnimationStatus.reverse;
+                    return IgnorePointer(
+                        ignoring: outgoing,
+                        child: Opacity(
+                            opacity: animation.value,
+                            child: Transform.translate(
+                                offset: Offset(
+                                    (outgoing ? -1 : 1) *
+                                        _direction *
+                                        14 *
+                                        (1 - animation.value),
+                                    0),
+                                child: body)));
+                  }),
+              child: KeyedSubtree(
+                  key: PageStorageKey<int>(model.currentTab), child: child)));
     }
     return Expanded(
         child: child.marginSymmetric(
@@ -368,7 +472,8 @@ class _PeerTabPageState extends State<PeerTabPage>
           children: [
             Expanded(child: Text(model.tabTooltip(i))),
             if (model.isVisibleEnabled[i])
-              Icon(Icons.check_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.check_rounded,
+                  size: 18, color: Theme.of(context).colorScheme.primary),
           ],
         ),
       ));

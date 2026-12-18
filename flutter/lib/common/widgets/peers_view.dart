@@ -35,6 +35,56 @@ class PeerSortType {
   ];
 }
 
+class DeviceOrder {
+  static const labels = {
+    'recent': '最近访问时间',
+    'name': '设备名称',
+    'Remote ID': '设备 ID',
+    'Remote Host': '主机名',
+    'Username': '用户名',
+    'platform': '操作系统',
+    'Status': '在线状态'
+  };
+  static final changes = 0.obs;
+  static final _cache = <int, String>{};
+  static String key(int tab) => 'mobile-peer-sort-$tab';
+  static String read(int tab) => _cache.putIfAbsent(tab, () {
+        final saved = bind.getLocalFlutterOption(k: key(tab));
+        if (saved.isNotEmpty) return saved;
+        if (tab == PeerTabIndex.recent.index) return 'recent';
+        if (PeerSortType.values.contains(peerSort.value)) return peerSort.value;
+        return tab == PeerTabIndex.lan.index ? 'name|online' : 'name';
+      });
+  static Future<void> save(int tab, String value) async {
+    _cache[tab] = value;
+    changes.value++;
+    await bind.setLocalFlutterOption(k: key(tab), v: value);
+  }
+
+  static List<Peer> apply(List<Peer> peers, String order) {
+    final parts = order.split('|');
+    String field(Peer p) => switch (parts.first) {
+          'name' => p.alias.isEmpty ? p.hostname : p.alias,
+          'Remote Host' => p.hostname,
+          'Username' => p.username,
+          'platform' => p.platform,
+          'Status' => p.online ? '0' : '1',
+          _ => p.getId().toString()
+        };
+    final rows = peers.indexed.toList();
+    rows.sort((a, b) {
+      if (parts.contains('online') && a.$2.online != b.$2.online)
+        return a.$2.online ? -1 : 1;
+      final cmp = parts.first == 'recent'
+          ? a.$1.compareTo(b.$1)
+          : field(a.$2).toLowerCase().compareTo(field(b.$2).toLowerCase());
+      if (cmp == 0) return a.$1.compareTo(b.$1);
+      return parts.contains('reverse') ? -cmp : cmp;
+    });
+    return [for (final row in rows) row.$2];
+  }
+}
+
 class LoadEvent {
   static const String recent = 'load_recent_peers';
   static const String favorite = 'load_fav_peers';
@@ -186,7 +236,9 @@ class _PeersViewState extends State<_PeersView>
       value: widget.peers,
       child: Consumer<Peers>(builder: (context, peers, child) {
         if (peers.peers.isEmpty) {
-          gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+          if (!isMobile ||
+              gFFI.peerTabModel.currentTab == widget.peerTabIndex.index)
+            gFFI.peerTabModel.setCurrentTabCachedPeers([]);
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -231,12 +283,19 @@ class _PeersViewState extends State<_PeersView>
   Widget _buildPeersView(Peers peers) {
     final updateEvent = peers.event;
     final body = ObxValue<RxList>((filters) {
+      final mobileOrder = isMobile && !isOptionFixed(kOptionPeerSorting);
+      if (mobileOrder) DeviceOrder.changes.value;
+      final order = mobileOrder
+          ? DeviceOrder.read(widget.peerTabIndex.index)
+          : filters[1].value;
       return FutureBuilder<List<Peer>>(
         builder: (context, snapshot) {
           if (snapshot.hasData) {
             var peers = snapshot.data!;
             if (peers.length > 1000) peers = peers.sublist(0, 1000);
-            gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
+            if (!isMobile ||
+                gFFI.peerTabModel.currentTab == widget.peerTabIndex.index)
+              gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
             buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(
                 key: ValueKey(_cardId(peer.id)),
@@ -317,7 +376,7 @@ class _PeersViewState extends State<_PeersView>
             );
           }
         },
-        future: matchPeers(filters[0].value, filters[1].value, peers.peers),
+        future: matchPeers(filters[0].value, order, List.of(peers.peers)),
       );
     }, obslist);
 
@@ -378,34 +437,37 @@ class _PeersViewState extends State<_PeersView>
       peers = peers.where((peer) => widget.peerFilter!(peer)).toList();
     }
 
-    // fallback to id sorting
-    if (!PeerSortType.values.contains(sortedBy)) {
-      sortedBy = PeerSortType.remoteId;
-      bind.setLocalFlutterOption(
-        k: kOptionPeerSorting,
-        v: sortedBy,
-      );
-    }
+    if (isMobile && !isOptionFixed(kOptionPeerSorting)) {
+      peers = DeviceOrder.apply(peers, sortedBy);
+    } else {
+      // fallback to id sorting
+      if (!PeerSortType.values.contains(sortedBy)) {
+        sortedBy = PeerSortType.remoteId;
+        bind.setLocalFlutterOption(
+          k: kOptionPeerSorting,
+          v: sortedBy,
+        );
+      }
 
-    if (widget.peers.loadEvent != LoadEvent.recent) {
-      switch (sortedBy) {
-        case PeerSortType.remoteId:
-          peers.sort((p1, p2) => p1.getId().compareTo(p2.getId()));
-          break;
-        case PeerSortType.remoteHost:
-          peers.sort((p1, p2) =>
-              p1.hostname.toLowerCase().compareTo(p2.hostname.toLowerCase()));
-          break;
-        case PeerSortType.username:
-          peers.sort((p1, p2) =>
-              p1.username.toLowerCase().compareTo(p2.username.toLowerCase()));
-          break;
-        case PeerSortType.status:
-          peers.sort((p1, p2) => p1.online ? -1 : 1);
-          break;
+      if (widget.peers.loadEvent != LoadEvent.recent) {
+        switch (sortedBy) {
+          case PeerSortType.remoteId:
+            peers.sort((p1, p2) => p1.getId().compareTo(p2.getId()));
+            break;
+          case PeerSortType.remoteHost:
+            peers.sort((p1, p2) =>
+                p1.hostname.toLowerCase().compareTo(p2.hostname.toLowerCase()));
+            break;
+          case PeerSortType.username:
+            peers.sort((p1, p2) =>
+                p1.username.toLowerCase().compareTo(p2.username.toLowerCase()));
+            break;
+          case PeerSortType.status:
+            peers.sort((p1, p2) => p1.online ? -1 : 1);
+            break;
+        }
       }
     }
-
     searchText = searchText.trim();
     if (searchText.isEmpty) {
       return peers;

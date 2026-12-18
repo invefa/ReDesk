@@ -543,6 +543,8 @@ class DialogTextField extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
                 obscureText: obscureText,
                 keyboardType: keyboardType,
                 inputFormatters: inputFormatters,
@@ -682,7 +684,7 @@ class DialogEmailCodeField extends ValidationField {
       readyCallback: readyCallback,
       helperText: translate('verification_tip'),
       onChanged: _onChanged,
-      keyboardType: TextInputType.visiblePassword,
+      keyboardType: isAndroid ? TextInputType.text : TextInputType.visiblePassword,
     );
   }
 
