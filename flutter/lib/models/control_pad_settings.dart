@@ -61,6 +61,21 @@ class ControlPadSettings extends ChangeNotifier {
   String Function(String key)? _reader;
   Future<void> Function(String key, String value)? _writer;
 
+  String freePan = 'keyboard';
+  bool compact = true;
+  bool focusInput = true;
+  Future<void> setFreePan(String v) =>
+      _apply('canvas-free-pan', v, () => freePan = v);
+  Future<void> setCompact(bool v) =>
+      _apply('toolbar-compact', v ? 'Y' : 'N', () => compact = v);
+  Future<void> setFocusInput(bool v) =>
+      _apply('focus-input', v ? 'Y' : 'N', () => focusInput = v);
+  final toolbarPositions = <bool, Offset>{};
+  Future<void> saveToolbar(bool wide, Offset p) => _apply('toolbar-point-$wide',
+      '${p.dx},${p.dy}', () => toolbarPositions[wide] = p);
+  Map<String, dynamic> layouts = {};
+  Future<void> saveLayouts(Map<String, dynamic> data) =>
+      _apply('keyboard-layouts', jsonEncode(data), () => layouts = data);
   bool locked = true;
   bool align = true;
   final custom = <int, String>{};
@@ -158,10 +173,23 @@ class ControlPadSettings extends ChangeNotifier {
   static bool validCommand(String value) =>
       kPadCommands.contains(value) ||
       const ['chat', 'resetCanvas'].contains(value) ||
-      RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*(?:[A-Z0-9]|F[1-9]|F1[0-2]|Esc|Tab|Enter|Space|Backspace|Del|Ins|Home|End|PgUp|PgDn|Left|Up|Down|Right)$')
+      RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*(?:[A-Z0-9]|F[1-9]|F1[0-9]|F2[0-4]|Numpad[0-9]|Esc|Tab|Enter|Space|Backspace|Del|Ins|Home|End|PgUp|PgDn|Left|Up|Down|Right)$')
           .hasMatch(value);
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
+    compact = read('toolbar-compact') != 'N';
+    focusInput = read('focus-input') != 'N';
+    final policy = read('canvas-free-pan');
+    freePan = ['off', 'always'].contains(policy) ? policy : 'keyboard';
+    toolbarPositions.clear();
+    for (final wide in [true, false]) {
+      final parts = read('toolbar-point-$wide').split(',');
+      if (parts.length != 2) continue;
+      final x = double.tryParse(parts.first);
+      final y = double.tryParse(parts.last);
+      if (x != null && y != null && x.isFinite && y.isFinite)
+        toolbarPositions[wide] = Offset(x.clamp(0, 1), y.clamp(0, 1));
+    }
     locked = read('pad-locked') != 'N';
     align = read('pad-align') != 'N';
     final mode = read('pad-keyboard');
@@ -177,6 +205,8 @@ class ControlPadSettings extends ChangeNotifier {
       }
     }
 
+    final stored = decode('keyboard-layouts');
+    layouts = stored is Map<String, dynamic> ? stored : {};
     final saved = decode('pad-custom');
     if (saved is Map) {
       for (final entry in saved.entries) {

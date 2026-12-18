@@ -1,3 +1,4 @@
+import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'dart:async';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
@@ -101,8 +102,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final _actionsKey = GlobalKey();
   final _chatKey = GlobalKey();
   final _pad = ControlPadSettings.instance;
-  final _panelHeight = ValueNotifier<double>(0);
-  void _panelChanged(double height) {
+  final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
+  void _panelChanged(EdgeInsets height) {
     if (mounted) _panelHeight.value = height;
   }
 
@@ -204,6 +205,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _toolbarSettings.addListener(_onToolbarSettingsChanged);
+    _pad.addListener(_onToolbarSettingsChanged);
     gFFI.ffiModel.updateEventListener(sessionId, widget.id);
     gFFI.start(
       widget.id,
@@ -275,6 +277,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _panelHeight.dispose();
     _toolbarRevision.dispose();
     _toolbarSettings.removeListener(_onToolbarSettingsChanged);
+    _pad.removeListener(_onToolbarSettingsChanged);
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
@@ -556,9 +559,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _openKeyboardUnlocked();
   }
 
-  void _openKeyboardUnlocked() {
+  void _openKeyboardUnlocked({bool forceIme = false}) {
     inputModel.keyboardInputAllowed = true;
-    if (_pad.keyboardMode == 'panel') {
+    if (!forceIme && _pad.keyboardMode == 'panel') {
       _updateToolbar(() => _showGestureHelp = !_showGestureHelp);
       return;
     }
@@ -751,138 +754,166 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (!isWeb && toolbar.showChat) buttons++;
     if (isAndroid && toolbar.showOrientation) buttons++;
     buttons += 2;
-    return (20 + buttons * 48.0).clamp(132.0, available).toDouble();
+    return (24 + buttons * (_pad.compact ? 36.0 : 48.0))
+        .clamp(0.0, available.abs())
+        .toDouble();
   }
 
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
     final toolbar = _toolbarSettings;
     final bar = BottomAppBar(
-      elevation: 10,
-      color: (toolbar.backgroundOverride ?? MyTheme.accent)
-          .withOpacity(toolbar.opacityFactor),
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                  children: <Widget>[
-                        IconButton(
-                          color: toolbar.iconColor,
-                          icon: Icon(Icons.clear),
-                          onPressed: () {
-                            clientClose(sessionId, gFFI);
-                          },
-                        ),
-                        if (toolbar.showDisplaySettings &&
-                            bind.mainGetBuildinOption(
-                                    key: kOptionHideToolbarDisplaySettings) !=
-                                'Y')
-                          IconButton(
-                            color: toolbar.iconColor,
-                            icon: Icon(Icons.tv),
-                            onPressed: () {
-                              setState(() => _showEdit = false);
-                              showOptions(
-                                  context, widget.id, gFFI.dialogManager);
-                            },
-                          )
-                      ] +
-                      (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
-                          ? []
-                          : gFFI.ffiModel.isPeerAndroid
-                              ? [
-                                  if (toolbar.showKeyboard)
-                                    IconButton(
-                                        color: toolbar.iconColor,
-                                        icon: Icon(Icons.keyboard),
-                                        onPressed: openKeyboard),
-                                  if (toolbar.showInputMode)
-                                    IconButton(
-                                      color: toolbar.iconColor,
-                                      icon: const Icon(Icons.build),
-                                      onPressed: () => gFFI.dialogManager
-                                          .toggleMobileActionsOverlay(
-                                              ffi: gFFI),
-                                    )
-                                ]
-                              : [
-                                  if (toolbar.showKeyboard)
-                                    IconButton(
-                                        color: toolbar.iconColor,
-                                        icon: Icon(Icons.keyboard),
-                                        onPressed: openKeyboard),
-                                  if (toolbar.showInputMode &&
-                                      bind.mainGetBuildinOption(
-                                              key:
-                                                  kOptionHideToolbarKeyboardSettings) !=
-                                          'Y')
-                                    IconButton(
-                                      color: toolbar.iconColor,
-                                      icon: Icon(gFFI.ffiModel.touchMode
-                                          ? Icons.touch_app
-                                          : Icons.mouse),
-                                      tooltip: '控制按钮',
-                                      onPressed: () async {
-                                        await showSessionControls(
-                                            context, gFFI);
-                                        _updateToolbar(() {});
-                                      },
-                                    ),
-                                ]) +
-                      (isWeb
-                          ? []
-                          : <Widget>[
-                              if (toolbar.showChat)
-                                futureBuilder(
-                                    future: gFFI.invokeMethod("get_value",
-                                        "KEY_IS_SUPPORT_VOICE_CALL"),
-                                    hasData: (isSupportVoiceCall) => IconButton(
-                                          key: _chatKey,
+        height: _pad.compact ? 40 : 58,
+        padding: EdgeInsets.zero,
+        elevation: 10,
+        color: (toolbar.backgroundOverride ?? MyTheme.accent)
+            .withOpacity(toolbar.opacityFactor),
+        child: Theme(
+          data: Theme.of(context).copyWith(
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity:
+                  _pad.compact ? VisualDensity.compact : VisualDensity.standard,
+              iconButtonTheme: IconButtonThemeData(
+                  style: IconButton.styleFrom(
+                      iconSize: _pad.compact ? 19 : 24,
+                      padding: EdgeInsets.zero,
+                      fixedSize: Size.square(_pad.compact ? 36 : 48),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap))),
+          child: Row(
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              if (toolbar.floatingToolbar)
+                const SizedBox(
+                    width: 24,
+                    child: Icon(Icons.drag_indicator,
+                        size: 18, color: Colors.white70)),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                      children: <Widget>[
+                            IconButton(
+                              color: toolbar.iconColor,
+                              icon: Icon(Icons.clear),
+                              onPressed: () {
+                                clientClose(sessionId, gFFI);
+                              },
+                            ),
+                            if (toolbar.showDisplaySettings &&
+                                bind.mainGetBuildinOption(
+                                        key:
+                                            kOptionHideToolbarDisplaySettings) !=
+                                    'Y')
+                              IconButton(
+                                color: toolbar.iconColor,
+                                icon: Icon(Icons.tv),
+                                onPressed: () {
+                                  setState(() => _showEdit = false);
+                                  showOptions(
+                                      context, widget.id, gFFI.dialogManager);
+                                },
+                              )
+                          ] +
+                          (isWebDesktop ||
+                                  ffiModel.viewOnly ||
+                                  !ffiModel.keyboard
+                              ? []
+                              : gFFI.ffiModel.isPeerAndroid
+                                  ? [
+                                      if (toolbar.showKeyboard)
+                                        IconButton(
+                                            color: toolbar.iconColor,
+                                            icon: Icon(Icons.keyboard),
+                                            onPressed: openKeyboard),
+                                      if (toolbar.showInputMode)
+                                        IconButton(
                                           color: toolbar.iconColor,
-                                          icon: isAndroid && isSupportVoiceCall
-                                              ? SvgPicture.asset(
-                                                  'assets/chat.svg',
-                                                  colorFilter: ColorFilter.mode(
-                                                      toolbar.iconColor,
-                                                      BlendMode.srcIn))
-                                              : Icon(Icons.message),
-                                          onPressed: () => isAndroid &&
-                                                  isSupportVoiceCall
-                                              ? showChatOptions(widget.id)
-                                              : onPressedTextChat(widget.id),
-                                        ))
-                            ]) +
-                      [
-                        if (isAndroid && toolbar.showOrientation)
-                          const RemoteOrientationButton(),
-                        IconButton(
-                          color: toolbar.iconColor,
-                          key: _actionsKey,
-                          icon: Icon(Icons.more_vert),
-                          onPressed: () {
-                            setState(() => _showEdit = false);
-                            showActions(widget.id);
+                                          icon: const Icon(Icons.build),
+                                          onPressed: () => gFFI.dialogManager
+                                              .toggleMobileActionsOverlay(
+                                                  ffi: gFFI),
+                                        )
+                                    ]
+                                  : [
+                                      if (toolbar.showKeyboard)
+                                        IconButton(
+                                            color: toolbar.iconColor,
+                                            icon: Icon(Icons.keyboard),
+                                            onPressed: openKeyboard),
+                                      if (toolbar.showInputMode &&
+                                          bind.mainGetBuildinOption(
+                                                  key:
+                                                      kOptionHideToolbarKeyboardSettings) !=
+                                              'Y')
+                                        IconButton(
+                                          color: toolbar.iconColor,
+                                          icon: Icon(gFFI.ffiModel.touchMode
+                                              ? Icons.touch_app
+                                              : Icons.mouse),
+                                          tooltip: '控制按钮',
+                                          onPressed: () async {
+                                            await showSessionControls(
+                                                context, gFFI);
+                                            _updateToolbar(() {});
+                                          },
+                                        ),
+                                    ]) +
+                          (isWeb
+                              ? []
+                              : <Widget>[
+                                  if (toolbar.showChat)
+                                    futureBuilder(
+                                        future: gFFI.invokeMethod("get_value",
+                                            "KEY_IS_SUPPORT_VOICE_CALL"),
+                                        hasData: (isSupportVoiceCall) =>
+                                            IconButton(
+                                              key: _chatKey,
+                                              color: toolbar.iconColor,
+                                              icon: isAndroid &&
+                                                      isSupportVoiceCall
+                                                  ? SvgPicture.asset(
+                                                      'assets/chat.svg',
+                                                      colorFilter:
+                                                          ColorFilter.mode(
+                                                              toolbar.iconColor,
+                                                              BlendMode.srcIn))
+                                                  : Icon(Icons.message),
+                                              onPressed: () => isAndroid &&
+                                                      isSupportVoiceCall
+                                                  ? showChatOptions(widget.id)
+                                                  : onPressedTextChat(
+                                                      widget.id),
+                                            ))
+                                ]) +
+                          [
+                            if (isAndroid && toolbar.showOrientation)
+                              const RemoteOrientationButton(),
+                            IconButton(
+                              color: toolbar.iconColor,
+                              key: _actionsKey,
+                              icon: Icon(Icons.more_vert),
+                              onPressed: () {
+                                setState(() => _showEdit = false);
+                                showActions(widget.id);
+                              },
+                            ),
+                          ]),
+                ),
+              ),
+              Obx(() => IconButton(
+                    color: toolbar.iconColor,
+                    icon: Icon(Icons.expand_more),
+                    onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
+                        ? null
+                        : () {
+                            _updateToolbar(() => _showBar = !_showBar);
                           },
-                        ),
-                      ]),
-            ),
+                  )),
+            ],
           ),
-          Obx(() => IconButton(
-                color: toolbar.iconColor,
-                icon: Icon(Icons.expand_more),
-                onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
-                    ? null
-                    : () {
-                        _updateToolbar(() => _showBar = !_showBar);
-                      },
-              )),
-        ],
-      ),
-    );
+        ));
     return bar;
   }
 
@@ -900,9 +931,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Offset _floatingSavedPosition(
       ToolbarSettings toolbar, ({Offset min, Offset max}) range) {
+    final saved = _pad.toolbarPositions[
+        MediaQuery.orientationOf(context) == Orientation.landscape];
     return Offset(
-      range.min.dx + toolbar.floatingXFrac * (range.max.dx - range.min.dx),
-      range.min.dy + toolbar.floatingYFrac * (range.max.dy - range.min.dy),
+      range.min.dx +
+          (saved?.dx ?? toolbar.floatingXFrac) * (range.max.dx - range.min.dx),
+      range.min.dy +
+          (saved?.dy ?? toolbar.floatingYFrac) * (range.max.dy - range.min.dy),
     );
   }
 
@@ -931,19 +966,22 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               : current.dy,
     );
     _updateToolbar(() => _floatingDragPosition = null);
-    await toolbar.setFloatingPosition(
-      range.max.dx > range.min.dx
-          ? (snapped.dx - range.min.dx) / (range.max.dx - range.min.dx)
-          : 0.5,
-      range.max.dy > range.min.dy
-          ? (snapped.dy - range.min.dy) / (range.max.dy - range.min.dy)
-          : 0.5,
-    );
+    await _pad.saveToolbar(
+        MediaQuery.orientationOf(context) == Orientation.landscape,
+        Offset(
+          range.max.dx > range.min.dx
+              ? (snapped.dx - range.min.dx) / (range.max.dx - range.min.dx)
+              : 0.5,
+          range.max.dy > range.min.dy
+              ? (snapped.dy - range.min.dy) / (range.max.dy - range.min.dy)
+              : 0.5,
+        ));
+    _updateToolbar(() {});
   }
 
   Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
-    const size = 48.0;
-    const item = Size.square(size);
+    final size = _pad.compact ? 38.0 : 48.0;
+    final item = Size.square(size);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
@@ -951,7 +989,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _syncFloatingOverlay(
         (position +
                 Offset(media.padding.left,
-                    media.padding.top + _panelHeight.value)) &
+                    media.padding.top + _panelHeight.value.top)) &
             item,
         media.size);
     final color = Color.alphaBlend(
@@ -1019,14 +1057,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     }
     final barWidth =
         _floatingToolbarWidth(viewport.width - 24, toolbar, ffiModel);
-    const barHeight = 58.0;
+    final barHeight = _pad.compact ? 40.0 : 58.0;
     final item = Size(barWidth, barHeight);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     final screen = MediaQuery.of(context).size;
     final origin = Offset(MediaQuery.of(context).padding.left,
-        MediaQuery.of(context).padding.top + _panelHeight.value);
+        MediaQuery.of(context).padding.top + _panelHeight.value.top);
     _syncFloatingOverlay(
         Rect.fromLTWH(position.dx + origin.dx, position.dy + origin.dy,
             barWidth, barHeight),
@@ -1108,6 +1146,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       gFFI.chatModel.softKeyboardRequested.value;
                   return KeyHelpTools(
                       onHeight: _panelChanged,
+                      onIme: () => _openKeyboardUnlocked(forceIme: true),
                       keyboardIsVisible:
                           keyboardVisibilityController.isVisible &&
                               (_showEdit || chatKeyboardRequested),
@@ -1119,10 +1158,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             ffi: gFFI,
           ),
         Positioned.fill(
-            child: ValueListenableBuilder<double>(
+            child: ValueListenableBuilder<EdgeInsets>(
                 valueListenable: _panelHeight,
                 builder: (context, height, _) => Padding(
-                    padding: EdgeInsets.only(top: height),
+                    padding: height,
                     child: Stack(children: [
                       ListenableBuilder(
                           listenable: _pad,
@@ -1420,247 +1459,371 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 }
 
 class KeyHelpTools extends StatefulWidget {
-  final bool keyboardIsVisible;
-  final bool showGestureHelp;
-  final ValueChanged<double>? onHeight;
-
-  /// need to show by external request, etc [keyboardIsVisible] or [changeTouchMode]
-  bool get requestShow => keyboardIsVisible || showGestureHelp;
-
-  KeyHelpTools(
+  const KeyHelpTools(
       {required this.keyboardIsVisible,
       required this.showGestureHelp,
-      this.onHeight});
-
+      required this.onHeight,
+      required this.onIme});
+  final bool keyboardIsVisible, showGestureHelp;
+  final ValueChanged<EdgeInsets> onHeight;
+  final VoidCallback onIme;
   @override
   State<KeyHelpTools> createState() => _KeyHelpToolsState();
 }
 
-class _KeyHelpToolsState extends State<KeyHelpTools> {
-  var _more = false;
-  var _fn = false;
-  var _pin = false;
-  bool _compact = false;
-  final _key = GlobalKey();
-
-  InputModel get inputModel => gFFI.inputModel;
-
-  Widget wrap(String text, void Function() onPressed,
-      {bool? active, IconData? icon}) {
-    return TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: Size(0, 0),
-          padding: EdgeInsets.symmetric(vertical: 10, horizontal: 9.75),
-          //adds padding inside the button
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          //limits the touch area to the button area
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(5.0),
-          ),
-          backgroundColor: active == true ? MyTheme.accent80 : null,
-        ),
-        child: icon != null
-            ? Icon(icon, size: 14, color: Colors.white)
-            : Text(translate(text),
-                style: TextStyle(color: Colors.white, fontSize: 11)),
-        onPressed: onPressed);
+class _KeyHelpToolsState extends State<KeyHelpTools>
+    with WidgetsBindingObserver {
+  final pad = ControlPadSettings.instance;
+  final anchor = GlobalKey();
+  final timers = <int, Timer>{};
+  final held = <int, String>{};
+  final starts = <int, Offset>{};
+  final repeated = <int>{};
+  final once = <String>{};
+  final locked = <String>{};
+  final last = <String, DateTime>{};
+  bool collapsed = false, pinned = false;
+  Offset position = const Offset(12, 12);
+  InputModel get input => gFFI.inputModel;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
   }
 
-  _updateRect() {
-    RenderObject? renderObject = _key.currentContext?.findRenderObject();
-    if (renderObject == null) {
-      return;
-    }
-    if (renderObject is RenderBox) {
-      final size = renderObject.size;
-      widget.onHeight?.call(size.height);
-      Offset pos = renderObject.localToGlobal(Offset.zero);
-      gFFI.cursorModel.keyHelpToolsVisibilityChanged(
-          Rect.fromLTWH(pos.dx, pos.dy, size.width, size.height),
-          widget.keyboardIsVisible);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    release();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      release();
+      if (mounted) setState(() {});
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final keyboard = HardwareKeyboard.instance;
-    // Keep touch selections visible without physical modifiers opening the bar.
-    final hasTouchModifier = (inputModel.ctrl && !keyboard.isControlPressed) ||
-        (inputModel.alt && !keyboard.isAltPressed) ||
-        (inputModel.shift && !keyboard.isShiftPressed) ||
-        (inputModel.command && !keyboard.isMetaPressed);
-    final pad = ControlPadSettings.instance;
-    if ((!_pin && !hasTouchModifier && !widget.requestShow) ||
-        (widget.keyboardIsVisible && pad.keyboardMode == 'ime')) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onHeight?.call(0);
-      });
-      gFFI.cursorModel
-          .keyHelpToolsVisibilityChanged(null, widget.keyboardIsVisible);
-      return Offstage();
-    }
-    final size = MediaQuery.of(context).size;
+  void didUpdateWidget(KeyHelpTools old) {
+    super.didUpdateWidget(old);
+    if (!visible) release();
+  }
 
-    final pi = gFFI.ffiModel.pi;
-    final isMac = pi.platform == kPeerPlatformMacOS;
-    final isWin = pi.platform == kPeerPlatformWindows;
-    final isLinux = pi.platform == kPeerPlatformLinux;
-    final modifiers = <Widget>[
-      wrap('Ctrl ', () {
-        setState(() => inputModel.ctrl = !inputModel.ctrl);
-      }, active: inputModel.ctrl),
-      wrap(' Alt ', () {
-        setState(() => inputModel.alt = !inputModel.alt);
-      }, active: inputModel.alt),
-      wrap('Shift', () {
-        setState(() => inputModel.shift = !inputModel.shift);
-      }, active: inputModel.shift),
-      wrap(isMac ? ' Cmd ' : ' Win ', () {
-        setState(() => inputModel.command = !inputModel.command);
-      }, active: inputModel.command),
-    ];
-    final keys = <Widget>[
-      wrap(
-          ' Fn ',
-          () => setState(
-                () {
-                  _fn = !_fn;
-                  if (_fn) {
-                    _more = false;
-                  }
-                },
-              ),
-          active: _fn),
-      wrap(
-          '',
-          () => setState(
-                () => _pin = !_pin,
-              ),
-          active: _pin,
-          icon: Icons.push_pin),
-      wrap(
-          ' ... ',
-          () => setState(
-                () {
-                  _more = !_more;
-                  if (_more) {
-                    _fn = false;
-                  }
-                },
-              ),
-          active: _more),
-    ];
-    final fn = <Widget>[
-      SizedBox(width: 9999),
-    ];
-    for (var i = 1; i <= 12; ++i) {
-      final name = 'F$i';
-      fn.add(wrap(name, () {
-        inputModel.inputKey('VK_$name');
-      }));
+  bool get visible =>
+      pinned ||
+      widget.showGestureHelp ||
+      (widget.keyboardIsVisible && pad.keyboardMode != 'ime');
+  void modifier(String key, bool value) {
+    switch (key) {
+      case 'Ctrl':
+        input.ctrl = value;
+        break;
+      case 'Alt':
+        input.alt = value;
+        break;
+      case 'Shift':
+        input.shift = value;
+        break;
+      case 'Win':
+        input.command = value;
+        break;
     }
-    final more = <Widget>[
-      SizedBox(width: 9999),
-      wrap('Esc', () {
-        inputModel.inputKey('VK_ESCAPE');
-      }),
-      wrap('Tab', () {
-        inputModel.inputKey('VK_TAB');
-      }),
-      wrap('Home', () {
-        inputModel.inputKey('VK_HOME');
-      }),
-      wrap('End', () {
-        inputModel.inputKey('VK_END');
-      }),
-      wrap('Ins', () {
-        inputModel.inputKey('VK_INSERT');
-      }),
-      wrap('Del', () {
-        inputModel.inputKey('VK_DELETE');
-      }),
-      wrap('PgUp', () {
-        inputModel.inputKey('VK_PRIOR');
-      }),
-      wrap('PgDn', () {
-        inputModel.inputKey('VK_NEXT');
-      }),
-      // to-do: support PrtScr on Mac
-      if (isWin || isLinux)
-        wrap('PrtScr', () {
-          inputModel.inputKey('VK_SNAPSHOT');
-        }),
-      if (isWin || isLinux)
-        wrap('ScrollLock', () {
-          inputModel.inputKey('VK_SCROLL');
-        }),
-      if (isWin || isLinux)
-        wrap('Pause', () {
-          inputModel.inputKey('VK_PAUSE');
-        }),
-      if (isWin || isLinux)
-        // Maybe it's better to call it "Menu"
-        // https://en.wikipedia.org/wiki/Menu_key
-        wrap('Menu', () {
-          inputModel.inputKey('Apps');
-        }),
-      wrap('Enter', () {
-        inputModel.inputKey('VK_ENTER');
-      }),
-      SizedBox(width: 9999),
-      wrap('', () {
-        inputModel.inputKey('VK_LEFT');
-      }, icon: Icons.keyboard_arrow_left),
-      wrap('', () {
-        inputModel.inputKey('VK_UP');
-      }, icon: Icons.keyboard_arrow_up),
-      wrap('', () {
-        inputModel.inputKey('VK_DOWN');
-      }, icon: Icons.keyboard_arrow_down),
-      wrap('', () {
-        inputModel.inputKey('VK_RIGHT');
-      }, icon: Icons.keyboard_arrow_right),
-      wrap(isMac ? 'Cmd+C' : 'Ctrl+C', () {
-        sendPrompt(isMac, 'VK_C');
-      }),
-      wrap(isMac ? 'Cmd+V' : 'Ctrl+V', () {
-        sendPrompt(isMac, 'VK_V');
-      }),
-      wrap(isMac ? 'Cmd+S' : 'Ctrl+S', () {
-        sendPrompt(isMac, 'VK_S');
-      }),
-    ];
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _updateRect();
-    });
-    final wide = size.width > size.height;
-    final children = [
-      wrap('', () => setState(() => _compact = !_compact),
-          icon: _compact ? Icons.unfold_more : Icons.unfold_less),
-      if (!_compact) ...[
-        wrap('', () async {
-          await showSessionControls(context, gFFI, keyboard: true);
-          if (mounted) setState(() {});
-        }, icon: Icons.tune),
-        ...modifiers,
-        ...keys,
-        for (final key in pad.keys) wrap(key, () => inputModel.sendPadKey(key)),
-        if (_fn) ...fn.whereType<TextButton>(),
-        if (_more) ...more.whereType<TextButton>()
-      ]
-    ];
-    return Container(
-        key: _key,
-        color: const Color(0xE620262E),
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: wide || _compact
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: children))
-            : ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: size.height * 0.24),
-                child: SingleChildScrollView(
-                    child: Wrap(spacing: 4, children: children))));
+  }
+
+  void release() {
+    for (final t in timers.values) {
+      t.cancel();
+    }
+    timers.clear();
+    for (final p in held.keys.toList()) {
+      up(p, true);
+    }
+    for (final k in {...once, ...locked}) {
+      modifier(k, false);
+    }
+    once.clear();
+    locked.clear();
+    last.clear();
+  }
+
+  void up(int id, bool cancelled) {
+    starts.remove(id);
+    repeated.remove(id);
+    final timer = timers.remove(id);
+    final short = timer?.isActive ?? false;
+    timer?.cancel();
+    final key = held.remove(id);
+    if (key == null) return;
+    if (panelModifiers.contains(key)) {
+      if (short && !cancelled) {
+        final now = DateTime.now();
+        if (locked.remove(key)) {
+          once.remove(key);
+        } else if (now.difference(last[key] ?? DateTime(2000)).inMilliseconds <
+            350) {
+          locked.add(key);
+          once.remove(key);
+        } else {
+          once.add(key);
+        }
+        last[key] = now;
+      }
+      modifier(key, once.contains(key) || locked.contains(key));
+    } else if (['left', 'right', 'middle'].contains(key)) {
+      input.releasePadButton(mouse(key));
+      padMouseHeld[input] =
+          held.values.any((v) => ['left', 'right', 'middle'].contains(v));
+    }
+  }
+
+  MouseButtons mouse(String k) => k == 'left'
+      ? MouseButtons.left
+      : k == 'right'
+          ? MouseButtons.right
+          : MouseButtons.wheel;
+  void action(String key, Map data, String slot) {
+    switch (key) {
+      case '切换布局':
+        data[slot] = (data[slot] + 1) % data['profiles'].length;
+        pad.saveLayouts(Map<String, dynamic>.from(data));
+        break;
+      case '设置':
+        showKeyboardEditor(context, pad);
+        break;
+      case '固定':
+        pinned = !pinned;
+        break;
+      case '收起':
+        collapsed = true;
+        break;
+      case '输入法':
+        widget.onIme();
+        break;
+      case 'resetCanvas':
+        gFFI.shortcutModel.onTriggered(kShortcutActionResetCanvas);
+        break;
+      case 'chat':
+        gFFI.shortcutModel.onTriggered(kShortcutActionToggleChat);
+        break;
+      case 'doubleClick':
+        input.tap(MouseButtons.left);
+        input.tap(MouseButtons.left);
+        break;
+      case 'scrollUp':
+      case 'scrollDown':
+        input.scroll(key == 'scrollUp' ? 1 : -1);
+        break;
+      case 'scrollLeft':
+      case 'scrollRight':
+        input.scroll(0, x: key == 'scrollLeft' ? -1 : 1);
+        break;
+      default:
+        input.sendPadKey(key);
+    }
+    for (final k in once) {
+      if (!held.containsValue(k)) modifier(k, false);
+    }
+    once.clear();
+  }
+
+  Widget button(Map item, Map data, String slot, double size) {
+    final String key = item['key'];
+    final active = held.containsValue(key) ||
+        once.contains(key) ||
+        locked.contains(key) ||
+        (key == '固定' && pinned);
+    if (key == '空白' || key == '分隔线')
+      return SizedBox(
+          width: size * item['width'],
+          height: size,
+          child: key == '空白'
+              ? null
+              : const VerticalDivider(color: Colors.white38));
+    return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          final id = e.pointer;
+          starts[id] = e.position;
+          held[id] = key;
+          if (panelModifiers.contains(key)) {
+            modifier(key, true);
+            timers[id] = Timer(const Duration(milliseconds: 320), () {});
+          } else if (['left', 'middle', 'right'].contains(key)) {
+            padMouseHeld[input] = true;
+            input.sendMouse('down', mouse(key));
+          } else {
+            if (item['repeat'] == true &&
+                ControlPadSettings.validCommand(key) &&
+                !['chat', 'resetCanvas'].contains(key)) {
+              timers[id] = Timer(const Duration(milliseconds: 380), () {
+                repeated.add(id);
+                action(key, data, slot);
+                timers[id] = Timer.periodic(const Duration(milliseconds: 65),
+                    (_) => action(key, data, slot));
+              });
+            }
+          }
+          setState(() {});
+        },
+        onPointerMove: (e) {
+          final origin = starts[e.pointer];
+          if (origin != null &&
+              (e.position - origin).distance > 10 &&
+              !['left', 'middle', 'right'].contains(key))
+            setState(() => up(e.pointer, true));
+        },
+        onPointerUp: (e) {
+          if (held.containsKey(e.pointer) &&
+              !repeated.contains(e.pointer) &&
+              !panelModifiers.contains(key) &&
+              !['left', 'middle', 'right'].contains(key))
+            action(key, data, slot);
+          if (mounted) setState(() => up(e.pointer, false));
+        },
+        onPointerCancel: (e) => setState(() => up(e.pointer, true)),
+        child: Container(
+            height: size,
+            width: size * item['width'],
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                color: locked.contains(key)
+                    ? Colors.orange.shade800
+                    : active
+                        ? Colors.blue.shade700
+                        : Colors.white12),
+            child: panelIcons[item['icon']] != null
+                ? Icon(panelIcons[item['icon']], size: 17, color: Colors.white)
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(item['label'],
+                        style: const TextStyle(
+                            fontSize: 13, color: Colors.white)))));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = panelData(pad);
+    final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final slot = panelSlot(data, wide);
+    final Map profile = data['profiles'][data[slot]];
+    final dock = profile['dock'];
+    final side = dock == 'left' || dock == 'right';
+    final floating = dock == 'float';
+    final double size = profile['size'], gap = profile['gap'];
+    final List rows = profile['rows'];
+    return Positioned.fill(child: LayoutBuilder(builder: (context, c) {
+      final bounds = c.biggest;
+      final width = side
+          ? size + 8
+          : floating
+              ? bounds.width * 0.74
+              : bounds.width;
+      final height = side
+          ? bounds.height
+          : (bounds.height * 0.44)
+              .clamp(0.0, (size + gap) * (wide ? 1 : 3) + 8);
+      final pos = Offset(position.dx.clamp(0.0, bounds.width - width),
+          position.dy.clamp(0.0, bounds.height - height));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final box = anchor.currentContext?.findRenderObject() as RenderBox?;
+        final rect =
+            box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+        final h = rect?.height ?? 0;
+        final w = rect?.width ?? 0;
+        final insets = EdgeInsets.only(
+            top: dock == 'top' ? h : 0,
+            bottom: dock == 'bottom' ? h : 0,
+            left: dock == 'left' ? w : 0,
+            right: dock == 'right' ? w : 0);
+        widget.onHeight(insets);
+        final canvas = gFFI.canvasModel;
+        final obstacle = (side || floating) && rect != null
+            ? rect.shift(-((context.findRenderObject() as RenderBox)
+                .localToGlobal(Offset.zero)))
+            : null;
+        final changed = canvas.panelBottom != insets.bottom ||
+            canvas.floatingPanel != obstacle;
+        canvas.panelBottom = insets.bottom;
+        canvas.floatingPanel = obstacle;
+        gFFI.cursorModel.keyHelpToolsVisibilityChanged(
+            dock == 'top' ? rect : null, widget.keyboardIsVisible || visible);
+        if (changed) canvas.mobileFocusCanvasCursor();
+      });
+      if (!visible) return const SizedBox.shrink();
+      final tools = [
+        if (floating)
+          GestureDetector(
+              onPanUpdate: (e) => setState(() => position = pos + e.delta),
+              child: const Icon(Icons.drag_indicator, color: Colors.white)),
+        IconButton(
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(width: size, height: size),
+            icon: Icon(collapsed ? Icons.expand_less : Icons.tune,
+                color: Colors.white, size: 17),
+            onPressed: () {
+              if (collapsed) {
+                setState(() => collapsed = false);
+              } else {
+                showKeyboardEditor(context, pad);
+              }
+            })
+      ];
+      Widget line(List items, bool first) => SingleChildScrollView(
+          scrollDirection: side ? Axis.vertical : Axis.horizontal,
+          child: Flex(
+              mainAxisSize: MainAxisSize.min,
+              direction: side ? Axis.vertical : Axis.horizontal,
+              children: [
+                if (first) ...tools,
+                for (final item in items)
+                  Padding(
+                      padding: EdgeInsets.only(
+                          right: side ? 0 : gap, bottom: side ? gap : 0),
+                      child: button(item, data, slot, size))
+              ]));
+      final panel = Container(
+          key: anchor,
+          width: collapsed ? size + 8 : width,
+          constraints: BoxConstraints(maxHeight: height),
+          padding: const EdgeInsets.all(4),
+          color: const Color(0xff20262e).withOpacity(profile['opacity']),
+          child: side || wide || collapsed || rows.isEmpty
+              ? line(
+                  collapsed ? [] : rows.expand((r) => r as List).toList(), true)
+              : SingleChildScrollView(
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                      for (var i = 0; i < rows.length; i++)
+                        Padding(
+                            padding: EdgeInsets.only(
+                                bottom: i == rows.length - 1 ? 0 : gap),
+                            child: line(rows[i], i == 0))
+                    ])));
+      return Stack(children: [
+        Positioned(
+            left: floating
+                ? pos.dx
+                : dock == 'right'
+                    ? null
+                    : 0,
+            right: dock == 'right' ? 0 : null,
+            top: floating
+                ? pos.dy
+                : dock == 'bottom'
+                    ? null
+                    : 0,
+            bottom: dock == 'bottom' ? 0 : null,
+            child: panel)
+      ]);
+    }));
   }
 }
 
@@ -2027,21 +2190,6 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
       });
     },
   );
-}
-
-void sendPrompt(bool isMac, String key) {
-  final old = isMac ? gFFI.inputModel.command : gFFI.inputModel.ctrl;
-  if (isMac) {
-    gFFI.inputModel.command = true;
-  } else {
-    gFFI.inputModel.ctrl = true;
-  }
-  gFFI.inputModel.inputKey(key);
-  if (isMac) {
-    gFFI.inputModel.command = old;
-  } else {
-    gFFI.inputModel.ctrl = old;
-  }
 }
 
 class FABLocation extends FloatingActionButtonLocation {

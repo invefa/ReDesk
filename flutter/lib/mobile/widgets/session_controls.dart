@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+
 import '../../models/control_pad_settings.dart';
 import '../../models/model.dart';
+
+part 'keyboard_editor.dart';
 
 const _labels = {
   'left': '左键',
@@ -34,7 +38,8 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
     'Up',
     'Down',
     'Right',
-    for (var i = 1; i <= 12; i++) 'F$i',
+    for (var i = 1; i <= 24; i++) 'F$i',
+    for (var i = 0; i < 10; i++) 'Numpad$i',
     ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('')
   ];
   return showModalBottomSheet<String>(
@@ -45,13 +50,44 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
           builder: (context, refresh) => FractionallySizedBox(
               heightFactor: 0.85,
               child: ListView(padding: const EdgeInsets.all(16), children: [
-                if (!keyboard)
+                if (keyboard)
                   Wrap(spacing: 6, children: [
-                    for (final e in _labels.entries)
+                    for (final k in [
+                      'Ctrl',
+                      'Alt',
+                      'Shift',
+                      'Win',
+                      '空白',
+                      '分隔线',
+                      '切换布局',
+                      '收起',
+                      '输入法',
+                      '固定',
+                      '设置',
+                      'PrtScr',
+                      'Pause',
+                      'ScrollLock',
+                      'Menu',
+                      '[',
+                      ']',
+                      '{',
+                      '}',
+                      ';',
+                      '/',
+                      ',',
+                      '.'
+                    ])
+                      ActionChip(
+                          label: Text(k),
+                          onPressed: () => Navigator.pop(context, k))
+                  ]),
+                Wrap(spacing: 6, children: [
+                  for (final e in _labels.entries)
+                    if (!keyboard || e.key != 'dragLock')
                       ActionChip(
                           label: Text(e.value),
                           onPressed: () => Navigator.pop(context, e.key))
-                  ]),
+                ]),
                 const ListTile(
                     title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
                 Wrap(spacing: 6, children: [
@@ -81,6 +117,10 @@ Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
 Future<void> showSessionControls(BuildContext context, FFI ffi,
     {bool keyboard = false}) async {
   final pad = ControlPadSettings.instance;
+  if (keyboard) {
+    await showKeyboardEditor(context, pad);
+    return;
+  }
   await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -96,24 +136,16 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                   final command =
                       await _chooseAction(context, keyboard: keyboard);
                   if (command == null) return;
-                  if (keyboard) {
-                    final keys = List.of(pad.keys);
-                    if (id == null) {
-                      keys.add(command);
-                    } else {
-                      keys[id] = command;
-                    }
-                    await pad.setKeys(keys);
-                  } else if (id != null && id < 6) {
+                  if (id != null && id < 6) {
                     await pad.setCommand(id, command);
                   } else {
                     await pad.editButton(id, command);
                   }
                 }
 
-                final actions = keyboard
-                    ? pad.keys.asMap()
-                    : {for (final id in pad.slots) id: pad.commandAt(id)};
+                final actions = {
+                  for (final id in pad.slots) id: pad.commandAt(id)
+                };
                 final visibility = [
                   pad.showLeft,
                   pad.showRight,
@@ -139,7 +171,38 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                           trailing: IconButton(
                               icon: const Icon(Icons.done),
                               onPressed: () => Navigator.pop(context))),
-                      if (!keyboard) ...[
+                      if (keyboard)
+                        Wrap(spacing: 6, children: [
+                          for (final k in [
+                            'Ctrl',
+                            'Alt',
+                            'Shift',
+                            'Win',
+                            '空白',
+                            '分隔线',
+                            '切换布局',
+                            '收起',
+                            '输入法',
+                            '固定',
+                            '设置',
+                            'PrtScr',
+                            'Pause',
+                            'ScrollLock',
+                            'Menu',
+                            '[',
+                            ']',
+                            '{',
+                            '}',
+                            ';',
+                            '/',
+                            ',',
+                            '.'
+                          ])
+                            ActionChip(
+                                label: Text(k),
+                                onPressed: () => Navigator.pop(context, k))
+                        ]),
+                      ...[
                         SwitchListTile(
                             title: const Text('触控模式'),
                             value: ffi.ffiModel.touchMode,
@@ -171,21 +234,29 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                             title: const Text('电脑按键与输入方式'),
                             onTap: () => showSessionControls(context, ffi,
                                 keyboard: true)),
-                      ] else ...[
-                        for (final entry in const {
-                          'both': '手机输入法和电脑按键',
-                          'ime': '仅手机输入法',
-                          'panel': '仅电脑按键'
-                        }.entries)
-                          RadioListTile<String>(
-                              title: Text(entry.value),
-                              value: entry.key,
-                              groupValue: pad.keyboardMode,
-                              onChanged: (v) => pad.setKeyboardMode(v!)),
+                        SwitchListTile(
+                            title: const Text('紧凑工具栏'),
+                            value: pad.compact,
+                            onChanged: pad.setCompact),
                         ListTile(
-                            title: const Text('恢复默认按键'),
-                            onTap: () =>
-                                pad.setKeys(ControlPadSettings.defaultKeys)),
+                            title: const Text('画面自由移动'),
+                            trailing: DropdownButton<String>(
+                                value: pad.freePan,
+                                items: [
+                                  for (final item in const {
+                                    'off': '关闭',
+                                    'keyboard': '键盘展开时',
+                                    'always': '始终开启'
+                                  }.entries)
+                                    DropdownMenuItem(
+                                        value: item.key,
+                                        child: Text(item.value))
+                                ],
+                                onChanged: (v) => pad.setFreePan(v!))),
+                        SwitchListTile(
+                            title: const Text('展开键盘时定位鼠标'),
+                            value: pad.focusInput,
+                            onChanged: pad.setFocusInput),
                       ],
                       const Divider(),
                       ListTile(
@@ -201,31 +272,10 @@ Future<void> showSessionControls(BuildContext context, FFI ffi,
                                 ? Switch(
                                     value: visibility[e.key],
                                     onChanged: toggles[e.key])
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                        if (keyboard && e.key > 0)
-                                          IconButton(
-                                              icon: const Icon(
-                                                  Icons.arrow_upward),
-                                              onPressed: () {
-                                                final keys = List.of(pad.keys);
-                                                keys.insert(e.key - 1,
-                                                    keys.removeAt(e.key));
-                                                pad.setKeys(keys);
-                                              }),
-                                        IconButton(
-                                            icon: const Icon(
-                                                Icons.delete_outline),
-                                            onPressed: () {
-                                              if (keyboard) {
-                                                pad.setKeys(List.of(pad.keys)
-                                                  ..removeAt(e.key));
-                                              } else {
-                                                pad.editButton(e.key, null);
-                                              }
-                                            })
-                                      ])),
+                                : IconButton(
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: () =>
+                                        pad.editButton(e.key, null))),
                     ]);
               })));
 }

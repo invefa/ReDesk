@@ -26,7 +26,15 @@ Offset clampCanvasOffsetToViewport({
   required Size viewport,
   required Size scaledContent,
   required Offset offset,
+  bool free = false,
 }) {
+  if (free && !viewport.isEmpty && !scaledContent.isEmpty) {
+    return Offset(
+        offset.dx.clamp(
+            viewport.width / 2 - scaledContent.width, viewport.width / 2),
+        offset.dy.clamp(
+            viewport.height / 2 - scaledContent.height, viewport.height / 2));
+  }
   if (viewport.isEmpty || scaledContent.isEmpty) return offset;
   return Offset(
     _clampCanvasAxis(viewport.width, scaledContent.width, offset.dx),

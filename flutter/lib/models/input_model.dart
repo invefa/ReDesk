@@ -1459,17 +1459,28 @@ class InputModel {
       'Del': 'DELETE',
       'Ins': 'INSERT',
       'Space': 'SPACE',
+      'PrtScr': 'SNAPSHOT',
+      'ScrollLock': 'SCROLL',
+      '/': 'SLASH',
+      ';': 'SEMICOLON',
+      '[': 'LBRACKET',
+      ']': 'RBRACKET',
+      '{': 'LBRACKET',
+      '}': 'RBRACKET',
+      ',': 'COMMA',
+      '.': 'PERIOD',
       'Backspace': 'BACK'
     };
     final key = names[parts.last] ?? parts.last.toUpperCase();
     bind.sessionInputKey(
         sessionId: sessionId,
-        name: 'VK_$key',
+        name: chord == 'Menu' ? 'Apps' : 'VK_$key',
         down: false,
         press: true,
         ctrl: ctrl || parts.contains('Ctrl'),
         alt: alt || parts.contains('Alt'),
-        shift: shift || parts.contains('Shift'),
+        shift:
+            shift || parts.contains('Shift') || ['{', '}'].contains(parts.last),
         command: command || parts.contains('Win'));
   }
 

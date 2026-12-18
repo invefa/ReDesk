@@ -4,6 +4,18 @@ import 'package:flutter_hbb/models/pointer_follow_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('free movement allows positive offsets and keeps content reachable', () {
+    for (final height in [120.0, 600.0]) {
+      Offset clamp(double y) => clampCanvasOffsetToViewport(
+          viewport: const Size(400, 200),
+          scaledContent: Size(400, height),
+          offset: Offset(0, y),
+          free: true);
+      expect(clamp(65).dy, 65);
+      expect(clamp(500).dy, 100);
+      expect(clamp(-900).dy, 100 - height);
+    }
+  });
   test('fit scale keeps the complete content inside the viewport', () {
     const viewport = Size(1280, 2640);
     const content = Size(1280, 800);

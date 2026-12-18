@@ -1,3 +1,4 @@
+import 'control_pad_settings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -2283,6 +2284,17 @@ class CanvasModel with ChangeNotifier {
   bool _bumpMouseIsWorking = true;
   ViewStyle _lastViewStyle = ViewStyle.defaultViewStyle();
 
+  bool _manualPan = false;
+  bool _focusInput = false;
+  bool get freePan {
+    final mode = ControlPadSettings.instance.freePan;
+    return mode == 'always' ||
+        (mode == 'keyboard' &&
+            parent.target?.cursorModel.lastKeyboardIsVisible == true);
+  }
+
+  double panelBottom = 0;
+  Rect? floatingPanel;
   Timer? _timerMobileFocusCanvasCursor;
   Timer? _timerMobileRestoreCanvasOffset;
   Offset? _offsetBeforeMobileSoftKeyboard;
@@ -2361,7 +2373,7 @@ class CanvasModel with ChangeNotifier {
       w = w - mediaData.padding.left - mediaData.padding.right;
       // Vertically, subtract the bottom keyboard inset (viewInsets.bottom) and any
       // bottom overlay (e.g. key-help tools) so the canvas is not covered.
-      h = h - mediaData.viewInsets.bottom - getAdjustY();
+      h = h - mediaData.viewInsets.bottom - getAdjustY() - panelBottom;
       // Orientation-specific handling:
       //  - Portrait: additionally subtract top padding (e.g. status bar / notch)
       //  - Landscape: does not subtract mediaData.padding.top/bottom (home indicator auto-hides)
@@ -2734,6 +2746,8 @@ class CanvasModel with ChangeNotifier {
   panX(double dx) {
     _x += dx;
     if (isMobile) {
+      _manualPan = true;
+      _focusInput = false;
       _clampCanvasOffset();
       isMobileCanvasChanged = true;
     }
@@ -2752,6 +2766,8 @@ class CanvasModel with ChangeNotifier {
   panY(double dy) {
     _y += dy;
     if (isMobile) {
+      _manualPan = true;
+      _focusInput = false;
       _clampCanvasOffset();
       isMobileCanvasChanged = true;
     }
@@ -2768,6 +2784,7 @@ class CanvasModel with ChangeNotifier {
       viewport: _size,
       scaledContent: scaledContent,
       offset: Offset(_x, _y),
+      free: freePan,
     );
     if (next.dx == _x && next.dy == _y) return;
     _x = next.dx;
@@ -2793,6 +2810,8 @@ class CanvasModel with ChangeNotifier {
     // _y_2 = focalPoint.dy - adjust - (focalPoint.dy - _y_1 - adjust) / s1 * s2
     _y = focalPoint.dy - adjust - (focalPoint.dy - _y - adjust) / s * _scale;
     if (isMobile) {
+      _manualPan = true;
+      _focusInput = false;
       _clampCanvasOffset();
       if (PointerFollowSettings.instance.effectiveInset > 0) {
         _keepCursorWithinFollowZone();
@@ -2823,6 +2842,10 @@ class CanvasModel with ChangeNotifier {
     _scale = 1.0;
     _locked = false;
     _lastViewStyle = ViewStyle.defaultViewStyle();
+    _manualPan = false;
+    _focusInput = false;
+    panelBottom = 0;
+    floatingPanel = null;
     _timerMobileFocusCanvasCursor?.cancel();
     _timerMobileRestoreCanvasOffset?.cancel();
     _offsetBeforeMobileSoftKeyboard = null;
@@ -2850,12 +2873,18 @@ class CanvasModel with ChangeNotifier {
     _timerMobileFocusCanvasCursor =
         Timer(Duration(milliseconds: 100), () async {
       updateSize();
-      _keepCursorWithinFollowZone();
+      if (_manualPan) {
+        _clampCanvasOffset();
+      } else {
+        _keepCursorWithinFollowZone();
+      }
       notifyListeners();
     });
   }
 
   void saveMobileOffsetBeforeSoftKeyboard() {
+    _manualPan = false;
+    _focusInput = ControlPadSettings.instance.focusInput;
     _timerMobileRestoreCanvasOffset?.cancel();
     _offsetBeforeMobileSoftKeyboard = Offset(_x, _y);
     _scaleBeforeMobileSoftKeyboard = _scale;
@@ -2864,12 +2893,14 @@ class CanvasModel with ChangeNotifier {
   void restoreMobileOffsetAfterSoftKeyboard() {
     _timerMobileRestoreCanvasOffset?.cancel();
     _timerMobileFocusCanvasCursor?.cancel();
+    _focusInput = false;
     final targetOffset = _offsetBeforeMobileSoftKeyboard;
     final targetScale = _scaleBeforeMobileSoftKeyboard;
     if (targetOffset == null || targetScale == null || isMobileCanvasChanged) {
       return;
     }
     _timerMobileRestoreCanvasOffset = Timer(Duration(milliseconds: 100), () {
+      if (isMobileCanvasChanged || _manualPan) return;
       updateSize();
       _x = targetOffset.dx;
       _y = targetOffset.dy;
@@ -2882,6 +2913,11 @@ class CanvasModel with ChangeNotifier {
 
   // mobile only
   void _keepCursorWithinFollowZone({bool notify = false}) {
+    if (notify) {
+      _manualPan = false;
+      _focusInput = false;
+    }
+    if (_manualPan) return;
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
     final overlay = SessionOverlayState.instance;
@@ -2923,11 +2959,20 @@ class CanvasModel with ChangeNotifier {
     );
     var nextX = clamped.dx;
     var nextY = clamped.dy;
+    if (_focusInput && keyboard)
+      nextY = _y + _size.height * 0.45 - cursorPosition.dy;
     if (minX < 0) nextX = nextX.clamp(minX, 0.0);
-    if (minY < 0) nextY = nextY.clamp(minY, 0.0);
+    if (freePan) {
+      nextY = nextY.clamp(minY - _size.height / 2, _size.height / 2);
+    } else if (minY < 0) {
+      nextY = nextY.clamp(minY, 0.0);
+    } else {
+      nextY = minY / 2;
+    }
     final adjust = getAdjustY();
     final obstacles = [
-      for (final rect in blocked) rect,
+      ...blocked,
+      if (floatingPanel != null) floatingPanel!,
       if (overlay.toolbarRect != null)
         overlay.toolbarRect!.translate(
             -MediaQueryData.fromView(ui.window).padding.left,
