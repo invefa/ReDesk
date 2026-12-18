@@ -51,7 +51,7 @@ const _zhGestureLabels = <String, String>{
   'Not generated yet': '尚未生成',
   'Control pad': '悬浮控制盘',
   'Floating control pad': '悬浮控制盘开关',
-  'Drag the panel header to reposition it; it snaps to the nearest screen edge.': '拖动面板标题栏可调整位置，松手后吸附到最近的屏幕边缘。',
+  'Drag buttons to move them. Swipe the scroll bar to scroll or hold it to reposition. Portrait and landscape positions are saved separately.': '拖动按钮调整位置。滑动滚动条滚屏，长按后可移动滚动条。横竖屏位置分别保存。',
   'Left click button': '左键按钮',
   'Right click button': '右键按钮',
   'Middle click button': '中键按钮',

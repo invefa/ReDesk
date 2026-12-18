@@ -1403,11 +1403,16 @@ class InputModel {
   }
 
   /// Send scroll event with horizontal distance [x] and vertical distance [y].
-  Future<void> scroll(int y, {int x = 0}) async {
+  Future<void> scroll(int y, {int x = 0}) => _sendScrollEvent('wheel', y, x);
+
+  Future<void> scrollTrackpadDelta(int y, {int x = 0}) =>
+      _sendScrollEvent('trackpad', y, x);
+
+  Future<void> _sendScrollEvent(String type, int y, int x) async {
     if (isViewCamera) return;
     final evt = <String, dynamic>{
       'id': id,
-      'type': 'wheel',
+      'type': type,
       'y': y.toString(),
     };
     if (x != 0) {

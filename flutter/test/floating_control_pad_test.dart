@@ -32,6 +32,8 @@ class _Input extends Fake implements InputModel {
 class _FfiModel extends Fake implements FfiModel {
   @override
   bool get isPeerAndroid => false;
+  @override
+  bool get isPeerWindows => false;
 }
 
 class _Cursor extends Fake implements CursorModel {
@@ -76,9 +78,9 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.ads_click));
-    await tester.tap(find.byIcon(Icons.mouse));
-    await tester.tap(find.byIcon(Icons.swipe_vertical));
+    await tester.tap(find.byKey(const ValueKey('mouse-left')));
+    await tester.tap(find.byKey(const ValueKey('mouse-right')));
+    await tester.tap(find.byKey(const ValueKey('mouse-middle')));
     await tester.pump();
     expect(ffi.input.taps,
         [MouseButtons.left, MouseButtons.right, MouseButtons.wheel]);
@@ -118,12 +120,13 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.byIcon(Icons.ads_click), findsOneWidget);
+    expect(find.byKey(const ValueKey('mouse-left')), findsOneWidget);
     final otherBefore = settings.buttonPositionAt(1);
-    final before = tester.getTopLeft(find.byIcon(Icons.ads_click));
-    await tester.drag(find.byIcon(Icons.ads_click), const Offset(-150, 35));
+    final before = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
+    await tester.drag(
+        find.byKey(const ValueKey('mouse-left')), const Offset(-150, 35));
     await tester.pump();
-    final after = tester.getTopLeft(find.byIcon(Icons.ads_click));
+    final after = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
     expect(after.dx, lessThan(before.dx));
     expect(after.dy, greaterThan(before.dy));
     expect(settings.buttonPositionAt(0).dx, lessThan(1));
@@ -158,10 +161,60 @@ void main() {
     ));
     await tester.pump();
     expect((ffi.cursorModel as _Cursor).rects, isNotEmpty);
-    await tester.tap(find.byIcon(Icons.ads_click));
+    await tester.tap(find.byKey(const ValueKey('mouse-left')));
     await tester.pump();
     expect(canvasPointerDown, 0);
     expect(ffi.input.taps, [MouseButtons.left]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'rotation separates the wheel, preserves positions and scrolls both ways',
+      (tester) async {
+    final store = _Store();
+    final settings = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write);
+    await settings.setEnabled(true);
+    await settings.setButtonPosition(0, 0.8, 0.45);
+    await settings.setButtonPosition(1, 0.8, 0.45);
+    final ffi = _Ffi();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(360, 780);
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    final left = find.byKey(const ValueKey('mouse-left'));
+    final initial = tester.getCenter(left);
+    for (final size in [
+      const Size(360, 780),
+      const Size(780, 360),
+      const Size(600, 260)
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final rects = (ffi.cursorModel as _Cursor).rects;
+      expect(rects, hasLength(5));
+      for (final r in rects) {
+        expect(r.intersect(Offset.zero & size), r);
+        expect(
+            rects.where((other) => other != r && r.overlaps(other)), isEmpty);
+      }
+    }
+    final wheel = find.bySemanticsLabel('Scroll');
+    expect(tester.getCenter(wheel).dx, lessThan(100));
+    await tester.drag(wheel, const Offset(0, -50));
+    await tester.pump();
+    expect(ffi.input.scrolls.last, greaterThan(0));
+    await tester.drag(wheel, const Offset(0, 50));
+    await tester.pump();
+    expect(ffi.input.scrolls.last, lessThan(0));
+    await tester.drag(left, const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    expect(store.values.containsKey('pad-landscape-position-0'), isTrue);
+    tester.view.physicalSize = const Size(360, 780);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(left), initial);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -197,8 +250,8 @@ void main() {
     int redAt(int x, int y) => bytes![(y * 400 + x) * 4];
     expect(redAt(4, 4), 0xF4);
     expect(redAt(200, 700), 0xF4);
-    final center = tester.getCenter(find.byIcon(Icons.ads_click));
-    final buttonRed = redAt(center.dx.round(), center.dy.round());
+    final center = tester.getCenter(find.byKey(const ValueKey('mouse-left')));
+    final buttonRed = redAt(center.dx.round(), center.dy.round() + 5);
     expect(buttonRed, lessThan(80));
     await tester.pumpWidget(const SizedBox());
   });

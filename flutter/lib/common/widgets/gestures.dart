@@ -40,6 +40,39 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
   var _currentState = GestureState.none;
   Timer? _debounceTimer;
 
+  final _points = <int, Offset>{};
+  List<Offset> _anchor = [];
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerDownEvent || event is PointerMoveEvent) {
+      _points[event.pointer] = event.position;
+      if (event is PointerDownEvent) _anchor = _points.values.toList();
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _points.remove(event.pointer);
+      _anchor = _points.values.toList();
+    }
+    super.handleEvent(event);
+  }
+
+  double pinchRatio(double tolerance) {
+    if (_points.length != 2 || _anchor.length != 2) return 1;
+    final first = _points.values.first;
+    final last = _points.values.last;
+    final a = first - _anchor.first;
+    final b = last - _anchor.last;
+    final before = (_anchor.first - _anchor.last).distance;
+    final after = (first - last).distance;
+    final delta = (after - before).abs();
+    final parallel = a.dx * b.dx + a.dy * b.dy > 0;
+    if (parallel && (a + b).distance >= 16) _anchor = [first, last];
+    if (parallel || before < 1 || after < 1) return 1;
+    if (delta < (before * tolerance / 4).clamp(3.0, 10.0)) return 1;
+    // A paired update arrives as two independent pointer events.
+    if ((a.distance < 1 || b.distance < 1) && delta < 18) return 1;
+    return after / before;
+  }
+
   void _init() {
     debugPrint("CustomTouchGestureRecognizer init");
     // onStart = (d) {};
@@ -165,6 +198,7 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
       DragUpdateDetails(
           globalPosition: d.focalPoint,
           localPosition: d.localFocalPoint,
+          sourceTimeStamp: d.sourceTimeStamp,
           delta: d.focalPointDelta);
 
   DragEndDetails _getDragEndDetails(ScaleEndDetails d) =>
@@ -181,6 +215,7 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
 
   @override
   void rejectGesture(int pointer) {
+    _points.remove(pointer);
     super.rejectGesture(pointer);
     switch (_currentState) {
       case GestureState.oneFingerPan:

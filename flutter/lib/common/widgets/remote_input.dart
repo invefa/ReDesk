@@ -100,9 +100,9 @@ class _RawTouchGestureDetectorRegionState
       ScrollGestureAccumulator();
   double _scale = 1;
   _TwoFingerMode _twoFingerMode = _TwoFingerMode.undecided;
-  double _twoFingerScaleRatio = 1;
+
   Offset _twoFingerDelta = Offset.zero;
-  Timer? _twoFingerDecideTimer;
+
   Timer? _scrollFlingTimer;
   Duration? _lastScrollStamp;
   double _smoothedScrollSpeed = 0;
@@ -516,10 +516,11 @@ class _RawTouchGestureDetectorRegionState
     _stopScrollFling();
     _lastScrollStamp = null;
     _smoothedScrollSpeed = 0;
-    _twoFingerDecideTimer?.cancel();
-    _twoFingerMode = _TwoFingerMode.undecided;
-    _twoFingerScaleRatio = 1;
+    _scale = 1;
+
     _twoFingerDelta = Offset.zero;
+    _twoFingerMode = _TwoFingerMode.undecided;
+    _scrollAccumulator.reset();
     if (isNotTouchBasedDevice()) {
       return;
     }
@@ -529,7 +530,8 @@ class _RawTouchGestureDetectorRegionState
     }
   }
 
-  onTwoFingerScaleUpdate(ScaleUpdateDetails d) async {
+  onTwoFingerScaleUpdate(
+      ScaleUpdateDetails d, CustomTouchGestureRecognizer recognizer) async {
     if (isNotTouchBasedDevice()) {
       return;
     }
@@ -549,27 +551,33 @@ class _RawTouchGestureDetectorRegionState
         !isWebDesktop &&
         gestureSettings.scrollFingerCount == 2 &&
         gestureSettings.canvasGesturesEnabled;
-    if (dualTwoFinger) {
-      if (_twoFingerMode == _TwoFingerMode.undecided) {
-        final scaleDelta = _scale == 0 ? 1.0 : d.scale / _scale;
+    if (d.scale <= 0 || !d.scale.isFinite) return;
+    if (dualTwoFinger && _twoFingerMode != _TwoFingerMode.zoom) {
+      final deciding = _twoFingerMode == _TwoFingerMode.undecided;
+      _twoFingerDelta += d.focalPointDelta;
+      final pinch = recognizer.pinchRatio(gestureSettings.scrollTolerance);
+      if (pinch != 1) {
+        _twoFingerMode = _TwoFingerMode.zoom;
+        _scrollAccumulator.reset();
+        ffi.canvasModel.updateScale(pinch, d.focalPoint);
         _scale = d.scale;
-        _twoFingerScaleRatio *= scaleDelta;
-        _twoFingerDelta += d.focalPointDelta;
-        await _resolveTwoFingerMode(d.focalPoint);
+        ffi.canvasModel.panX(_twoFingerDelta.dx);
+        ffi.canvasModel.panY(_twoFingerDelta.dy);
         return;
       }
-      if (_twoFingerMode == _TwoFingerMode.scroll) {
-        final speed = _trackScrollSpeed(d.focalPointDelta, d.sourceTimeStamp);
-        final step = _scrollAccumulator.add(
-          d.focalPointDelta,
-          axis: gestureSettings.scrollAxis,
-          sensitivity: _adaptiveSensitivity(speed),
-          invert: gestureSettings.scrollInverted,
-        );
-        if (step != null) await inputModel.scroll(step.y, x: step.x);
+      if (deciding &&
+          _twoFingerDelta.distance < gestureSettings.scrollStartDistance)
         return;
+      final delta = _twoFingerDelta;
+      _twoFingerDelta = Offset.zero;
+      _twoFingerMode = _TwoFingerMode.scroll;
+      if (deciding) {
+        _touchModePanStarted = false;
+        if (handleTouch)
+          unawaited(inputModel.sendMouse('up', MouseButtons.left));
       }
-      if (_twoFingerMode == _TwoFingerMode.undecided) return;
+      await _sendScroll(delta, _trackScrollSpeed(delta, d.sourceTimeStamp));
+      return;
     }
     if (isWebDesktop || (isDesktop && !isMobile)) {
       final scale = ((d.scale - _scale) * 1000).toInt();
@@ -597,11 +605,9 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     final endedScrolling = _twoFingerMode == _TwoFingerMode.scroll;
-    _twoFingerDecideTimer?.cancel();
-    _twoFingerDecideTimer = null;
     _twoFingerMode = _TwoFingerMode.undecided;
     _twoFingerDelta = Offset.zero;
-    _twoFingerScaleRatio = 1;
+
     if (endedScrolling) {
       _scale = 1;
       final velocity = d.velocity.pixelsPerSecond;
@@ -626,45 +632,21 @@ class _RawTouchGestureDetectorRegionState
     }
   }
 
-  Future<void> _resolveTwoFingerMode(Offset focalPoint,
-      {bool confirmedZoom = false}) async {
-    if (!mounted || _twoFingerMode != _TwoFingerMode.undecided) return;
-    final ratioDeviation = (_twoFingerScaleRatio - 1).abs();
-    final travel = _twoFingerDelta.distance;
-    final tolerance = gestureSettings.scrollTolerance;
-    final startDistance = gestureSettings.scrollStartDistance;
-    if (travel < startDistance && ratioDeviation <= tolerance) return;
-    final pinchDominates = ratioDeviation > tolerance && travel < startDistance;
-    if (pinchDominates) {
-      if (!confirmedZoom) {
-        _twoFingerDecideTimer ??= Timer(const Duration(milliseconds: 18), () {
-          _twoFingerDecideTimer = null;
-          _resolveTwoFingerMode(focalPoint, confirmedZoom: true);
-        });
-        return;
-      }
-      _twoFingerDecideTimer?.cancel();
-      _twoFingerDecideTimer = null;
-      _twoFingerMode = _TwoFingerMode.zoom;
-      ffi.canvasModel.updateScale(_twoFingerScaleRatio, focalPoint);
-      ffi.canvasModel.panX(_twoFingerDelta.dx);
-      ffi.canvasModel.panY(_twoFingerDelta.dy);
+  Future<void> _sendScroll(Offset delta, double speed) async {
+    final precise = ffiModel.isPeerWindows;
+    final step = _scrollAccumulator.add(
+      delta,
+      axis: gestureSettings.scrollAxis,
+      sensitivity: _adaptiveSensitivity(speed),
+      invert: gestureSettings.scrollInverted,
+      unitsPerNotch: precise ? 120 : 1,
+    );
+    if (step == null) return;
+    if (precise) {
+      await inputModel.scrollTrackpadDelta(step.y, x: step.x);
     } else {
-      _twoFingerDecideTimer?.cancel();
-      _twoFingerDecideTimer = null;
-      _twoFingerMode = _TwoFingerMode.scroll;
-      _touchModePanStarted = false;
-      if (handleTouch) await inputModel.sendMouse('up', MouseButtons.left);
-      final step = _scrollAccumulator.add(
-        _twoFingerDelta,
-        axis: gestureSettings.scrollAxis,
-        sensitivity: gestureSettings.scrollSensitivity,
-        invert: gestureSettings.scrollInverted,
-      );
-      if (step != null) await inputModel.scroll(step.y, x: step.x);
+      await inputModel.scroll(step.y, x: step.x);
     }
-    _twoFingerDelta = Offset.zero;
-    _twoFingerScaleRatio = 1;
   }
 
   Future<void> onScrollDragStart(DragStartDetails d) async {
@@ -684,15 +666,7 @@ class _RawTouchGestureDetectorRegionState
   Future<void> onScrollDragUpdate(DragUpdateDetails d) async {
     if (ffi.ffiModel.isPeerAndroid) return;
     final speed = _trackScrollSpeed(d.delta, d.sourceTimeStamp);
-    final step = _scrollAccumulator.add(
-      d.delta,
-      axis: gestureSettings.scrollAxis,
-      sensitivity: _adaptiveSensitivity(speed),
-      invert: gestureSettings.scrollInverted,
-    );
-    if (step != null) {
-      await inputModel.scroll(step.y, x: step.x);
-    }
+    await _sendScroll(d.delta, speed);
   }
 
   void onScrollDragEnd(DragEndDetails d) {
@@ -717,7 +691,7 @@ class _RawTouchGestureDetectorRegionState
   double _adaptiveSensitivity(double speed) {
     final base = gestureSettings.scrollSensitivity;
     if (!gestureSettings.velocityScrollEnabled) return base;
-    return (base * (0.75 + speed / 1200)).clamp(0.5, 3.0).toDouble();
+    return (base * (1 + speed / 1500)).clamp(0.5, 3.0).toDouble();
   }
 
   void _stopScrollFling() {
@@ -739,15 +713,7 @@ class _RawTouchGestureDetectorRegionState
         _scrollFlingTimer = null;
         return;
       }
-      final step = _scrollAccumulator.add(
-        velocity * 0.016,
-        axis: gestureSettings.scrollAxis,
-        sensitivity: _adaptiveSensitivity(velocity.distance),
-        invert: gestureSettings.scrollInverted,
-      );
-      if (step != null) {
-        unawaited(inputModel.scroll(step.y, x: step.x));
-      }
+      unawaited(_sendScroll(velocity * 0.016, velocity.distance));
     });
   }
 
@@ -805,7 +771,8 @@ class _RawTouchGestureDetectorRegionState
           ..onOneFingerPanEnd = onOneFingerPanEnd
           ..onOneFingerPanCancel = onOneFingerPanCancel
           ..onTwoFingerScaleStart = onTwoFingerScaleStart
-          ..onTwoFingerScaleUpdate = onTwoFingerScaleUpdate
+          ..onTwoFingerScaleUpdate =
+              ((d) => onTwoFingerScaleUpdate(d, instance))
           ..onTwoFingerScaleEnd = onTwoFingerScaleEnd
           ..scrollFingerCount = settings.scrollFingerCount
           ..twoFingerCanvasEnabled = settings.canvasGesturesEnabled

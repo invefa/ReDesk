@@ -469,7 +469,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 initialValue: controlPad.enabled,
                 title: Text(translateGesture('Floating control pad')),
                 description: Text(translateGesture(
-                    'Drag the panel header to reposition it; it snaps to the nearest screen edge.')),
+                    'Drag buttons to move them. Swipe the scroll bar to scroll or hold it to reposition. Portrait and landscape positions are saved separately.')),
                 onToggle: (value) async {
                   await controlPad.setEnabled(value);
                   if (mounted) setState(() {});

@@ -240,10 +240,11 @@ class ScrollGestureAccumulator {
     required ScrollAxis axis,
     required double sensitivity,
     required bool invert,
+    int unitsPerNotch = 1,
   }) {
     final factor =
         sensitivity.isFinite ? sensitivity.clamp(0.5, 3.0).toDouble() : 1.0;
-    final threshold = _baseStepDistance / factor;
+    final threshold = _baseStepDistance / unitsPerNotch;
     var movement = delta;
     var selectedAxis = axis;
 
@@ -261,9 +262,9 @@ class ScrollGestureAccumulator {
     }
 
     if (selectedAxis == ScrollAxis.vertical) {
-      return _verticalStep(movement.dy, threshold, invert);
+      return _verticalStep(movement.dy * factor, threshold, invert);
     }
-    return _horizontalStep(movement.dx, threshold, invert);
+    return _horizontalStep(movement.dx * factor, threshold, invert);
   }
 
   ScrollStep? _verticalStep(double delta, double threshold, bool invert) {

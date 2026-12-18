@@ -80,7 +80,16 @@ class ControlPadSettings extends ChangeNotifier {
   double get xFraction => _xFraction;
   double get yFraction => _yFraction;
   String commandAt(int slot) => _commands[slot];
+  final _landscapePositions = <int, Offset>{};
   Offset buttonPositionAt(int slot) => _buttonPositions[slot];
+  Offset? savedPosition(int slot, bool landscape) {
+    if (landscape) return _landscapePositions[slot];
+    final pos = _buttonPositions[slot];
+    return pos == defaultPadButtonPositions()[slot] ? null : pos;
+  }
+
+  String _positionKey(int slot, bool landscape) =>
+      landscape ? 'pad-landscape-position-$slot' : '$_kPadPositionPrefix$slot';
 
   void configureStorage({
     required String Function(String key) reader,
@@ -106,13 +115,19 @@ class ControlPadSettings extends ChangeNotifier {
       if (kPadCommands.contains(value)) _commands[i] = value;
     }
     _buttonPositions = List.of(defaultPadButtonPositions());
+    _landscapePositions.clear();
     for (var i = 0; i < _buttonPositions.length; i++) {
-      final parts = read('$_kPadPositionPrefix$i').split(',');
-      if (parts.length == 2) {
-        final x = double.tryParse(parts[0]);
-        final y = double.tryParse(parts[1]);
-        if (x != null && y != null) {
-          _buttonPositions[i] = Offset(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+      for (final landscape in [false, true]) {
+        final parts = read(_positionKey(i, landscape)).split(',');
+        if (parts.length != 2) continue;
+        final x = double.tryParse(parts.first);
+        final y = double.tryParse(parts.last);
+        if (x == null || y == null || !x.isFinite || !y.isFinite) continue;
+        final pos = Offset(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        if (landscape) {
+          _landscapePositions[i] = pos;
+        } else {
+          _buttonPositions[i] = pos;
         }
       }
     }
@@ -158,16 +173,20 @@ class ControlPadSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setButtonPosition(
-      int slot, double xFraction, double yFraction) async {
+  Future<void> setButtonPosition(int slot, double xFraction, double yFraction,
+      {bool landscape = false}) async {
     if (slot < 0 || slot >= _buttonPositions.length) return;
     final position = Offset(
       xFraction.clamp(0.0, 1.0).toDouble(),
       yFraction.clamp(0.0, 1.0).toDouble(),
     );
-    _buttonPositions[slot] = position;
+    if (landscape) {
+      _landscapePositions[slot] = position;
+    } else {
+      _buttonPositions[slot] = position;
+    }
     await _writer?.call(
-        '$_kPadPositionPrefix$slot', '${position.dx},${position.dy}');
+        _positionKey(slot, landscape), '${position.dx},${position.dy}');
     notifyListeners();
   }
 
@@ -181,8 +200,10 @@ class ControlPadSettings extends ChangeNotifier {
     await setPosition(1, 0.52);
     for (var i = 0; i < _commands.length; i++) {
       await setCommand(i, kDefaultPadCommands[i]);
-      final position = defaultPadButtonPositions()[i];
-      await setButtonPosition(i, position.dx, position.dy);
+      await setButtonPosition(i, defaultPadButtonPositions()[i].dx,
+          defaultPadButtonPositions()[i].dy);
+      await _writer?.call(_positionKey(i, true), '');
+      _landscapePositions.remove(i);
     }
   }
 }

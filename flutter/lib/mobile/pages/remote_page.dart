@@ -103,6 +103,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   final _blockableOverlayState = BlockableOverlayState();
   Offset? _floatingDragPosition;
+  Size? _floatingViewport;
+  Timer? _orientationTimer;
+  final _toolbarRevision = ValueNotifier<int>(0);
 
   final keyboardVisibilityController = KeyboardVisibilityController();
   late final StreamSubscription<bool> keyboardSubscription;
@@ -194,6 +197,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Future<void> dispose() async {
+    _orientationTimer?.cancel();
+    _toolbarRevision.dispose();
     _toolbarSettings.removeListener(_onToolbarSettingsChanged);
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
@@ -494,8 +499,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
   }
 
-  Widget _bottomWidget() =>
-      _showGestureHelp ? getGestureHelp() : getBottomAppBar();
+  // The session Overlay retains its initial entry across page rebuilds.
+  void _updateToolbar(VoidCallback change) {
+    if (!mounted) return;
+    setState(change);
+    _toolbarRevision.value++;
+  }
 
   void _syncFloatingOverlay(Rect? rect, Size screen) {
     if (!SessionOverlayState.instance.updateToolbar(rect, screen)) return;
@@ -535,7 +544,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   ),
                   backgroundColor: MyTheme.accent,
                   onPressed: () {
-                    setState(() {
+                    _updateToolbar(() {
                       if (keyboardIsVisible) {
                         _showEdit = false;
                         gFFI.invokeMethod("enable_soft_keyboard", false);
@@ -585,11 +594,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 child: OrientationBuilder(
                                     builder: (ctx, orientation) {
                                   if (_currentOrientation != orientation) {
-                                    Timer(const Duration(milliseconds: 200),
-                                        () {
+                                    _currentOrientation = orientation;
+                                    _orientationTimer?.cancel();
+                                    _orientationTimer = Timer(
+                                        const Duration(milliseconds: 200), () {
                                       gFFI.dialogManager
                                           .resetMobileActionsOverlay(ffi: gFFI);
-                                      _currentOrientation = orientation;
+
                                       gFFI.canvasModel.updateViewStyle();
                                     });
                                   }
@@ -730,7 +741,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       icon: Icon(gFFI.ffiModel.touchMode
                                           ? Icons.touch_app
                                           : Icons.mouse),
-                                      onPressed: () => setState(() =>
+                                      onPressed: () => _updateToolbar(() =>
                                           _showGestureHelp = !_showGestureHelp),
                                     ),
                                 ]) +
@@ -776,7 +787,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
                     ? null
                     : () {
-                        setState(() => _showBar = !_showBar);
+                        _updateToolbar(() => _showBar = !_showBar);
                       },
               )),
         ],
@@ -806,7 +817,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Future<void> _finishFloatingDrag(ToolbarSettings toolbar, Offset current,
-      ({Offset min, Offset max}) range, Size item, Size viewport) async {
+      ({Offset min, Offset max}) range) async {
     final distances = [
       current.dx - range.min.dx,
       range.max.dx - current.dx,
@@ -829,6 +840,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ? range.max.dy
               : current.dy,
     );
+    _updateToolbar(() => _floatingDragPosition = null);
     await toolbar.setFloatingPosition(
       range.max.dx > range.min.dx
           ? (snapped.dx - range.min.dx) / (range.max.dx - range.min.dx)
@@ -837,21 +849,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ? (snapped.dy - range.min.dy) / (range.max.dy - range.min.dy)
           : 0.5,
     );
-    if (mounted) {
-      setState(() => _floatingDragPosition = null);
-      final screen = MediaQuery.of(context).size;
-      final origin = Offset(0, MediaQuery.of(context).padding.top);
-      _syncFloatingOverlay(
-        Rect.fromLTWH(snapped.dx + origin.dx, snapped.dy + origin.dy,
-            item.width, item.height),
-        screen,
-      );
-    }
   }
 
   Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
     _syncFloatingOverlay(null, MediaQuery.of(context).size);
-    const size = 40.0;
+    const size = 48.0;
     const item = Size.square(size);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
@@ -871,10 +873,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         label: 'Show remote toolbar',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _showBar = true),
-          onPanStart: (_) => setState(() => _floatingDragPosition = position),
+          onTap: () => _updateToolbar(() {
+            _showGestureHelp = false;
+            _showBar = true;
+            _floatingDragPosition = null;
+          }),
+          onPanStart: (_) =>
+              _updateToolbar(() => _floatingDragPosition = position),
           onPanUpdate: (details) {
-            setState(() {
+            _updateToolbar(() {
               final from = _floatingDragPosition ?? position;
               _floatingDragPosition = Offset(
                 (from.dx + details.delta.dx)
@@ -890,10 +897,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             toolbar,
             _floatingDragPosition ?? position,
             range,
-            item,
-            viewport,
           ),
-          onPanCancel: () => setState(() => _floatingDragPosition = null),
+          onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
           child: DecoratedBox(
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             child:
@@ -906,8 +911,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget _floatingOverlayWidget(FfiModel ffiModel, Size viewport) {
     final toolbar = _toolbarSettings;
+    if (_floatingViewport != viewport) {
+      _floatingViewport = viewport;
+      _floatingDragPosition = null;
+    }
     if (!_showBar || _showGestureHelp) {
-      return Stack(children: [_floatingBall(viewport, toolbar)]);
+      return Stack(
+          key: ValueKey(viewport),
+          children: [_floatingBall(viewport, toolbar)]);
     }
     final barWidth =
         _floatingToolbarWidth(viewport.width - 24, toolbar, ffiModel);
@@ -927,7 +938,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           .withOpacity(toolbar.opacityFactor),
       const Color(0xFF17191D),
     );
-    return Stack(children: [
+    return Stack(key: ValueKey(viewport), children: [
       Positioned(
         left: position.dx,
         top: position.dy,
@@ -935,9 +946,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         height: barHeight,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onPanStart: (_) => setState(() => _floatingDragPosition = position),
+          onPanStart: (_) =>
+              _updateToolbar(() => _floatingDragPosition = position),
           onPanUpdate: (details) {
-            setState(() {
+            _updateToolbar(() {
               final from = _floatingDragPosition ?? position;
               _floatingDragPosition = Offset(
                 (from.dx + details.delta.dx)
@@ -953,10 +965,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             toolbar,
             _floatingDragPosition ?? position,
             range,
-            item,
-            viewport,
           ),
-          onPanCancel: () => setState(() => _floatingDragPosition = null),
+          onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: ColoredBox(
@@ -973,7 +983,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (!_toolbarSettings.floatingToolbar) {
       _syncFloatingOverlay(null, Size.zero);
     }
-    if (mounted) setState(() {});
+    if (mounted) _updateToolbar(() {});
   }
 
   bool get showCursorPaint =>
@@ -987,29 +997,35 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   // stack. The mouse-mode virtual mouse stays inside the region: see getBodyForMobile.
   Widget withKeyHelpTools(Widget body) => Stack(children: [
         Positioned.fill(child: body),
-        Obx(() {
-          final chatKeyboardRequested =
-              gFFI.chatModel.softKeyboardRequested.value;
-          return KeyHelpTools(
-              keyboardIsVisible: keyboardVisibilityController.isVisible &&
-                  (_showEdit || chatKeyboardRequested),
-              showGestureHelp: _showGestureHelp);
-        }),
+        ValueListenableBuilder<int>(
+            valueListenable: _toolbarRevision,
+            builder: (_, revision, child) => Obx(() {
+                  final chatKeyboardRequested =
+                      gFFI.chatModel.softKeyboardRequested.value;
+                  return KeyHelpTools(
+                      keyboardIsVisible:
+                          keyboardVisibilityController.isVisible &&
+                              (_showEdit || chatKeyboardRequested),
+                      showGestureHelp: _showGestureHelp);
+                })),
         if (showCursorPaint) CursorPaint(widget.id),
         if (gFFI.ffiModel.touchMode)
           FloatingMouse(
             ffi: gFFI,
           ),
         FloatingControlPad(ffi: gFFI),
-        if (_toolbarSettings.floatingToolbar)
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) => _floatingOverlayWidget(
-                Provider.of<FfiModel>(context),
-                constraints.biggest,
-              ),
-            ),
+        Positioned.fill(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _toolbarRevision,
+            builder: (context, _, __) {
+              if (!_toolbarSettings.floatingToolbar)
+                return const SizedBox.shrink();
+              return LayoutBuilder(
+                  builder: (context, constraints) => _floatingOverlayWidget(
+                      Provider.of<FfiModel>(context), constraints.biggest));
+            },
           ),
+        ),
       ]);
 
   Widget getBodyForMobile() {
