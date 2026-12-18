@@ -263,12 +263,16 @@ void setPrivacyModeDialog(
   OverlayDialogManager dialogManager,
   List<TToggleMenu> privacyModeList,
   RxString privacyModeState,
+  VoidCallback closeParent,
 ) async {
-  dialogManager.dismissAll();
   dialogManager.show((setState, close, context) {
     return RdPanel(
         title: translate('Privacy mode'),
-        close: () => close(),
+        onBack: () => close(),
+        close: () {
+          close();
+          closeParent();
+        },
         children: [RdDisplayToggles('', privacyModeList)]);
   }, backDismiss: true, clickMaskDismiss: true);
 }

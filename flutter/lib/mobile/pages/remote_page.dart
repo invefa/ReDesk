@@ -2146,8 +2146,8 @@ void showOptions(
   }
 
   dialogManager.show((setState, close, context) {
-    final resolution = getResolutionMenu(gFFI, id);
-    final virtual = getVirtualDisplayMenu(gFFI, id);
+    final resolution = getResolutionMenu(gFFI, id, () => close());
+    final virtual = getVirtualDisplayMenu(gFFI, id, () => close());
     final links = [
       for (final menu in [resolution, virtual])
         if (menu != null)
@@ -2155,15 +2155,14 @@ void showOptions(
               title: menu.child,
               trailing: const Icon(Icons.chevron_right, size: 18),
               onTap: () {
-                close();
                 menu.onPressed?.call();
               }),
       if (privacyModeList.length > 1)
         ListTile(
             title: Text(translate('Privacy mode')),
             trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => setPrivacyModeDialog(
-                dialogManager, privacyModeList, privacyModeState))
+            onTap: () => setPrivacyModeDialog(dialogManager, privacyModeList,
+                privacyModeState, () => close()))
     ];
     return RdPanel(
         title: '画面设置',
@@ -2193,7 +2192,7 @@ void showOptions(
   });
 }
 
-TTextMenu? getVirtualDisplayMenu(FFI ffi, String id) {
+TTextMenu? getVirtualDisplayMenu(FFI ffi, String id, VoidCallback closeParent) {
   if (!showVirtualDisplayMenu(ffi)) {
     return null;
   }
@@ -2204,7 +2203,11 @@ TTextMenu? getVirtualDisplayMenu(FFI ffi, String id) {
         final children = getVirtualDisplayMenuChildren(ffi, id, close);
         return RdPanel(
             title: translate('Virtual display'),
-            close: () => close(),
+            onBack: () => close(),
+            close: () {
+              close();
+              closeParent();
+            },
             children: [RdSection('', children)]);
       }, clickMaskDismiss: true, backDismiss: true).then((value) {
         _disableAndroidSoftKeyboard();
@@ -2213,7 +2216,7 @@ TTextMenu? getVirtualDisplayMenu(FFI ffi, String id) {
   );
 }
 
-TTextMenu? getResolutionMenu(FFI ffi, String id) {
+TTextMenu? getResolutionMenu(FFI ffi, String id, VoidCallback closeParent) {
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
   final resolutions = pi.resolutions;
@@ -2245,7 +2248,11 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
             .toList();
         return RdPanel(
             title: translate('Resolution'),
-            close: () => close(),
+            onBack: () => close(),
+            close: () {
+              close();
+              closeParent();
+            },
             children: [RdSection('', children)]);
       }, clickMaskDismiss: true, backDismiss: true).then((value) {
         _disableAndroidSoftKeyboard();

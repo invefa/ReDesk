@@ -880,6 +880,7 @@ class OverlayDialogManager {
     });
     overlayState.insert(dialog.entry!);
     BackButtonInterceptor.add((stopDefaultButtonEvent, routeInfo) {
+      if (isMobile && stopDefaultButtonEvent) return false;
       if (backDismiss) {
         close();
       }

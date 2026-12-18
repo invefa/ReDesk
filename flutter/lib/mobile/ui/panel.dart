@@ -5,10 +5,12 @@ class RdPanel extends StatelessWidget {
   const RdPanel(
       {super.key,
       this.status,
+      this.onBack,
       required this.title,
       required this.close,
       required this.children});
   final Widget? status;
+  final VoidCallback? onBack;
   final String title;
   final VoidCallback close;
   final List<Widget> children;
@@ -25,7 +27,10 @@ class RdPanel extends StatelessWidget {
                   ? const BorderRadius.horizontal(left: Radius.circular(16))
                   : const BorderRadius.vertical(top: Radius.circular(16));
               final header = Row(children: [
-                const SizedBox(width: 18),
+                if (onBack != null)
+                  BackButton(onPressed: onBack)
+                else
+                  const SizedBox(width: 18),
                 Expanded(
                     child: Text(title,
                         style: theme.textTheme.titleMedium
