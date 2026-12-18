@@ -1,8 +1,31 @@
+import 'package:flutter_hbb/mobile/widgets/display_panel.dart';
+import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('display choice expands inline and closes after selection',
+      (tester) async {
+    String? choice;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RdDisplayGroup('缩放模式', [
+      for (final v in ['适应窗口', '原始尺寸'])
+        TRadioMenu<String>(
+            child: Text(v),
+            value: v,
+            groupValue: '适应窗口',
+            onChanged: (v) => choice = v)
+    ]))));
+    expect(find.text('原始尺寸'), findsNothing);
+    await tester.tap(find.text('缩放模式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原始尺寸'));
+    await tester.pumpAndSettle();
+    expect(choice, '原始尺寸');
+    expect(find.text('适应窗口'), findsNothing);
+  });
   testWidgets('long display settings leave the remote desktop visible',
       (tester) async {
     tester.view.devicePixelRatio = 1;

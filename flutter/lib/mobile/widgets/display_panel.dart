@@ -13,22 +13,68 @@ class RdDisplayGroup extends StatefulWidget {
 
 class _DisplayGroupState extends State<RdDisplayGroup> {
   late String selected = widget.items.first.groupValue;
+  bool expanded = false;
   @override
-  Widget build(BuildContext context) => RdSection(widget.title, [
-        for (final item in widget.items)
-          RdChoice<String>(
-              item.child,
-              item.value,
-              selected,
-              item.onChanged == null
-                  ? null
-                  : (v) {
-                      if (v == null) return;
-                      setState(() => selected = v);
-                      item.onChanged!(v);
-                    }),
-        if (widget.extra != null) widget.extra!(selected),
-      ]);
+  Widget build(BuildContext context) {
+    final active =
+        widget.items.where((item) => item.value == selected).firstOrNull;
+    return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Material(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(10),
+            clipBehavior: Clip.antiAlias,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                  title: Text(widget.title),
+                  trailing: FractionallySizedBox(
+                      widthFactor: .52,
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                                child: DefaultTextStyle.merge(
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    child: active?.child ?? const Text('—'))),
+                            const SizedBox(width: 6),
+                            AnimatedRotation(
+                                turns: expanded ? 0.5 : 0,
+                                duration: RdStyle.motion,
+                                child: const Icon(Icons.expand_more, size: 18))
+                          ])),
+                  onTap: () => setState(() => expanded = !expanded)),
+              AnimatedSize(
+                  duration: RdStyle.motion,
+                  alignment: Alignment.topCenter,
+                  child: expanded
+                      ? Column(mainAxisSize: MainAxisSize.min, children: [
+                          for (final item in widget.items)
+                            RdChoice<String>(
+                                item.child,
+                                item.value,
+                                selected,
+                                item.onChanged == null
+                                    ? null
+                                    : (v) {
+                                        if (v == null) return;
+                                        setState(() {
+                                          selected = v;
+                                          expanded = false;
+                                        });
+                                        item.onChanged!(v);
+                                      })
+                        ])
+                      : const SizedBox(width: double.infinity)),
+              if (widget.extra != null) widget.extra!(selected)
+            ])));
+  }
 }
 
 class RdDisplayToggles extends StatelessWidget {

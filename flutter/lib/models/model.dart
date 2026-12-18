@@ -4001,6 +4001,16 @@ class CursorModel with ChangeNotifier {
     notifyListeners();
   }
 
+  void initializeMobileDisplay(Rect bounds) {
+    // The remote cursor snapshot can arrive before the first video frame.
+    // A fallback is local only: connecting must not move the host pointer.
+    if (!bounds.contains(Offset(_x, _y))) {
+      _x = bounds.center.dx;
+      _y = bounds.center.dy;
+    }
+    updateDisplayOrigin(bounds.left, bounds.top, updateCursorPos: false);
+  }
+
   updateDisplayOrigin(double x, double y, {updateCursorPos = true}) {
     _displayOriginX = x;
     _displayOriginY = y;
@@ -4025,7 +4035,7 @@ class CursorModel with ChangeNotifier {
 
   clear() {
     _x = -10000;
-    _x = -10000;
+    _y = -10000;
     _image = null;
     _firstUpdateMouseTime = null;
     gotMouseControl = true;
@@ -4815,6 +4825,11 @@ Future<Map<String, dynamic>?> getCanvasConfig(SessionID sessionId) async {
 }
 
 Future<void> initializeCursorAndCanvas(FFI ffi) async {
+  if (isAndroid) {
+    final bounds = ffi.ffiModel.rect;
+    if (bounds != null) ffi.cursorModel.initializeMobileDisplay(bounds);
+    return;
+  }
   var p = await getCanvasConfig(ffi.sessionId);
   int currentDisplay = 0;
   if (p != null) {
