@@ -319,6 +319,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('uneven parallel two-finger drag scrolls without zooming',
+      (tester) async {
+    final settings = settingsFor(_Store());
+    await settings.setScrollFingers(2);
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settings, ffi);
+    final fingers = await _putFingers(tester, 2);
+    for (var step = 0; step < 12; step++) {
+      await fingers.first.moveBy(const Offset(0, 12));
+      await tester.pump(const Duration(milliseconds: 3));
+      await fingers.last.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 3));
+    }
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(ffi.input.scrolls, isNotEmpty);
+    expect(ffi.canvasModel.scales, isEmpty);
+    await _liftFingers(tester, fingers);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('canvas gesture switch controls two-finger scaling',
       (tester) async {
     final settings = settingsFor(_Store());

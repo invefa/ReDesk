@@ -626,8 +626,8 @@ class _RawTouchGestureDetectorRegionState
     }
   }
 
-  Future<void> _resolveTwoFingerMode(Offset focalPoint) async {
-    _twoFingerDecideTimer = null;
+  Future<void> _resolveTwoFingerMode(Offset focalPoint,
+      {bool confirmedZoom = false}) async {
     if (!mounted || _twoFingerMode != _TwoFingerMode.undecided) return;
     final ratioDeviation = (_twoFingerScaleRatio - 1).abs();
     final travel = _twoFingerDelta.distance;
@@ -636,11 +636,22 @@ class _RawTouchGestureDetectorRegionState
     if (travel < startDistance && ratioDeviation <= tolerance) return;
     final pinchDominates = ratioDeviation > tolerance && travel < startDistance;
     if (pinchDominates) {
+      if (!confirmedZoom) {
+        _twoFingerDecideTimer ??= Timer(const Duration(milliseconds: 18), () {
+          _twoFingerDecideTimer = null;
+          _resolveTwoFingerMode(focalPoint, confirmedZoom: true);
+        });
+        return;
+      }
+      _twoFingerDecideTimer?.cancel();
+      _twoFingerDecideTimer = null;
       _twoFingerMode = _TwoFingerMode.zoom;
       ffi.canvasModel.updateScale(_twoFingerScaleRatio, focalPoint);
       ffi.canvasModel.panX(_twoFingerDelta.dx);
       ffi.canvasModel.panY(_twoFingerDelta.dy);
     } else {
+      _twoFingerDecideTimer?.cancel();
+      _twoFingerDecideTimer = null;
       _twoFingerMode = _TwoFingerMode.scroll;
       _touchModePanStarted = false;
       if (handleTouch) await inputModel.sendMouse('up', MouseButtons.left);

@@ -38,6 +38,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   bool _collapsed = false;
   bool _dragLocked = false;
   Timer? _scrollTimer;
+  Rect? _blockedRect;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
 
   @override
   void dispose() {
+    _setBlockedRect(null);
     _settings.removeListener(_onSettingsChanged);
     _stopScrolling();
     if (_dragLocked) {
@@ -64,6 +66,14 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
       }
     }
     if (mounted) setState(() {});
+  }
+
+  void _setBlockedRect(Rect? rect) {
+    if (_blockedRect == rect) return;
+    final cursor = widget.ffi.cursorModel;
+    if (_blockedRect != null) cursor.removeBlockedRect(_blockedRect!);
+    _blockedRect = rect;
+    if (rect != null) cursor.addBlockedRect(rect);
   }
 
   bool _slotVisible(int slot) => switch (slot) {
@@ -123,9 +133,10 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   Size _sizeFor(int actionCount) {
     if (_collapsed) return const Size(_padWidth, _padHeaderHeight);
     final rows = (actionCount + 1) ~/ 2;
-    final buttonsHeight =
-        rows == 0 ? 0.0 : rows * _padButtonHeight + (rows - 1) * _padGap;
-    return Size(_padWidth, _padHeaderHeight + buttonsHeight + 16);
+    final buttonsHeight = rows == 0
+        ? 0.0
+        : _padGap + rows * _padButtonHeight + (rows - 1) * _padGap;
+    return Size(_padWidth, _padHeaderHeight + buttonsHeight);
   }
 
   Offset _initialPosition(Size viewport, Size padSize) {
@@ -203,6 +214,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   @override
   Widget build(BuildContext context) {
     if (!_settings.enabled || widget.ffi.ffiModel.isPeerAndroid) {
+      _setBlockedRect(null);
       return const SizedBox.shrink();
     }
     final actions = _actions();
@@ -216,81 +228,93 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
         }
         _clampPosition(viewport, padSize);
         final position = _position!;
+        _setBlockedRect(Rect.fromLTWH(
+            position.dx, position.dy, padSize.width, padSize.height));
         return Stack(
           children: [
             Positioned(
               left: position.dx,
               top: position.dy,
               width: _padWidth,
-              child: Material(
-                color: _padColor,
-                elevation: 7,
-                borderRadius: BorderRadius.circular(9),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanUpdate: (details) {
-                        setState(() {
-                          _position = _position! + details.delta;
-                          _clampPosition(viewport, padSize);
-                        });
-                      },
-                      onPanEnd: (_) => _finishDrag(viewport, padSize),
-                      onPanCancel: () => _finishDrag(viewport, padSize),
-                      child: SizedBox(
-                        height: _padHeaderHeight,
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 7),
-                            const Icon(Icons.drag_indicator,
-                                color: Colors.white54, size: 16),
-                            const Expanded(
-                              child: Text(
-                                'ReDesk',
-                                style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () {
-                                setState(() {
-                                  _collapsed = !_collapsed;
-                                  _position = null;
-                                });
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(7),
-                                child: Icon(
-                                  _collapsed
-                                      ? Icons.expand_more
-                                      : Icons.expand_less,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (details) {
+                      setState(() {
+                        _position = _position! + details.delta;
+                        _clampPosition(viewport, padSize);
+                      });
+                    },
+                    onPanEnd: (_) => _finishDrag(viewport, padSize),
+                    onPanCancel: () => _finishDrag(viewport, padSize),
+                    child: Container(
+                      width: _padWidth,
+                      height: _padHeaderHeight,
+                      decoration: BoxDecoration(
+                        color: _padColor,
+                        borderRadius:
+                            BorderRadius.circular(_padHeaderHeight / 2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x44000000),
+                            blurRadius: 7,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 7),
+                          const Icon(Icons.drag_indicator,
+                              color: Colors.white54, size: 16),
+                          const Expanded(
+                            child: Text(
+                              'ReDesk',
+                              style: TextStyle(
                                   color: Colors.white70,
-                                  size: 18,
-                                ),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () {
+                              setState(() {
+                                _collapsed = !_collapsed;
+                                _position = null;
+                              });
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(7),
+                              child: Icon(
+                                _collapsed
+                                    ? Icons.expand_more
+                                    : Icons.expand_less,
+                                color: Colors.white70,
+                                size: 18,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (!_collapsed)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-                        child: Wrap(
-                          spacing: _padGap,
-                          runSpacing: _padGap,
-                          children: [
-                            for (final action in actions) _buildAction(action),
-                          ],
-                        ),
+                  ),
+                  if (!_collapsed) ...[
+                    const SizedBox(height: _padGap),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: _padGap,
+                        runSpacing: _padGap,
+                        children: [
+                          for (final action in actions) _buildAction(action),
+                        ],
                       ),
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ],
@@ -307,12 +331,16 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
       height: _padButtonHeight,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active ? _padActiveColor : Colors.white12,
+        color: active ? _padActiveColor : _padColor,
         shape: BoxShape.circle,
         border: Border.all(
           color: active ? _padActiveColor : Colors.white24,
-          width: 0.8,
+          width: 1,
         ),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x44000000), blurRadius: 6, offset: Offset(0, 2)),
+        ],
       ),
       child: Icon(
         action.icon,

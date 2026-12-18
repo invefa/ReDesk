@@ -2859,10 +2859,14 @@ class CanvasModel with ChangeNotifier {
   }
 
   // mobile only
-  void _keepCursorWithinFollowZone() {
+  void _keepCursorWithinFollowZone({bool notify = false}) {
     final cursorModel = parent.target?.cursorModel;
     if (cursorModel == null || _size.isEmpty) return;
     final overlay = SessionOverlayState.instance;
+    if (overlay.toolbarRect == null &&
+        PointerFollowSettings.instance.effectiveInset <= 0) {
+      return;
+    }
     final insets = pointerViewportInsets(
       viewport: _size,
       customInsetDp: PointerFollowSettings.instance.effectiveInset == 0
@@ -2892,8 +2896,10 @@ class CanvasModel with ChangeNotifier {
     var nextY = clamped.dy;
     if (minX < 0) nextX = nextX.clamp(minX, 0.0);
     if (minY < 0) nextY = nextY.clamp(minY, 0.0);
+    final changed = _x != nextX || _y != nextY;
     _x = nextX;
     _y = nextY;
+    if (changed && notify) notifyListeners();
   }
 
   // Move the canvas to make the cursor visible(center) on the screen.
@@ -3413,6 +3419,7 @@ class CursorModel with ChangeNotifier {
     }
     _x = newPos.dx;
     _y = newPos.dy;
+    parent.target?.canvasModel._keepCursorWithinFollowZone(notify: true);
     notifyListeners();
     return true;
   }
@@ -3421,6 +3428,7 @@ class CursorModel with ChangeNotifier {
     final newPos = _getNewPos(x, y, adjust);
     _x = newPos.dx;
     _y = newPos.dy;
+    parent.target?.canvasModel._keepCursorWithinFollowZone(notify: true);
     notifyListeners();
   }
 
@@ -3444,52 +3452,15 @@ class CursorModel with ChangeNotifier {
     dx /= scale;
     dy /= scale;
     final r = getVisibleRect();
-    var cx = r.center.dx;
-    var cy = r.center.dy;
-    var tryMoveCanvasX = false;
-    final displayRect = parent.target?.ffiModel.rect;
     if (dx > 0) {
-      final maxCanvasCanMove = _displayOriginX +
-          (displayRect?.width ?? 1280) -
-          r.right.roundToDouble();
-      tryMoveCanvasX = _x + dx > cx && maxCanvasCanMove > 0;
-      if (tryMoveCanvasX) {
-        dx = min(dx, maxCanvasCanMove);
-      } else {
-        final maxCursorCanMove = r.right - _x;
-        dx = min(dx, maxCursorCanMove);
-      }
+      dx = min(dx, r.right - _x);
     } else if (dx < 0) {
-      final maxCanvasCanMove = _displayOriginX - r.left.roundToDouble();
-      tryMoveCanvasX = _x + dx < cx && maxCanvasCanMove < 0;
-      if (tryMoveCanvasX) {
-        dx = max(dx, maxCanvasCanMove);
-      } else {
-        final maxCursorCanMove = r.left - _x;
-        dx = max(dx, maxCursorCanMove);
-      }
+      dx = max(dx, r.left - _x);
     }
-    var tryMoveCanvasY = false;
     if (dy > 0) {
-      final mayCanvasCanMove = _displayOriginY +
-          (displayRect?.height ?? 720) -
-          r.bottom.roundToDouble();
-      tryMoveCanvasY = _y + dy > cy && mayCanvasCanMove > 0;
-      if (tryMoveCanvasY) {
-        dy = min(dy, mayCanvasCanMove);
-      } else {
-        final mayCursorCanMove = r.bottom - _y;
-        dy = min(dy, mayCursorCanMove);
-      }
+      dy = min(dy, r.bottom - _y);
     } else if (dy < 0) {
-      final mayCanvasCanMove = _displayOriginY - r.top.roundToDouble();
-      tryMoveCanvasY = _y + dy < cy && mayCanvasCanMove < 0;
-      if (tryMoveCanvasY) {
-        dy = max(dy, mayCanvasCanMove);
-      } else {
-        final mayCursorCanMove = r.top - _y;
-        dy = max(dy, mayCursorCanMove);
-      }
+      dy = max(dy, r.top - _y);
     }
 
     if (dx == 0 && dy == 0) return;
@@ -3516,14 +3487,8 @@ class CursorModel with ChangeNotifier {
     dy = newPos.y - _y;
     _x = newPos.x;
     _y = newPos.y;
-    if (tryMoveCanvasX && dx != 0) {
-      parent.target?.canvasModel.panX(-dx * scale);
-    }
-    if (tryMoveCanvasY && dy != 0) {
-      parent.target?.canvasModel.panY(-dy * scale);
-    }
-
     parent.target?.inputModel.moveMouse(_x, _y);
+    parent.target?.canvasModel._keepCursorWithinFollowZone(notify: true);
     notifyListeners();
   }
 

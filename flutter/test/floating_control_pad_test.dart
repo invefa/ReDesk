@@ -33,6 +33,16 @@ class _FfiModel extends Fake implements FfiModel {
   bool get isPeerAndroid => false;
 }
 
+class _Cursor extends Fake implements CursorModel {
+  final rects = <Rect>[];
+
+  @override
+  void addBlockedRect(Rect rect) => rects.add(rect);
+
+  @override
+  void removeBlockedRect(Rect rect) => rects.remove(rect);
+}
+
 class _Ffi extends Fake implements FFI {
   _Ffi() {
     inputModel = input;
@@ -41,6 +51,7 @@ class _Ffi extends Fake implements FFI {
   final input = _Input();
   late final InputModel inputModel;
   final FfiModel ffiModel = _FfiModel();
+  final CursorModel cursorModel = _Cursor();
 }
 
 void main() {
@@ -118,6 +129,38 @@ void main() {
     expect(settings.xFraction, 0);
     expect(store.values['pad-x-fraction'], '0.0000');
     await settings.restoreDefaults();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('control pad button does not leak taps to the canvas below',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.setEnabled(true);
+    final ffi = _Ffi();
+    var canvasPointerDown = 0;
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Stack(children: [
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => canvasPointerDown++,
+              child: const ColoredBox(color: Colors.white),
+            ),
+          ),
+          FloatingControlPad(ffi: ffi, settings: settings),
+        ]),
+      ),
+    ));
+    await tester.pump();
+    expect((ffi.cursorModel as _Cursor).rects, isNotEmpty);
+    await tester.tap(find.byIcon(Icons.ads_click));
+    await tester.pump();
+    expect(canvasPointerDown, 0);
+    expect(ffi.input.taps, [MouseButtons.left]);
     await tester.pumpWidget(const SizedBox());
   });
 }
