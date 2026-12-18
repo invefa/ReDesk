@@ -38,6 +38,13 @@ const _zhGestureLabels = <String, String>{
   'Four fingers': '四指',
   'Switch to landscape': '切换到横屏',
   'Switch to portrait': '切换到竖屏',
+  'Developer': '开发者',
+  'Remote toolbar': '远程工具栏',
+  'Display and quality': '画质与显示',
+  'Keyboard button': '键盘按钮',
+  'Input mode button': '输入模式按钮',
+  'Orientation button': '横竖屏按钮',
+  'Chat button': '聊天按钮',
 };
 
 String translateGesture(String key) {

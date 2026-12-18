@@ -1,4 +1,4 @@
-package com.carriez.flutter_hbb
+package com.invefa.redesk
 
 /**
  * Handle events from flutter

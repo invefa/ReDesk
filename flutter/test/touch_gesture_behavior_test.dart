@@ -191,13 +191,19 @@ void main() {
   TouchGestureSettings settingsFor(_Store store) =>
       TouchGestureSettings(reader: store.read, writer: store.write)..load();
 
-  testWidgets('default three-finger swipe sends the mouse wheel',
+  testWidgets('default four-finger swipe avoids three-finger screenshots',
       (tester) async {
     final settings = settingsFor(_Store());
     final ffi = _Ffi();
     await _pumpRegion(tester, settings, ffi);
 
-    final fingers = await _putFingers(tester, 3);
+    var fingers = await _putFingers(tester, 3);
+    await fingers.first.moveBy(const Offset(0, 240));
+    await tester.pump();
+    expect(ffi.input.scrolls, isEmpty);
+    await _liftFingers(tester, fingers);
+
+    fingers = await _putFingers(tester, 4);
     await fingers.first.moveBy(const Offset(0, 180));
     await tester.pump();
 

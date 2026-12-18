@@ -23,6 +23,7 @@ import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../../models/remote_orientation.dart';
 import '../../models/shortcut_model.dart';
+import '../../models/toolbar_settings.dart';
 import '../../utils/image.dart';
 import '../widgets/dialog.dart';
 import '../widgets/custom_scale_widget.dart';
@@ -111,6 +112,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   InputModel get inputModel => gFFI.inputModel;
   SessionID get sessionId => gFFI.sessionId;
+  ToolbarSettings get _toolbarSettings => ToolbarSettings.instance;
 
   final TextEditingController _textController =
       TextEditingController(text: initText);
@@ -124,6 +126,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _toolbarSettings.addListener(_onToolbarSettingsChanged);
     gFFI.ffiModel.updateEventListener(sessionId, widget.id);
     gFFI.start(
       widget.id,
@@ -188,6 +191,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Future<void> dispose() async {
+    _toolbarSettings.removeListener(_onToolbarSettingsChanged);
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
@@ -610,6 +614,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
+    final toolbar = _toolbarSettings;
     return BottomAppBar(
       elevation: 10,
       color: MyTheme.accent,
@@ -629,7 +634,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         clientClose(sessionId, gFFI);
                       },
                     ),
-                    if (bind.mainGetBuildinOption(
+                    if (toolbar.showDisplaySettings &&
+                        bind.mainGetBuildinOption(
                             key: kOptionHideToolbarDisplaySettings) !=
                         'Y')
                       IconButton(
@@ -645,23 +651,27 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       ? []
                       : gFFI.ffiModel.isPeerAndroid
                           ? [
-                              IconButton(
+                              if (toolbar.showKeyboard)
+                                IconButton(
+                                    color: Colors.white,
+                                    icon: Icon(Icons.keyboard),
+                                    onPressed: openKeyboard),
+                              if (toolbar.showInputMode)
+                                IconButton(
                                   color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              IconButton(
-                                color: Colors.white,
-                                icon: const Icon(Icons.build),
-                                onPressed: () => gFFI.dialogManager
-                                    .toggleMobileActionsOverlay(ffi: gFFI),
-                              )
+                                  icon: const Icon(Icons.build),
+                                  onPressed: () => gFFI.dialogManager
+                                      .toggleMobileActionsOverlay(ffi: gFFI),
+                                )
                             ]
                           : [
-                              IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              if (bind.mainGetBuildinOption(
+                              if (toolbar.showKeyboard)
+                                IconButton(
+                                    color: Colors.white,
+                                    icon: Icon(Icons.keyboard),
+                                    onPressed: openKeyboard),
+                              if (toolbar.showInputMode &&
+                                  bind.mainGetBuildinOption(
                                       key: kOptionHideToolbarKeyboardSettings) !=
                                   'Y')
                                 IconButton(
@@ -676,24 +686,27 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   (isWeb
                       ? []
                       : <Widget>[
-                          futureBuilder(
-                              future: gFFI.invokeMethod(
-                                  "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
-                              hasData: (isSupportVoiceCall) => IconButton(
-                                    color: Colors.white,
-                                    icon: isAndroid && isSupportVoiceCall
-                                        ? SvgPicture.asset('assets/chat.svg',
-                                            colorFilter: ColorFilter.mode(
-                                                Colors.white, BlendMode.srcIn))
-                                        : Icon(Icons.message),
-                                    onPressed: () =>
-                                        isAndroid && isSupportVoiceCall
-                                            ? showChatOptions(widget.id)
-                                            : onPressedTextChat(widget.id),
-                                  ))
+                          if (toolbar.showChat)
+                            futureBuilder(
+                                future: gFFI.invokeMethod("get_value",
+                                    "KEY_IS_SUPPORT_VOICE_CALL"),
+                                hasData: (isSupportVoiceCall) => IconButton(
+                                      color: Colors.white,
+                                      icon: isAndroid && isSupportVoiceCall
+                                          ? SvgPicture.asset('assets/chat.svg',
+                                              colorFilter: ColorFilter.mode(
+                                                  Colors.white,
+                                                  BlendMode.srcIn))
+                                          : Icon(Icons.message),
+                                      onPressed: () =>
+                                          isAndroid && isSupportVoiceCall
+                                              ? showChatOptions(widget.id)
+                                              : onPressedTextChat(widget.id),
+                                    ))
                         ]) +
                   [
-                    if (isAndroid) const RemoteOrientationButton(),
+                    if (isAndroid && toolbar.showOrientation)
+                      const RemoteOrientationButton(),
                     IconButton(
                       color: Colors.white,
                       icon: Icon(Icons.more_vert),
@@ -717,6 +730,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  void _onToolbarSettingsChanged() {
+    if (mounted) setState(() {});
   }
 
   bool get showCursorPaint =>

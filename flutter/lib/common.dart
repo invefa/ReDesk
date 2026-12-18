@@ -40,6 +40,7 @@ import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
+import 'common/brand.dart';
 
 import 'package:flutter_hbb/native/win32.dart'
     if (dart.library.html) 'package:flutter_hbb/web/win32.dart';
@@ -1607,7 +1608,7 @@ String translate(String name) {
   if (name.startsWith('Failed to') && name.contains(': ')) {
     return name.split(': ').map((x) => translate(x)).join(': ');
   }
-  return platformFFI.translate(name, localeName);
+  return brandText(platformFFI.translate(name, localeName));
 }
 
 // This function must be kept the same as the one in rust and sciter code.
@@ -3085,7 +3086,7 @@ int versionCmp(String v1, String v2) {
 }
 
 String getWindowName({WindowType? overrideType}) {
-  final name = bind.mainGetAppNameSync();
+  const name = kAppName;
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
@@ -4139,6 +4140,7 @@ void earlyAssert() {
 }
 
 void checkUpdate() {
+  if (!kUseOfficialUpdateChannel) return;
   if (!isWeb) {
     if (!bind.isCustomClient()) {
       platformFFI.registerEventHandler(

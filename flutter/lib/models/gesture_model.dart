@@ -48,7 +48,7 @@ class TouchGestureSettings extends ChangeNotifier {
   GestureOptionReader? _reader;
   GestureOptionWriter? _writer;
 
-  int _scrollFingers = 3;
+  int _scrollFingers = 4;
   ScrollAxis _scrollAxis = ScrollAxis.vertical;
   bool _scrollInverted = false;
   double _scrollSensitivity = 1.0;
@@ -91,7 +91,7 @@ class TouchGestureSettings extends ChangeNotifier {
 
     final fingers = int.tryParse(read(_kOptionGestureScrollFingers));
     _scrollFingers =
-        kGestureScrollFingerChoices.contains(fingers) ? fingers! : 3;
+        kGestureScrollFingerChoices.contains(fingers) ? fingers! : 4;
     _scrollAxis = _enumFromName(
       ScrollAxis.values,
       read(_kOptionGestureScrollAxis),
@@ -167,7 +167,7 @@ class TouchGestureSettings extends ChangeNotifier {
       );
 
   Future<void> restoreDefaults() async {
-    await setScrollFingers(3);
+    await setScrollFingers(4);
     await setScrollAxis(ScrollAxis.vertical);
     await setScrollInverted(false);
     await setScrollSensitivity(1.0);

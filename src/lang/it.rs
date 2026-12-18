@@ -865,5 +865,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Four fingers", ""),
         ("Switch to landscape", ""),
         ("Switch to portrait", ""),
+        ("Developer", ""),
+        ("Remote toolbar", ""),
+        ("Display and quality", ""),
+        ("Keyboard button", ""),
+        ("Input mode button", ""),
+        ("Orientation button", ""),
+        ("Chat button", ""),
    ].iter().cloned().collect();
 }

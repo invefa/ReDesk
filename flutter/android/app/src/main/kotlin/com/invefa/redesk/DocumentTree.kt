@@ -1,4 +1,4 @@
-package com.carriez.flutter_hbb
+package com.invefa.redesk
 
 import android.content.Context
 import android.net.Uri

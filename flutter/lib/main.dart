@@ -25,12 +25,14 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'common.dart';
+import 'common/brand.dart';
 import 'consts.dart';
 import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/gesture_model.dart';
 import 'models/platform_model.dart';
+import 'models/toolbar_settings.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
@@ -182,6 +184,11 @@ void runMobileApp() async {
     writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
   );
   TouchGestureSettings.instance.load();
+  ToolbarSettings.instance.configureStorage(
+    reader: (key) => bind.mainGetLocalOption(key: key),
+    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
+  );
+  ToolbarSettings.instance.load();
   checkUpdate();
   if (isAndroid) androidChannelInit();
   if (isAndroid) platformFFI.syncAndroidServiceAppDirConfigPath();
@@ -504,8 +511,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           navigatorKey: globalKey,
           debugShowCheckedModeBanner: false,
           title: isWeb
-              ? '${bind.mainGetAppNameSync()} Web Client V2 (Preview)'
-              : bind.mainGetAppNameSync(),
+        ? '$kAppName Web Client V2 (Preview)'
+        : kAppName,
           theme: MyTheme.lightTheme,
           darkTheme: MyTheme.darkTheme,
           themeMode: MyTheme.currentThemeMode(),

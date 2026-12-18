@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/gesture_labels.dart';
 import 'package:flutter_hbb/models/gesture_model.dart';
+import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:settings_ui/settings_ui.dart';
 
 class TouchGestureSettingsPage extends StatefulWidget {
-  const TouchGestureSettingsPage({Key? key, this.settings}) : super(key: key);
+  const TouchGestureSettingsPage(
+      {Key? key, this.settings, this.toolbarSettings})
+      : super(key: key);
 
   final TouchGestureSettings? settings;
+  final ToolbarSettings? toolbarSettings;
 
   @override
   State<TouchGestureSettingsPage> createState() =>
@@ -16,6 +20,8 @@ class TouchGestureSettingsPage extends StatefulWidget {
 class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
   TouchGestureSettings get _settings =>
       widget.settings ?? TouchGestureSettings.instance;
+  ToolbarSettings get _toolbar =>
+      widget.toolbarSettings ?? ToolbarSettings.instance;
 
   String _fingersLabel(int count) {
     switch (count) {
@@ -153,6 +159,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
+    final toolbar = _toolbar;
     final scrollEnabled = settings.scrollFingerCount != 0;
     final twoFingerScrolling = settings.scrollFingerCount == 2;
 
@@ -291,12 +298,58 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             ],
           ),
           SettingsSection(
+            title: Text(translateGesture('Remote toolbar')),
+            tiles: [
+              SettingsTile.switchTile(
+                initialValue: toolbar.showDisplaySettings,
+                title: Text(translateGesture('Display and quality')),
+                onToggle: (value) async {
+                  await toolbar.setShowDisplaySettings(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SettingsTile.switchTile(
+                initialValue: toolbar.showKeyboard,
+                title: Text(translateGesture('Keyboard button')),
+                onToggle: (value) async {
+                  await toolbar.setShowKeyboard(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SettingsTile.switchTile(
+                initialValue: toolbar.showInputMode,
+                title: Text(translateGesture('Input mode button')),
+                onToggle: (value) async {
+                  await toolbar.setShowInputMode(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SettingsTile.switchTile(
+                initialValue: toolbar.showOrientation,
+                title: Text(translateGesture('Orientation button')),
+                onToggle: (value) async {
+                  await toolbar.setShowOrientation(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SettingsTile.switchTile(
+                initialValue: toolbar.showChat,
+                title: Text(translateGesture('Chat button')),
+                onToggle: (value) async {
+                  await toolbar.setShowChat(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
+          SettingsSection(
             tiles: [
               SettingsTile(
                 title: Text(translateGesture('Restore defaults')),
                 leading: const Icon(Icons.restore),
                 onPressed: (_) async {
                   await settings.restoreDefaults();
+                  await toolbar.restoreDefaults();
                   if (mounted) setState(() {});
                 },
               ),
