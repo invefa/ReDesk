@@ -2046,9 +2046,10 @@ class ImageModel with ChangeNotifier {
   double get minScale {
     if (_image == null) return 1.5;
     final size = parent.target!.canvasModel.getSize();
-    final xscale = size.width / _image!.width;
-    final yscale = size.height / _image!.height;
-    return min(xscale, yscale) / 1.5;
+    return canvasFitScale(
+      Size(size.width, size.height),
+      Size(_image!.width.toDouble(), _image!.height.toDouble()),
+    );
   }
 
   updateUserTextureRender() {
@@ -2736,6 +2737,7 @@ class CanvasModel with ChangeNotifier {
   panX(double dx) {
     _x += dx;
     if (isMobile) {
+      _clampCanvasOffset();
       isMobileCanvasChanged = true;
     }
     notifyListeners();
@@ -2753,9 +2755,28 @@ class CanvasModel with ChangeNotifier {
   panY(double dy) {
     _y += dy;
     if (isMobile) {
+      _clampCanvasOffset();
       isMobileCanvasChanged = true;
     }
     notifyListeners();
+  }
+
+  void _clampCanvasOffset({bool notify = false}) {
+    if (_size.isEmpty) return;
+    final scaledContent = Size(
+      getDisplayWidth() * _scale,
+      getDisplayHeight() * _scale,
+    );
+    final next = clampCanvasOffsetToViewport(
+      viewport: _size,
+      scaledContent: scaledContent,
+      offset: Offset(_x, _y),
+    );
+    if (next.dx == _x && next.dy == _y) return;
+    _x = next.dx;
+    _y = next.dy;
+    isMobileCanvasChanged = true;
+    if (notify) notifyListeners();
   }
 
   // mobile only
@@ -2775,6 +2796,7 @@ class CanvasModel with ChangeNotifier {
     // _y_2 = focalPoint.dy - adjust - (focalPoint.dy - _y_1 - adjust) / s1 * s2
     _y = focalPoint.dy - adjust - (focalPoint.dy - _y - adjust) / s * _scale;
     if (isMobile) {
+      _clampCanvasOffset();
       if (PointerFollowSettings.instance.effectiveInset > 0) {
         _keepCursorWithinFollowZone();
       }
@@ -2789,6 +2811,9 @@ class CanvasModel with ChangeNotifier {
     _devicePixelRatio = ui.window.devicePixelRatio;
     if (kIgnoreDpi && _lastViewStyle.style == kRemoteViewStyleOriginal) {
       _scale = 1.0 / _devicePixelRatio;
+    }
+    if (isMobile && parent.target?.imageModel.image != null) {
+      _scale = max(_scale, parent.target!.imageModel.minScale);
     }
     _resetCanvasOffset(getDisplayWidth(), getDisplayHeight());
     bind.sessionSetViewStyle(sessionId: sessionId, value: _lastViewStyle.style);
@@ -2872,7 +2897,9 @@ class CanvasModel with ChangeNotifier {
       customInsetDp: PointerFollowSettings.instance.effectiveInset == 0
           ? 0
           : PointerFollowSettings.instance.insetDp,
-      floatingToolbar: overlay.toolbarRect != null,
+      // A free-floating toolbar occupies only part of one edge. Reserving the
+      // whole edge would collapse the pointer zone toward the opposite side.
+      floatingToolbar: false,
       dockEdge: overlay.dockEdge,
       dockThickness: overlay.dockThickness,
     );

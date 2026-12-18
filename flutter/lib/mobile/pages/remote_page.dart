@@ -806,7 +806,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Future<void> _finishFloatingDrag(ToolbarSettings toolbar, Offset current,
-      ({Offset min, Offset max}) range, Size item) async {
+      ({Offset min, Offset max}) range, Size item, Size viewport) async {
     final distances = [
       current.dx - range.min.dx,
       range.max.dx - current.dx,
@@ -840,19 +840,20 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (mounted) {
       setState(() => _floatingDragPosition = null);
       final screen = MediaQuery.of(context).size;
+      final origin = Offset(0, MediaQuery.of(context).padding.top);
       _syncFloatingOverlay(
-        Rect.fromLTWH(snapped.dx, snapped.dy, item.width, item.height),
+        Rect.fromLTWH(snapped.dx + origin.dx, snapped.dy + origin.dy,
+            item.width, item.height),
         screen,
       );
     }
   }
 
-  Widget _floatingBall(
-      Size screen, EdgeInsets padding, ToolbarSettings toolbar) {
-    _syncFloatingOverlay(null, screen);
+  Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
+    _syncFloatingOverlay(null, MediaQuery.of(context).size);
     const size = 40.0;
     const item = Size.square(size);
-    final range = _floatingRange(screen, padding, item);
+    final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     final color = Color.alphaBlend(
@@ -890,6 +891,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             _floatingDragPosition ?? position,
             range,
             item,
+            viewport,
           ),
           onPanCancel: () => setState(() => _floatingDragPosition = null),
           child: DecoratedBox(
@@ -902,71 +904,69 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _floatingOverlayWidget(FfiModel ffiModel) {
+  Widget _floatingOverlayWidget(FfiModel ffiModel, Size viewport) {
     final toolbar = _toolbarSettings;
-    if (!toolbar.floatingToolbar) return const SizedBox.shrink();
-    final screen = MediaQuery.of(context).size;
-    final padding = MediaQuery.of(context).padding;
     if (!_showBar || _showGestureHelp) {
-      return Positioned.fill(
-        child: Stack(children: [_floatingBall(screen, padding, toolbar)]),
-      );
+      return Stack(children: [_floatingBall(viewport, toolbar)]);
     }
     final barWidth =
-        _floatingToolbarWidth(screen.width - 24, toolbar, ffiModel);
+        _floatingToolbarWidth(viewport.width - 24, toolbar, ffiModel);
     const barHeight = 58.0;
     final item = Size(barWidth, barHeight);
-    final range = _floatingRange(screen, padding, item);
+    final range = _floatingRange(viewport, EdgeInsets.zero, item);
     final position =
         _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
+    final screen = MediaQuery.of(context).size;
+    final origin = Offset(0, MediaQuery.of(context).padding.top);
     _syncFloatingOverlay(
-        Rect.fromLTWH(position.dx, position.dy, barWidth, barHeight), screen);
+        Rect.fromLTWH(position.dx + origin.dx, position.dy + origin.dy,
+            barWidth, barHeight),
+        screen);
     final color = Color.alphaBlend(
       (toolbar.backgroundOverride ?? MyTheme.accent)
           .withOpacity(toolbar.opacityFactor),
       const Color(0xFF17191D),
     );
-    return Positioned.fill(
-      child: Stack(children: [
-        Positioned(
-          left: position.dx,
-          top: position.dy,
-          width: barWidth,
-          height: barHeight,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onPanStart: (_) => setState(() => _floatingDragPosition = position),
-            onPanUpdate: (details) {
-              setState(() {
-                final from = _floatingDragPosition ?? position;
-                _floatingDragPosition = Offset(
-                  (from.dx + details.delta.dx)
-                      .clamp(range.min.dx, range.max.dx)
-                      .toDouble(),
-                  (from.dy + details.delta.dy)
-                      .clamp(range.min.dy, range.max.dy)
-                      .toDouble(),
-                );
-              });
-            },
-            onPanEnd: (_) => _finishFloatingDrag(
-              toolbar,
-              _floatingDragPosition ?? position,
-              range,
-              item,
-            ),
-            onPanCancel: () => setState(() => _floatingDragPosition = null),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: ColoredBox(
-                color: color,
-                child: (getBottomAppBar() as BottomAppBar).child,
-              ),
+    return Stack(children: [
+      Positioned(
+        left: position.dx,
+        top: position.dy,
+        width: barWidth,
+        height: barHeight,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanStart: (_) => setState(() => _floatingDragPosition = position),
+          onPanUpdate: (details) {
+            setState(() {
+              final from = _floatingDragPosition ?? position;
+              _floatingDragPosition = Offset(
+                (from.dx + details.delta.dx)
+                    .clamp(range.min.dx, range.max.dx)
+                    .toDouble(),
+                (from.dy + details.delta.dy)
+                    .clamp(range.min.dy, range.max.dy)
+                    .toDouble(),
+              );
+            });
+          },
+          onPanEnd: (_) => _finishFloatingDrag(
+            toolbar,
+            _floatingDragPosition ?? position,
+            range,
+            item,
+            viewport,
+          ),
+          onPanCancel: () => setState(() => _floatingDragPosition = null),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ColoredBox(
+              color: color,
+              child: (getBottomAppBar() as BottomAppBar).child,
             ),
           ),
         ),
-      ]),
-    );
+      ),
+    ]);
   }
 
   void _onToolbarSettingsChanged() {
@@ -1001,7 +1001,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             ffi: gFFI,
           ),
         FloatingControlPad(ffi: gFFI),
-        Obx(() => _floatingOverlayWidget(Provider.of<FfiModel>(context))),
+        if (_toolbarSettings.floatingToolbar)
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => _floatingOverlayWidget(
+                Provider.of<FfiModel>(context),
+                constraints.biggest,
+              ),
+            ),
+          ),
       ]);
 
   Widget getBodyForMobile() {

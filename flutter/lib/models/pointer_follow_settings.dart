@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,31 @@ const int kDefaultPointerFollowInset = 60;
 const int kMaxPointerFollowInset = 120;
 const double kPointerEdgeMargin = 8;
 const double kFloatingToolbarHeight = 58;
+
+double canvasFitScale(Size viewport, Size content) {
+  if (viewport.isEmpty || content.isEmpty) return 1;
+  return math.min(
+    viewport.width / content.width,
+    viewport.height / content.height,
+  );
+}
+
+double _clampCanvasAxis(double viewport, double content, double offset) {
+  if (content <= viewport) return (viewport - content) / 2;
+  return offset.clamp(viewport - content, 0.0);
+}
+
+Offset clampCanvasOffsetToViewport({
+  required Size viewport,
+  required Size scaledContent,
+  required Offset offset,
+}) {
+  if (viewport.isEmpty || scaledContent.isEmpty) return offset;
+  return Offset(
+    _clampCanvasAxis(viewport.width, scaledContent.width, offset.dx),
+    _clampCanvasAxis(viewport.height, scaledContent.height, offset.dy),
+  );
+}
 
 class SessionOverlayState {
   static final SessionOverlayState instance = SessionOverlayState();
