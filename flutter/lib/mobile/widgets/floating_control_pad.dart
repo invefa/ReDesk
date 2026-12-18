@@ -7,9 +7,9 @@ import 'package:flutter_hbb/models/model.dart';
 
 const _padWidth = 108.0;
 const _padHeaderHeight = 34.0;
-const _padButtonWidth = 42.0;
-const _padButtonHeight = 36.0;
-const _padGap = 6.0;
+const _padButtonWidth = 40.0;
+const _padButtonHeight = 40.0;
+const _padGap = 8.0;
 const _padMargin = 10.0;
 const _padColor = Color(0xEE20262E);
 const _padActiveColor = Color(0xFFF4B95F);
@@ -66,20 +66,59 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
     if (mounted) setState(() {});
   }
 
-  List<_PadAction> _actions() => [
-        if (_settings.showLeft)
-          _PadAction('L', 'Left click', () => _input.tap(MouseButtons.left)),
-        if (_settings.showRight)
-          _PadAction('R', 'Right click', () => _input.tap(MouseButtons.right)),
-        if (_settings.showMiddle)
-          _PadAction('M', 'Middle click', () => _input.tap(MouseButtons.wheel)),
-        if (_settings.showScroll) ...[
-          _PadAction('^', 'Scroll up', null, scrollDirection: 1),
-          _PadAction('v', 'Scroll down', null, scrollDirection: -1),
-        ],
-        if (_settings.showDrag)
-          _PadAction('D', 'Hold left button for dragging', _toggleDragLock),
-      ];
+  bool _slotVisible(int slot) => switch (slot) {
+        0 => _settings.showLeft,
+        1 => _settings.showRight,
+        2 => _settings.showMiddle,
+        3 || 4 => _settings.showScroll,
+        5 => _settings.showDrag,
+        _ => false,
+      };
+
+  List<_PadAction> _actions() {
+    final actions = <_PadAction>[];
+    for (var slot = 0; slot < 6; slot++) {
+      if (_slotVisible(slot))
+        actions.add(_actionFor(_settings.commandAt(slot)));
+    }
+    return actions;
+  }
+
+  _PadAction _actionFor(String command) {
+    switch (command) {
+      case 'left':
+        return _PadAction(
+            Icons.ads_click, 'Left click', () => _input.tap(MouseButtons.left));
+      case 'right':
+        return _PadAction(
+            Icons.mouse, 'Right click', () => _input.tap(MouseButtons.right));
+      case 'middle':
+        return _PadAction(Icons.swipe_vertical, 'Middle click',
+            () => _input.tap(MouseButtons.wheel));
+      case 'doubleClick':
+        return _PadAction(Icons.touch_app, 'Double click', () async {
+          await _input.tap(MouseButtons.left);
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          await _input.tap(MouseButtons.left);
+        });
+      case 'scrollUp':
+        return _PadAction(Icons.keyboard_arrow_up, 'Scroll up', null,
+            scrollDirection: 1);
+      case 'scrollDown':
+        return _PadAction(Icons.keyboard_arrow_down, 'Scroll down', null,
+            scrollDirection: -1);
+      case 'scrollLeft':
+        return _PadAction(Icons.keyboard_arrow_left, 'Scroll left', null,
+            scrollDirection: -1, scrollHorizontal: true);
+      case 'scrollRight':
+        return _PadAction(Icons.keyboard_arrow_right, 'Scroll right', null,
+            scrollDirection: 1, scrollHorizontal: true);
+      default:
+        return _PadAction(Icons.pan_tool_alt, 'Hold left button for dragging',
+            _toggleDragLock,
+            command: 'dragLock');
+    }
+  }
 
   Size _sizeFor(int actionCount) {
     if (_collapsed) return const Size(_padWidth, _padHeaderHeight);
@@ -141,12 +180,18 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
     setState(() => _dragLocked = locked);
   }
 
-  void _startScrolling(int direction) {
+  void _startScrolling(int direction, {bool horizontal = false}) {
     _stopScrolling();
-    _input.scroll(direction);
+    if (horizontal) {
+      _input.scroll(0, x: direction);
+    } else {
+      _input.scroll(direction);
+    }
     _scrollTimer = Timer.periodic(
       const Duration(milliseconds: 100),
-      (_) => _input.scroll(direction),
+      (_) => horizontal
+          ? _input.scroll(0, x: direction)
+          : _input.scroll(direction),
     );
   }
 
@@ -255,7 +300,7 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
   }
 
   Widget _buildAction(_PadAction action) {
-    final active = action.label == 'D' && _dragLocked;
+    final active = action.command == 'dragLock' && _dragLocked;
     final content = AnimatedContainer(
       duration: const Duration(milliseconds: 90),
       width: _padButtonWidth,
@@ -263,21 +308,25 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: active ? _padActiveColor : Colors.white12,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        action.label,
-        style: TextStyle(
-          color: active ? _padColor : Colors.white,
-          fontWeight: FontWeight.w700,
-          fontSize: 15,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: active ? _padActiveColor : Colors.white24,
+          width: 0.8,
         ),
+      ),
+      child: Icon(
+        action.icon,
+        color: active ? _padColor : Colors.white,
+        size: 21,
       ),
     );
     Widget child = content;
     if (action.scrollDirection != null) {
       child = Listener(
-        onPointerDown: (_) => _startScrolling(action.scrollDirection!),
+        onPointerDown: (_) => _startScrolling(
+          action.scrollDirection!,
+          horizontal: action.scrollHorizontal,
+        ),
         onPointerUp: (_) => _stopScrolling(),
         onPointerCancel: (_) => _stopScrolling(),
         child: content,
@@ -294,11 +343,13 @@ class _FloatingControlPadState extends State<FloatingControlPad> {
 }
 
 class _PadAction {
-  const _PadAction(this.label, this.semanticsLabel, this.onTap,
-      {this.scrollDirection});
+  const _PadAction(this.icon, this.semanticsLabel, this.onTap,
+      {this.scrollDirection, this.scrollHorizontal = false, this.command});
 
-  final String label;
+  final IconData icon;
   final String semanticsLabel;
   final VoidCallback? onTap;
   final int? scrollDirection;
+  final bool scrollHorizontal;
+  final String? command;
 }

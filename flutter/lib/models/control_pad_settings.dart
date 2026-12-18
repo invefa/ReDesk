@@ -10,6 +10,25 @@ const _kPadScroll = 'pad-show-scroll';
 const _kPadDrag = 'pad-show-drag';
 const _kPadX = 'pad-x-fraction';
 const _kPadY = 'pad-y-fraction';
+const List<String> kPadCommands = [
+  'left',
+  'right',
+  'middle',
+  'doubleClick',
+  'scrollUp',
+  'scrollDown',
+  'scrollLeft',
+  'scrollRight',
+  'dragLock',
+];
+const List<String> kDefaultPadCommands = [
+  'left',
+  'right',
+  'middle',
+  'scrollUp',
+  'scrollDown',
+  'dragLock',
+];
 
 Offset snapControlPad({
   required Offset position,
@@ -40,6 +59,7 @@ class ControlPadSettings extends ChangeNotifier {
   bool _showDrag = true;
   double _xFraction = 1;
   double _yFraction = 0.52;
+  List<String> _commands = List<String>.from(kDefaultPadCommands);
 
   bool get enabled => _enabled;
   bool get showLeft => _showLeft;
@@ -49,6 +69,7 @@ class ControlPadSettings extends ChangeNotifier {
   bool get showDrag => _showDrag;
   double get xFraction => _xFraction;
   double get yFraction => _yFraction;
+  String commandAt(int slot) => _commands[slot];
 
   void configureStorage({
     required String Function(String key) reader,
@@ -68,6 +89,11 @@ class ControlPadSettings extends ChangeNotifier {
     _showDrag = read(_kPadDrag) != 'N';
     _xFraction = (double.tryParse(read(_kPadX)) ?? 1).clamp(0, 1);
     _yFraction = (double.tryParse(read(_kPadY)) ?? 0.52).clamp(0, 1);
+    _commands = List<String>.from(kDefaultPadCommands);
+    for (var i = 0; i < _commands.length; i++) {
+      final value = read('pad-command-$i');
+      if (kPadCommands.contains(value)) _commands[i] = value;
+    }
   }
 
   Future<void> _apply(String key, String value, VoidCallback update) async {
@@ -99,6 +125,17 @@ class ControlPadSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setCommand(int slot, String command) async {
+    if (slot < 0 ||
+        slot >= _commands.length ||
+        !kPadCommands.contains(command)) {
+      return;
+    }
+    await _writer?.call('pad-command-$slot', command);
+    _commands[slot] = command;
+    notifyListeners();
+  }
+
   Future<void> restoreDefaults() async {
     await setEnabled(false);
     await setShowLeft(true);
@@ -107,5 +144,8 @@ class ControlPadSettings extends ChangeNotifier {
     await setShowScroll(true);
     await setShowDrag(true);
     await setPosition(1, 0.52);
+    for (var i = 0; i < _commands.length; i++) {
+      await setCommand(i, kDefaultPadCommands[i]);
+    }
   }
 }

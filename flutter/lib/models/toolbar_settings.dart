@@ -12,6 +12,8 @@ const _kOptionToolbarBackground = 'toolbar-background';
 const _kOptionToolbarForeground = 'toolbar-foreground';
 const _kOptionToolbarOpacity = 'toolbar-opacity';
 const _kOptionToolbarFloatingAlignment = 'toolbar-floating-alignment';
+const _kOptionToolbarCustomBackground = 'toolbar-custom-background';
+const _kOptionToolbarCustomIcon = 'toolbar-custom-icon';
 
 const Map<String, Color> kToolbarBackgroundColors = {
   'theme': Color(0xFF2196F3),
@@ -50,6 +52,8 @@ class ToolbarSettings extends ChangeNotifier {
   String _iconStyle = 'white';
   int _opacity = 100;
   double _floatingAlignment = 0;
+  int _customBackground = 0xFF2196F3;
+  int _customIcon = 0xFFFFFFFF;
 
   bool get showDisplaySettings => _showDisplaySettings;
   bool get showKeyboard => _showKeyboard;
@@ -63,8 +67,12 @@ class ToolbarSettings extends ChangeNotifier {
   double get floatingAlignment => _floatingAlignment;
   Color? get backgroundOverride => _backgroundStyle == 'theme'
       ? null
-      : kToolbarBackgroundColors[_backgroundStyle];
-  Color get iconColor => kToolbarIconColors[_iconStyle]!;
+      : _backgroundStyle == 'custom'
+          ? Color(_customBackground)
+          : kToolbarBackgroundColors[_backgroundStyle];
+  Color get iconColor => _iconStyle == 'custom'
+      ? Color(_customIcon)
+      : kToolbarIconColors[_iconStyle]!;
   double get opacityFactor => _opacity / 100;
 
   void configureStorage({
@@ -84,14 +92,21 @@ class ToolbarSettings extends ChangeNotifier {
     _showChat = read(_kOptionToolbarChat) != 'N';
     _floatingToolbar = read(_kOptionToolbarFloating) == 'Y';
     final bg = read(_kOptionToolbarBackground);
-    _backgroundStyle = kToolbarBackgroundColors.containsKey(bg) ? bg : 'theme';
+    _backgroundStyle =
+        kToolbarBackgroundColors.containsKey(bg) || bg == 'custom'
+            ? bg
+            : 'theme';
     final fg = read(_kOptionToolbarForeground);
-    _iconStyle = kToolbarIconColors.containsKey(fg) ? fg : 'white';
+    _iconStyle =
+        kToolbarIconColors.containsKey(fg) || fg == 'custom' ? fg : 'white';
     _opacity =
         (int.tryParse(read(_kOptionToolbarOpacity)) ?? 100).clamp(30, 100);
     _floatingAlignment =
         (double.tryParse(read(_kOptionToolbarFloatingAlignment)) ?? 0)
             .clamp(-1.0, 1.0);
+    _customBackground =
+        int.tryParse(read(_kOptionToolbarCustomBackground)) ?? 0xFF2196F3;
+    _customIcon = int.tryParse(read(_kOptionToolbarCustomIcon)) ?? 0xFFFFFFFF;
     notifyListeners();
   }
 
@@ -142,6 +157,22 @@ class ToolbarSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setCustomBackground(Color color) async {
+    _customBackground = color.value;
+    _backgroundStyle = 'custom';
+    await _writer?.call(_kOptionToolbarCustomBackground, '$_customBackground');
+    await _writer?.call(_kOptionToolbarBackground, 'custom');
+    notifyListeners();
+  }
+
+  Future<void> setCustomIcon(Color color) async {
+    _customIcon = color.value;
+    _iconStyle = 'custom';
+    await _writer?.call(_kOptionToolbarCustomIcon, '$_customIcon');
+    await _writer?.call(_kOptionToolbarForeground, 'custom');
+    notifyListeners();
+  }
+
   Future<void> restoreDefaults() async {
     await setShowDisplaySettings(true);
     await setShowKeyboard(true);
@@ -153,5 +184,9 @@ class ToolbarSettings extends ChangeNotifier {
     await setIconStyle('white');
     await setOpacity(100);
     await setFloatingAlignment(0);
+    await _writer?.call(_kOptionToolbarCustomBackground, '${0xFF2196F3}');
+    await _writer?.call(_kOptionToolbarCustomIcon, '${0xFFFFFFFF}');
+    _customBackground = 0xFF2196F3;
+    _customIcon = 0xFFFFFFFF;
   }
 }

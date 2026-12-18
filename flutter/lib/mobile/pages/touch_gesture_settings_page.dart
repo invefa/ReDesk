@@ -176,6 +176,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       'forest': 'Forest',
       'plum': 'Plum',
       'graphite': 'Graphite',
+      'custom': 'Custom color',
     };
     return translateGesture(labels[value] ?? 'Theme blue');
   }
@@ -187,8 +188,96 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       'cyan': 'Cyan',
       'gold': 'Gold',
       'dark': 'Dark',
+      'custom': 'Custom color',
     };
     return translateGesture(labels[value] ?? 'White');
+  }
+
+  Future<void> _pickCustomColor({required bool background}) async {
+    final toolbar = _toolbar;
+    var color = background
+        ? (toolbar.backgroundOverride ?? const Color(0xFF2196F3))
+        : toolbar.iconColor;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          Widget channel(String label, int value, Color Function(int) build) {
+            return Row(children: [
+              SizedBox(width: 20, child: Text(label)),
+              Expanded(
+                child: Slider(
+                  min: 0,
+                  max: 255,
+                  divisions: 255,
+                  value: value.toDouble(),
+                  onChanged: (next) async {
+                    final updated = build(next.round());
+                    setDialogState(() => color = updated);
+                    if (mounted) setState(() {});
+                    if (background) {
+                      await toolbar.setCustomBackground(updated);
+                    } else {
+                      await toolbar.setCustomIcon(updated);
+                    }
+                  },
+                ),
+              ),
+              SizedBox(
+                  width: 30, child: Text('$value', textAlign: TextAlign.end)),
+            ]);
+          }
+
+          return AlertDialog(
+            title: Text(translateGesture(background
+                ? 'Customize background color'
+                : 'Customize icon color')),
+            content: SizedBox(
+              width: 300,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: background ? color : const Color(0xFF263238),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: background ? null : Icon(Icons.mouse, color: color),
+                ),
+                const SizedBox(height: 12),
+                channel('R', color.red,
+                    (v) => Color.fromARGB(255, v, color.green, color.blue)),
+                channel('G', color.green,
+                    (v) => Color.fromARGB(255, color.red, v, color.blue)),
+                channel('B', color.blue,
+                    (v) => Color.fromARGB(255, color.red, color.green, v)),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(translateGesture('Done')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _commandLabel(String value) {
+    const labels = {
+      'left': 'Left click',
+      'right': 'Right click',
+      'middle': 'Middle click',
+      'doubleClick': 'Double click',
+      'scrollUp': 'Scroll up',
+      'scrollDown': 'Scroll down',
+      'scrollLeft': 'Scroll left',
+      'scrollRight': 'Scroll right',
+      'dragLock': 'Hold to drag',
+    };
+    return translateGesture(labels[value] ?? value);
   }
 
   @override
@@ -392,8 +481,12 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   choices: [
                     for (final entry in kToolbarBackgroundColors.keys)
                       _GestureChoice(entry, _toolbarBackgroundLabel(entry)),
+                    _GestureChoice('custom',
+                        translateGesture(_toolbarBackgroundLabel('custom'))),
                   ],
-                  onSelected: toolbar.setBackgroundStyle,
+                  onSelected: (value) => value == 'custom'
+                      ? _pickCustomColor(background: true)
+                      : toolbar.setBackgroundStyle(value),
                 ),
               ),
               _choiceTile<String>(
@@ -406,8 +499,12 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   choices: [
                     for (final entry in kToolbarIconColors.keys)
                       _GestureChoice(entry, _toolbarIconLabel(entry)),
+                    _GestureChoice('custom',
+                        translateGesture(_toolbarIconLabel('custom'))),
                   ],
-                  onSelected: toolbar.setIconStyle,
+                  onSelected: (value) => value == 'custom'
+                      ? _pickCustomColor(background: false)
+                      : toolbar.setIconStyle(value),
                 ),
               ),
               _choiceTile<int>(
@@ -440,6 +537,21 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 },
               ),
               if (controlPad.enabled) ...[
+                for (var slot = 0; slot < 6; slot++)
+                  _choiceTile<String>(
+                    context,
+                    title: '${translateGesture('Button action')} ${slot + 1}',
+                    value: _commandLabel(controlPad.commandAt(slot)),
+                    onPressed: () => _choose<String>(
+                      title: '${translateGesture('Button action')} ${slot + 1}',
+                      current: controlPad.commandAt(slot),
+                      choices: [
+                        for (final command in kPadCommands)
+                          _GestureChoice(command, _commandLabel(command)),
+                      ],
+                      onSelected: (value) => controlPad.setCommand(slot, value),
+                    ),
+                  ),
                 SettingsTile.switchTile(
                   initialValue: controlPad.showLeft,
                   title: Text(translateGesture('Left click button')),

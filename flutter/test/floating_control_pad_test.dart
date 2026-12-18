@@ -58,32 +58,31 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: Stack(children: [
-          FloatingControlPad(ffi: ffi, settings: settings)
-        ]),
+        body:
+            Stack(children: [FloatingControlPad(ffi: ffi, settings: settings)]),
       ),
     ));
     await tester.pump();
 
-    await tester.tap(find.text('L'));
-    await tester.tap(find.text('R'));
-    await tester.tap(find.text('M'));
+    await tester.tap(find.byIcon(Icons.ads_click));
+    await tester.tap(find.byIcon(Icons.mouse));
+    await tester.tap(find.byIcon(Icons.swipe_vertical));
     await tester.pump();
     expect(ffi.input.taps,
         [MouseButtons.left, MouseButtons.right, MouseButtons.wheel]);
 
-    final scrollPress =
-        await tester.startGesture(tester.getCenter(find.text('^')));
+    final scrollPress = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.keyboard_arrow_up)));
     await tester.pump(const Duration(milliseconds: 230));
     await scrollPress.up();
     await tester.pump();
     expect(ffi.input.scrolls.length, greaterThanOrEqualTo(3));
     expect(ffi.input.scrolls.every((value) => value > 0), isTrue);
 
-    await tester.tap(find.text('D'));
+    await tester.tap(find.byIcon(Icons.pan_tool_alt));
     await tester.pump();
     expect(ffi.input.mouseEvents.last, ('down', MouseButtons.left));
-    await tester.tap(find.text('D'));
+    await tester.tap(find.byIcon(Icons.pan_tool_alt));
     await tester.pump();
     expect(ffi.input.mouseEvents.last, ('up', MouseButtons.left));
     await tester.pumpWidget(const SizedBox());
@@ -100,20 +99,19 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: Stack(children: [
-          FloatingControlPad(ffi: ffi, settings: settings)
-        ]),
+        body:
+            Stack(children: [FloatingControlPad(ffi: ffi, settings: settings)]),
       ),
     ));
     await tester.pump();
 
-    expect(find.text('L'), findsOneWidget);
+    expect(find.byIcon(Icons.ads_click), findsOneWidget);
     await tester.tap(find.byIcon(Icons.expand_less));
     await tester.pump();
-    expect(find.text('L'), findsNothing);
+    expect(find.byIcon(Icons.ads_click), findsNothing);
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pump();
-    expect(find.text('L'), findsOneWidget);
+    expect(find.byIcon(Icons.ads_click), findsOneWidget);
 
     await tester.drag(find.text('ReDesk'), const Offset(-160, 30));
     await tester.pumpAndSettle();
