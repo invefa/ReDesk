@@ -103,8 +103,10 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
             const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         border: field,
         enabledBorder: field,
-        focusedBorder: field.copyWith(
-            borderSide: BorderSide(color: accent.withOpacity(.55), width: 1)),
+        focusedBorder: field,
+        focusColor: accent.withOpacity(.06),
+        prefixIconColor: WidgetStateColor.resolveWith((states) =>
+            states.contains(WidgetState.focused) ? accent : secondary),
         errorBorder: field.copyWith(
             borderSide: BorderSide(color: theme.colorScheme.error)),
         focusedErrorBorder: field.copyWith(

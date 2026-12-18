@@ -593,9 +593,12 @@ class QualityMonitor extends StatelessWidget {
                   constraints: BoxConstraints(maxWidth: 200),
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: isMobile ? const Color(0xdd20242b) : MyTheme.canvasColor.withAlpha(150),
-                    borderRadius: BorderRadius.circular(isMobile ? 10 : 0),
-                    border: isMobile ? Border.all(color: Colors.white24) : null),
+                      color: isMobile
+                          ? const Color(0xdd20242b)
+                          : MyTheme.canvasColor.withAlpha(150),
+                      borderRadius: BorderRadius.circular(isMobile ? 10 : 0),
+                      border:
+                          isMobile ? Border.all(color: Colors.white24) : null),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

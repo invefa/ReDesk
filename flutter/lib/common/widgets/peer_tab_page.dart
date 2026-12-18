@@ -214,7 +214,9 @@ class _PeerTabPageState extends State<PeerTabPage>
     if (isMobile)
       return ListView(scrollDirection: Axis.horizontal, children: [
         for (final t in model.visibleEnabledOrderedIndexs)
-          InkWell(
+          Padding(padding:const EdgeInsetsDirectional.only(end:4),child:Material(color:Colors.transparent,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(8)),clipBehavior:Clip.antiAlias,child:InkWell(
+              splashFactory:NoSplash.splashFactory,
+              highlightColor:Theme.of(context).colorScheme.primary.withOpacity(.09),
               onLongPress: mobileShowTabVisibilityMenu,
               onTap: isOptionFixed(kOptionPeerTabIndex)
                   ? null
@@ -223,25 +225,10 @@ class _PeerTabPageState extends State<PeerTabPage>
                       await bind.setLocalFlutterOption(
                           k: kOptionPeerTabIndex, v: t.toString());
                     },
-              child: Container(
-                  alignment: Alignment.center,
-                  margin: const EdgeInsets.only(right: 18),
-                  decoration: BoxDecoration(
-                      border: Border(
-                          bottom: BorderSide(
-                              width: 2,
-                              color: model.currentTab == t
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.transparent))),
-                  child: Text(model.tabTooltip(t),
-                      style: TextStyle(
-                          fontWeight: model.currentTab == t
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                          fontSize: 14,
-                          color: model.currentTab == t
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).hintColor))))
+              child:Padding(padding:const EdgeInsets.symmetric(horizontal:7),child:Stack(alignment:Alignment.center,children:[
+                Text(model.tabTooltip(t).replaceFirst('最近访问过','最近访问'),style:TextStyle(fontWeight:model.currentTab==t?FontWeight.w600:FontWeight.w400,fontSize:14,color:model.currentTab==t?Theme.of(context).colorScheme.primary:Theme.of(context).hintColor)),
+                Positioned(left:0,right:0,bottom:2,child:AnimatedFractionallySizedBox(duration:const Duration(milliseconds:160),curve:Curves.easeOut,widthFactor:model.currentTab==t ? 0.7:0,child:Container(height:2.5,decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary,borderRadius:BorderRadius.circular(3)))))
+              ])))))
       ]);
     var counter = -1;
     return ReorderableListView(
