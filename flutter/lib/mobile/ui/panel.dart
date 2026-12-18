@@ -4,9 +4,11 @@ import 'theme.dart';
 class RdPanel extends StatelessWidget {
   const RdPanel(
       {super.key,
+      this.status,
       required this.title,
       required this.close,
       required this.children});
+  final Widget? status;
   final String title;
   final VoidCallback close;
   final List<Widget> children;
@@ -28,6 +30,7 @@ class RdPanel extends StatelessWidget {
                     child: Text(title,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w600))),
+                if (status != null) Flexible(child: status!),
                 IconButton(
                     tooltip:
                         MaterialLocalizations.of(context).closeButtonTooltip,
@@ -45,8 +48,10 @@ class RdPanel extends StatelessWidget {
                       clipBehavior: Clip.antiAlias,
                       child: ConstrainedBox(
                           constraints: BoxConstraints(
-                              maxWidth: side ? 400 : 600,
-                              maxHeight: box.maxHeight * (side ? 1 : .9)),
+                              maxWidth: side
+                                  ? (box.maxWidth * .41).clamp(284.0, 340.0)
+                                  : 520,
+                              maxHeight: box.maxHeight * (side ? 1 : .60)),
                           child: ListTileTheme.merge(
                               dense: true,
                               contentPadding:

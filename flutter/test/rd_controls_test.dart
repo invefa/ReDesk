@@ -3,6 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('long display settings leave the remote desktop visible',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in [const Size(360, 780), const Size(780, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: RdPanel(
+                  title: '画面设置',
+                  status: const Text('加密直连 (TCP)'),
+                  close: () {},
+                  children: [
+            for (var i = 0; i < 30; i++) ListTile(title: Text('选项 $i'))
+          ]))));
+      await tester.pumpAndSettle();
+      final header = tester.getTopLeft(find.text('画面设置'));
+      if (size.height > size.width) {
+        expect(header.dy, greaterThanOrEqualTo(size.height * .4));
+      } else {
+        expect(header.dx, greaterThan(size.width * .55));
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets(
       'display panel adapts to width and keeps checked choices actionable',
       (tester) async {

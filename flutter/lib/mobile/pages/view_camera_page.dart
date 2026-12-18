@@ -601,10 +601,7 @@ void showOptions(
     BuildContext context, String id, OverlayDialogManager dialogManager) async {
   var displays = <Widget>[];
   final pi = gFFI.ffiModel.pi;
-  final image = gFFI.ffiModel.getConnectionImageText();
-  if (image != null) {
-    displays.add(Padding(padding: const EdgeInsets.only(top: 8), child: image));
-  }
+
   if (pi.displays.length > 1 && pi.currentDisplay != kAllDisplayValue) {
     displays.add(RdSegments(
         options: [for (var i = 1; i <= pi.displays.length; i++) '屏幕 $i'],
@@ -624,14 +621,23 @@ void showOptions(
       await toolbarDisplayToggle(context, id, gFFI);
 
   dialogManager.show((setState, close, context) {
-    return RdPanel(title: '画面设置', close: () => close(), children: [
-      if (displays.isNotEmpty) RdSection('当前显示', displays, inset: 8),
-      if (viewStyleRadios.isNotEmpty) RdDisplayGroup('缩放模式', viewStyleRadios),
-      if (imageQualityRadios.isNotEmpty)
-        RdDisplayGroup('图像质量', imageQualityRadios),
-      if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
-      if (displayToggles.isNotEmpty) RdDisplayToggles('显示选项', displayToggles),
-    ]);
+    return RdPanel(
+        title: '画面设置',
+        status: gFFI.ffiModel.getConnectionImageText(compact: true),
+        close: () => close(),
+        children: [
+          if (displays.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: displays.single),
+          if (viewStyleRadios.isNotEmpty)
+            RdDisplayGroup('缩放模式', viewStyleRadios),
+          if (imageQualityRadios.isNotEmpty)
+            RdDisplayGroup('图像质量', imageQualityRadios),
+          if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
+          if (displayToggles.isNotEmpty)
+            RdDisplayToggles('显示选项', displayToggles),
+        ]);
   }, clickMaskDismiss: true, backDismiss: true).then((value) {
     _disableAndroidSoftKeyboard();
   });

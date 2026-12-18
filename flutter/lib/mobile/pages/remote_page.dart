@@ -2104,10 +2104,7 @@ void showOptions(
     BuildContext context, String id, OverlayDialogManager dialogManager) async {
   var displays = <Widget>[];
   final pi = gFFI.ffiModel.pi;
-  final image = gFFI.ffiModel.getConnectionImageText();
-  if (image != null) {
-    displays.add(Padding(padding: const EdgeInsets.only(top: 8), child: image));
-  }
+
   final privacyModeState = PrivacyModeState.find(id);
   if (pi.displays.length > 1 &&
       pi.currentDisplay != kAllDisplayValue &&
@@ -2168,20 +2165,29 @@ void showOptions(
             onTap: () => setPrivacyModeDialog(
                 dialogManager, privacyModeList, privacyModeState))
     ];
-    return RdPanel(title: '画面设置', close: () => close(), children: [
-      if (displays.isNotEmpty) RdSection('当前显示', displays, inset: 8),
-      if (viewStyleRadios.isNotEmpty)
-        RdDisplayGroup('缩放模式', viewStyleRadios,
-            extra: (mode) => mode == kRemoteViewStyleCustom
-                ? MobileCustomScaleControls(ffi: gFFI)
-                : const SizedBox.shrink()),
-      if (imageQualityRadios.isNotEmpty)
-        RdDisplayGroup('图像质量', imageQualityRadios),
-      if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
-      if (links.isNotEmpty) RdSection('显示管理', links),
-      if (cursorToggles.isNotEmpty) RdDisplayToggles('鼠标与指针', cursorToggles),
-      if (displayToggles.isNotEmpty) RdDisplayToggles('显示选项', displayToggles),
-    ]);
+    return RdPanel(
+        title: '画面设置',
+        status: gFFI.ffiModel.getConnectionImageText(compact: true),
+        close: () => close(),
+        children: [
+          if (displays.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: displays.single),
+          if (viewStyleRadios.isNotEmpty)
+            RdDisplayGroup('缩放模式', viewStyleRadios,
+                extra: (mode) => mode == kRemoteViewStyleCustom
+                    ? MobileCustomScaleControls(ffi: gFFI)
+                    : const SizedBox.shrink()),
+          if (imageQualityRadios.isNotEmpty)
+            RdDisplayGroup('图像质量', imageQualityRadios),
+          if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
+          if (links.isNotEmpty) RdSection('显示管理', links),
+          if (cursorToggles.isNotEmpty)
+            RdDisplayToggles('鼠标与指针', cursorToggles),
+          if (displayToggles.isNotEmpty)
+            RdDisplayToggles('显示选项', displayToggles),
+        ]);
   }, clickMaskDismiss: true, backDismiss: true).then((value) {
     _disableAndroidSoftKeyboard();
   });

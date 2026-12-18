@@ -283,16 +283,27 @@ class FfiModel with ChangeNotifier {
     }
   }
 
-  Widget? getConnectionImageText() {
+  Widget? getConnectionImageText({bool compact = false}) {
     if (secure == null || direct == null) {
       return null;
     } else {
       final icon =
           '${secure == true ? 'secure' : 'insecure'}${direct == true ? '' : '_relay'}';
       final iconWidget =
-          SvgPicture.asset('assets/$icon.svg', width: 48, height: 48);
+          SvgPicture.asset('assets/$icon.svg', width: compact ? 16 : 48, height: compact ? 16 : 48);
       String connectionText =
           getConnectionText(secure!, direct!, cachedPeerData.streamType);
+      if (compact) {
+        return Tooltip(
+          message: connectionText,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            iconWidget,
+            const SizedBox(width: 5),
+            Flexible(child: Text(connectionText, maxLines: 1,
+                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+          ]),
+        );
+      }
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
