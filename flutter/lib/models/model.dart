@@ -2393,7 +2393,15 @@ class CanvasModel with ChangeNotifier {
     return max(bottom - MediaQueryData.fromView(ui.window).padding.top, 0);
   }
 
-  updateSize() => _size = getSize();
+  updateSize() {
+    _size = getSize();
+    if (isMobile &&
+        !_size.isEmpty &&
+        (PointerFollowSettings.instance.effectiveInset > 0 ||
+            SessionOverlayState.instance.toolbarRect != null)) {
+      _keepCursorWithinFollowZone();
+    }
+  }
 
   updateViewStyle({refreshMousePos = true, notify = true}) async {
     final style = await bind.sessionGetViewStyle(sessionId: sessionId);
