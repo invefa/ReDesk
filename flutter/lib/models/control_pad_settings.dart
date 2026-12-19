@@ -63,8 +63,10 @@ class ControlPadSettings extends ChangeNotifier {
 
   String freePan = 'keyboard';
   String overlayBehavior = 'fade';
-  double get fadeOpacity => ((appearance['alpha'] as num? ?? 25) / 100).clamp(.1, 1.0);
-  double get fadeRadius => (appearance['fadeRadius'] as num? ?? 24).toDouble().clamp(0.0, 64.0);
+  double get fadeOpacity =>
+      ((appearance['alpha'] as num? ?? 25) / 100).clamp(.1, 1.0);
+  double get fadeRadius =>
+      (appearance['fadeRadius'] as num? ?? 24).toDouble().clamp(0.0, 64.0);
   bool panMode = false;
   void togglePan() {
     panMode = !panMode;
@@ -138,7 +140,10 @@ class ControlPadSettings extends ChangeNotifier {
   String keyboardMode = 'both';
   Iterable<int> get slots => [...List.generate(6, (i) => i), ...custom.keys];
   Future<void> setLocked(bool value) =>
-      _apply('pad-locked', value ? 'Y' : 'N', () => locked = value);
+      _apply('pad-locked', value ? 'Y' : 'N', () {
+        locked = value;
+        if (value) _history.clear();
+      });
   Future<void> setAlign(bool value) =>
       _apply('pad-align', value ? 'Y' : 'N', () => align = value);
   Future<void> setKeyboardMode(String value) =>
@@ -150,6 +155,7 @@ class ControlPadSettings extends ChangeNotifier {
         (custom.isEmpty ? 6 : custom.keys.reduce((a, b) => a > b ? a : b) + 1);
     if (command == null) {
       await updateStyle(id.toString(), null);
+      _history.clear();
       custom.remove(id);
       _portrait.remove(id);
       _landscapePositions.remove(id);
@@ -164,17 +170,74 @@ class ControlPadSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> resetPositions(bool wide) async {
-    if (wide) {
-      _landscapePositions.clear();
+  final _history = <bool, List<Map<int, Offset?>>>{};
+  bool _placing = false;
+  bool canUndo(bool wide) => !_placing && (_history[wide]?.isNotEmpty ?? false);
+
+  Future<void> undoPosition(bool wide) async {
+    if (!canUndo(wide)) return;
+    await _place(wide, _history[wide]!.last, undo: true);
+  }
+
+  Future<void> resetPositions(bool wide) =>
+      _place(wide, {for (final id in slots) id: null});
+
+  void _assign(int id, bool wide, Offset? position) {
+    if (!wide && id < 6) {
+      _buttonPositions[id] = position ?? defaultPadButtonPositions()[id];
+      return;
+    }
+    final positions = wide ? _landscapePositions : _portrait;
+    if (position == null) {
+      positions.remove(id);
     } else {
-      _portrait.clear();
-      _buttonPositions = List.of(defaultPadButtonPositions());
+      positions[id] = position;
     }
-    for (final id in slots) {
-      await _writer?.call(_positionKey(id, wide), '');
+  }
+
+  Future<void> _place(bool wide, Map<int, Offset?> changes,
+      {bool undo = false}) async {
+    if (_placing) return;
+    final before = {
+      for (final id in changes.keys)
+        if (savedPosition(id, wide) != changes[id]) id: savedPosition(id, wide)
+    };
+    if (before.isEmpty) return;
+    final stack = _history.putIfAbsent(wide, () => []);
+    final written = <int>[];
+    Future<void> persist(int id, Offset? p) async {
+      await _writer?.call(
+          _positionKey(id, wide), p == null ? '' : '${p.dx},${p.dy}');
     }
-    notifyListeners();
+
+    _placing = true;
+    try {
+      for (final id in before.keys) {
+        if (_history[wide] != stack) return;
+        await persist(id, changes[id]);
+        written.add(id);
+      }
+      if (_history[wide] != stack) return;
+      for (final id in before.keys) {
+        _assign(id, wide, changes[id]);
+      }
+      if (undo) {
+        stack.removeLast();
+      } else if (!locked) {
+        stack.add(before);
+        if (stack.length > 30) stack.removeAt(0);
+      }
+    } catch (_) {
+      if (_history[wide] == stack) {
+        for (final id in written.reversed) {
+          await persist(id, before[id]);
+        }
+      }
+      rethrow;
+    } finally {
+      _placing = false;
+      notifyListeners();
+    }
   }
 
   bool _enabled = false;
@@ -223,6 +286,7 @@ class ControlPadSettings extends ChangeNotifier {
       RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*(?:[A-Z0-9]|F[1-9]|F1[0-9]|F2[0-4]|Numpad[0-9]|Esc|Tab|Enter|Space|Backspace|Del|Ins|Home|End|PgUp|PgDn|Left|Up|Down|Right)$')
           .hasMatch(value);
   void load() {
+    _history.clear();
     String read(String key) => _reader?.call(key) ?? '';
     overlayBehavior = read('pad-overlay-behavior');
     if (!['normal', 'fade', 'avoid'].contains(overlayBehavior)) {
@@ -362,18 +426,7 @@ class ControlPadSettings extends ChangeNotifier {
       xFraction.clamp(0.0, 1.0).toDouble(),
       yFraction.clamp(0.0, 1.0).toDouble(),
     );
-    if (landscape) {
-      _landscapePositions[slot] = position;
-    } else {
-      if (slot >= 6) {
-        _portrait[slot] = position;
-      } else {
-        _buttonPositions[slot] = position;
-      }
-    }
-    await _writer?.call(
-        _positionKey(slot, landscape), '${position.dx},${position.dy}');
-    notifyListeners();
+    await _place(landscape, {slot: position});
   }
 
   Future<void> restoreDefaults() async {

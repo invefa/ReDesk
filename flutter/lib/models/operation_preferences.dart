@@ -98,7 +98,18 @@ class OperationPreferences {
   }
 
   String export() => jsonEncode({'redesk': 1, 'options': snapshot()});
+  bool _restoring = false;
   Future<void> restore(String text) async {
+    if (_restoring) throw StateError('配置正在导入');
+    _restoring = true;
+    try {
+      await _restore(text);
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<void> _restore(String text) async {
     if (text.length > 524288 || _peer != null) throw const FormatException();
     final data = jsonDecode(text);
     if (data is! Map || data['redesk'] != 1 || data['options'] is! Map)
@@ -121,9 +132,30 @@ class OperationPreferences {
       }
     }
     for (final e in next.entries) {
-      if (!old.containsKey(e.key) ||
-          e.value.contains('NaN') ||
-          e.value.contains('Infinity')) throw const FormatException();
+      if (!old.containsKey(e.key)) throw const FormatException();
+      if (e.value.isEmpty) continue;
+      if (e.key.startsWith('pad-command-') &&
+          !ControlPadSettings.validCommand(e.value))
+        throw const FormatException();
+      if (e.key.startsWith('pad-button-position-') ||
+          e.key.startsWith('pad-landscape-position-') ||
+          e.key.startsWith('toolbar-point-')) {
+        final parts = e.value.split(',');
+        if (parts.length != 2 ||
+            parts.any((v) {
+              final n = double.tryParse(v);
+              return n == null || !n.isFinite || n < 0 || n > 1;
+            })) throw const FormatException();
+      }
+      if (e.key == 'pad-keys') {
+        final keys = jsonDecode(e.value);
+        if (keys is! List ||
+            keys.any(
+                (k) => k is! String || !ControlPadSettings.validCommand(k)))
+          throw const FormatException();
+      }
+      if (double.tryParse(e.value)?.isFinite == false)
+        throw const FormatException();
     }
     for (final key in ['pad-appearance', 'keyboard-layouts']) {
       if (next[key]?.isNotEmpty != true) continue;
@@ -131,6 +163,11 @@ class OperationPreferences {
       if (key == 'pad-appearance') {
         for (final item in map.entries) {
           final v = item.value;
+          if (['border', 'fade'].contains(item.key) && v is! bool)
+            throw const FormatException();
+          if (item.key == 'axis' &&
+              !['auto', 'vertical', 'horizontal'].contains(v))
+            throw const FormatException();
           if (['order', 'recent'].contains(item.key)) {
             List<String>.from(v);
           } else if (['alpha', 'fadeRadius', 'accent'].contains(item.key) &&

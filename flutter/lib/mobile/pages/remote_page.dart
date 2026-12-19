@@ -1342,6 +1342,20 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                     const Icon(Icons.grid_4x4),
                                                 onPressed: () =>
                                                     _pad.setAlign(!_pad.align)),
+                                            Builder(builder: (ctx) {
+                                              final wide =
+                                                  MediaQuery.orientationOf(
+                                                          ctx) ==
+                                                      Orientation.landscape;
+                                              return IconButton(
+                                                  tooltip: '撤销位置调整',
+                                                  icon: const Icon(
+                                                      Icons.undo_rounded),
+                                                  onPressed: _pad.canUndo(wide)
+                                                      ? () => _pad
+                                                          .undoPosition(wide)
+                                                      : null);
+                                            }),
                                             IconButton(
                                                 tooltip: '重置位置',
                                                 icon: const Icon(

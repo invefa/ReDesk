@@ -3,6 +3,18 @@ import 'package:flutter_hbb/models/operation_preferences.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  test('invalid coordinates fail before any setting is written', () async {
+    final writes = <String>[];
+    final prefs = OperationPreferences()
+      ..configure((_) => '', (key, value) async {
+        writes.add(key);
+      });
+    await expectLater(
+        prefs.restore(
+            '{"redesk":1,"options":{"pad-button-size":"52","pad-button-position-1":"0.2,1.5"}}'),
+        throwsFormatException);
+    expect(writes, isEmpty);
+  });
   test('device changes stay isolated and transfer only known settings',
       () async {
     final store = <String, String>{

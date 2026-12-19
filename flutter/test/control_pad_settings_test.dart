@@ -10,6 +10,26 @@ class _Store {
 }
 
 void main() {
+  test('position undo isolates rotations, restores resets and ends at lock',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.setLocked(false);
+    await pad.setButtonPosition(0, .2, .3);
+    await pad.setButtonPosition(0, .7, .8, landscape: true);
+    await pad.resetPositions(false);
+    await pad.undoPosition(false);
+    expect(pad.savedPosition(0, false), const Offset(.2, .3));
+    await pad.undoPosition(true);
+    expect(pad.savedPosition(0, true), isNull);
+    expect(pad.canUndo(false), isTrue);
+    await pad.setLocked(true);
+    expect(pad.canUndo(false), isFalse);
+    pad.load();
+    expect(pad.savedPosition(0, false), const Offset(.2, .3));
+  });
   test('overlay preference persists while canvas movement stays session local',
       () async {
     final data = <String, String>{};
