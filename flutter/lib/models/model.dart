@@ -1990,6 +1990,7 @@ class ImageModel with ChangeNotifier {
   Future<void> _pendingImage = Future<void>.value();
 
   onRgba(int display, Uint8List rgba) async {
+    final session = parent.target?.id;
     final monitor = parent.target?.qualityMonitorModel;
     var released = false;
     void release() {
@@ -2001,6 +2002,7 @@ class ImageModel with ChangeNotifier {
     Future<void> convert() async {
       final watch = isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
       try {
+        if (session != parent.target?.id || parent.target?.closed == true) return;
         await decodeAndUpdate(display, rgba,
             onCopied: isAndroid ? release : null,
             onConverted: watch == null ? null : () => monitor!.frames.converted(watch.elapsedMicroseconds));
