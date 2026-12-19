@@ -30,7 +30,7 @@ Future<bool> _confirmLayout(
     false;
 Future<void> restoreControlLayout(
     BuildContext context, ControlPadSettings pad) async {
-  if (await _confirmLayout(context, '恢复默认布局？', '当前键组和控制键将替换为默认工具栏。'))
+  if (await _confirmLayout(context, '恢复默认布局？', '当前控制组件将替换为默认工具栏。'))
     await pad.saveLayout(ControlLayout.standard(), reset: true);
 }
 
@@ -87,7 +87,7 @@ Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
                     onChanged: (v) => name = v.trim(),
                     decoration: const InputDecoration(hintText: '组件名称')),
                 if (snapshot.panels.length > (source.panel(id) == null ? 0 : 1))
-                  const Text('关联的键组将一起保存。')
+                  const Text('关联的组合将一起保存。')
               ]),
               actions: [
                 TextButton(
@@ -141,12 +141,12 @@ Future<void> _layoutEditor(
                 }
 
                 Future<void> rename() async {
-                  String name = panel?.name ?? '键组 ${layout.panels.length + 1}';
+                  String name = panel?.name ?? '组合 ${layout.panels.length + 1}';
                   final result = await showDialog<String>(
                       context: ctx,
                       builder: (d) => AlertDialog(
                               scrollable: true,
-                              title: Text(panel == null ? '新建键组' : '键组名称'),
+                              title: Text(panel == null ? '新建组合' : '组合名称'),
                               content: TextFormField(
                                   initialValue: name,
                                   autofocus: true,
@@ -275,7 +275,7 @@ Future<void> _layoutEditor(
                           child: RdSegments(
                               options: panel == null
                                   ? const ['组件', '默认外观', '预设']
-                                  : const ['控制键', '排列与行为', '外观'],
+                                  : const ['成员', '排列与行为', '外观'],
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
                       Expanded(
@@ -322,18 +322,18 @@ Future<void> _layoutEditor(
                                     RdTile(Icons.keyboard_outlined, '扩展键盘',
                                         () => showKeyboardEditor(ctx, pad))
                                   ]),
-                                RdSection('键组', [
+                              ],
+                              RdSection(panel == null ? '控制组件' : '成员', [
+                                if (panel == null)
                                   for (final p in layout.panels)
                                     RdTile(
                                         Icons.view_week_outlined,
                                         p.name,
                                         () => _layoutEditor(ctx, pad, ffi,
                                             panelId: p.id),
-                                        value: '${p.keys.length} 键'),
-                                  RdTile(Icons.add, '新建键组', rename)
-                                ])
-                              ],
-                              RdSection(panel == null ? '独立控制键' : '键组内容', [
+                                        value: '组合 · ' +
+                                            p.keys.length.toString() +
+                                            ' 项'),
                                 if (panel != null && keys.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(10),
@@ -382,7 +382,11 @@ Future<void> _layoutEditor(
                                             onTap: () =>
                                                 editControlKey(ctx, pad, k.id));
                                       }),
-                                RdTile(Icons.add, '添加控制键', add)
+                                RdTile(Icons.add,
+                                    panel == null ? '添加按钮' : '添加成员', add),
+                                if (panel == null)
+                                  RdTile(Icons.dashboard_customize_outlined,
+                                      '新建组合', rename)
                               ]),
                               if (panel == null)
                                 RdSection('位置', [
@@ -402,15 +406,15 @@ Future<void> _layoutEditor(
                                       '保存为组件',
                                       () => _saveComponent(
                                           ctx, pad, layout, panel.id)),
-                                  RdTile(Icons.copy_outlined, '复制键组', () {
+                                  RdTile(Icons.copy_outlined, '复制组合', () {
                                     final next = layout.copy();
                                     next.duplicatePanel(panel.id);
                                     pad.saveLayout(next);
                                   }),
-                                  RdTile(Icons.delete_outline, '删除键组',
+                                  RdTile(Icons.delete_outline, '删除组合',
                                       () async {
-                                    if (await _confirmLayout(ctx, '删除键组？',
-                                            '键组内的按键和指向此键组的控制键将一并删除。') &&
+                                    if (await _confirmLayout(ctx, '删除组合？',
+                                            '组合内的按键和指向此组合的控制组件将一并删除。') &&
                                         ctx.mounted) {
                                       Navigator.pop(ctx);
                                       await pad.saveLayout(
@@ -420,7 +424,7 @@ Future<void> _layoutEditor(
                                 ])
                             ],
                             if (tab == 1 && panel == null) ...[
-                              RdSection('控制键默认值', [
+                              RdSection('组件默认值', [
                                 slider('大小', 32, 64, pad.buttonSize,
                                     pad.setButtonSize),
                                 slider('不透明度', 10, 100, pad.defaultOpacity,
@@ -430,7 +434,7 @@ Future<void> _layoutEditor(
                                     title: Text('边框'),
                                     trailing: RdFrameChoice('pad')),
                                 RdSwitchTile(
-                                    title: const Text('允许移动'),
+                                    title: const Text('自由移动'),
                                     value: pad.defaultMovable,
                                     onChanged: pad.setDefaultMovable)
                               ]),
@@ -512,7 +516,7 @@ Future<void> _layoutEditor(
                                     panel.dock,
                                     const {
                                       'anchor': '跟随触发键',
-                                      'free': '自由移动',
+                                      'free': '自由定位',
                                       'top': '顶部',
                                       'bottom': '底部',
                                       'left': '左侧',
@@ -666,10 +670,8 @@ Future<void> _layoutEditor(
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis),
                                       onTap: () async {
-                                        if (await _confirmLayout(
-                                            ctx,
-                                            '应用「' + name + '」？',
-                                            '当前键组和独立控制键将被替换。'))
+                                        if (await _confirmLayout(ctx,
+                                            '应用「' + name + '」？', '当前控制组件将被替换。'))
                                           await pad.applyPreset(name);
                                       },
                                       trailing: IconButton(
@@ -733,7 +735,7 @@ Future<void> _layoutEditor(
                                         layout.copy()..addToolbar())),
                                 RdTile(
                                     Icons.mouse_outlined,
-                                    '添加鼠标控制键',
+                                    '添加鼠标组件',
                                     () => pad
                                         .saveLayout(layout.copy()..addMouse())),
                               ]),
@@ -749,7 +751,7 @@ Future<void> _layoutEditor(
                                         if (await _confirmLayout(
                                             ctx,
                                             '应用「' + preset.title + '」？',
-                                            '当前键组和独立控制键将被替换。'))
+                                            '当前控制组件将被替换。'))
                                           await pad.saveLayout(preset.create(),
                                               reset: true);
                                       }),
@@ -763,7 +765,7 @@ Future<void> _layoutEditor(
                                 })
                               ]),
                             if (tab == 2 && panel != null)
-                              RdSection('键组与按键', [
+                              RdSection('组合外观', [
                                 slider(
                                     '按键大小',
                                     32,

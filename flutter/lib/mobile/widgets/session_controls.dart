@@ -592,7 +592,10 @@ Future<void> editControlKey(
                         'border': '显示边框',
                         'fade': '指针经过时淡化',
                         'movable': '自由移动',
-                        if (preview.movable(id)) 'snap': '自动靠边',
+                        if (style['movable'] ??
+                            (movementConflict(command, style) == null &&
+                                pad.defaultMovable))
+                          'snap': '自动靠边',
                         'replace': '展开后隐藏此键'
                       }.entries)
                         if (!(owner != null &&
@@ -613,6 +616,11 @@ Future<void> editControlKey(
                                 (conflict == null ? 'auto' : 'false');
                             return ListTile(
                                 title: Text(e.value),
+                                subtitle: conflict != null && current == 'false'
+                                    ? Text('避免干扰' + conflict,
+                                        style:
+                                            Theme.of(row).textTheme.bodySmall)
+                                    : null,
                                 trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -657,7 +665,7 @@ Future<void> editControlKey(
                               remove = true;
                               Navigator.pop(ctx, true);
                             },
-                            child: Text('删除控制键',
+                            child: Text('删除组件',
                                 style: TextStyle(
                                     color: Theme.of(ctx).colorScheme.error))),
                       TextButton(
