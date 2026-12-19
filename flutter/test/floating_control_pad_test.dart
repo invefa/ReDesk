@@ -301,6 +301,40 @@ void main() {
     expect(actions, ['display']);
   });
 
+  testWidgets(
+      'coincident radial groups leave both handles reachable after rotation',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = ControlPadSettings();
+    final layout = ControlLayout.standard();
+    final first = layout.panels.single..axis = 'ring';
+    layout.addDirectionalPad();
+    final second = layout.panels.last
+      ..axis = 'fan'
+      ..foldable = true
+      ..portrait = first.portrait
+      ..landscape = first.landscape;
+    await settings.saveLayout(layout);
+    final ffi = _Ffi();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    for (final size in [const Size(360, 780), const Size(780, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final rects = (ffi.cursorModel as _Cursor).rects;
+      final split = first.keys.length + 1;
+      expect(rects, hasLength(split + second.keys.length + 1));
+      for (final rect in rects.take(split)) {
+        expect(rects.skip(split).any(rect.overlaps), isFalse);
+      }
+      expect(find.byIcon(Icons.expand_more).hitTestable(), findsNWidgets(2));
+    }
+  });
+
   testWidgets('radial groups fit the corners and leave the canvas reachable',
       (tester) async {
     final settings = ControlPadSettings();

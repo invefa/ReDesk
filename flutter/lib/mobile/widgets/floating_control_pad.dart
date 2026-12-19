@@ -684,7 +684,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         viewport.height - 8 - footprint.bottom);
     Offset limit(Offset p) =>
         Offset(p.dx.clamp(min.dx, max.dx), p.dy.clamp(min.dy, max.dy));
-    final point = limit(_drag[group.id] ?? desired);
+    var point = limit(_drag[group.id] ?? desired);
+    // Reserve the expanded footprint so folding does not move the handle.
+    if (bounds.isNotEmpty && !_drag.containsKey(group.id)) {
+      final origin = footprint.topLeft + const Offset(4, 4);
+      final free = nearestOverlayPosition(point + origin, footprint.size,
+          (Offset.zero & viewport).deflate(4), bounds);
+      if (free != null) {
+        point = limit(free - origin);
+      } else if (group.foldable) {
+        // In a crowded viewport keep the handle operable even if the full
+        // arc cannot fit. The linear fallback supports scrolling.
+        return null;
+      }
+    }
     final center = point + const Offset(4, 4);
     final style = group.style;
     final color = Color(style['color'] ?? _padColor.value);
