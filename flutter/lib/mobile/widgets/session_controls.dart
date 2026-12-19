@@ -1,3 +1,4 @@
+import '../../models/pad_keys.dart';
 import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
 import '../ui/input.dart';
@@ -25,129 +26,181 @@ const _labels = {
   'chat': '聊天'
 };
 
-Future<String?> _chooseAction(BuildContext context, {required bool keyboard}) {
+Future<String?> _chooseAction(BuildContext context,
+    {required bool keyboard, ValueChanged<String>? onAdd}) {
+  bool continuous = false;
+  int added = 0;
   final modifiers = <String>{};
   var query = '';
   var category = 0;
-  bool matches(String key) => key.toLowerCase().contains(query);
-  const groups = ['全部', '鼠标', '键盘', '功能'];
-  final keys = [
-    'Esc',
-    'Tab',
-    'Enter',
-    'Space',
-    'Backspace',
-    'Del',
-    'Ins',
-    'Home',
-    'End',
-    'PgUp',
-    'PgDn',
-    'Left',
-    'Up',
-    'Down',
-    'Right',
-    for (var i = 1; i <= 24; i++) 'F$i',
-    for (var i = 0; i < 10; i++) 'Numpad$i',
-    ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('')
-  ];
+  String literal = '';
+  bool matches(String key) =>
+      (key + ' ' + (keyAliases[key] ?? '')).toLowerCase().contains(query);
+  const groups = ['常用', '鼠标', '按键', '功能', '字符'];
+  final keys = padKeyCatalog;
   return rdSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => StatefulBuilder(
-          builder: (context, refresh) => ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .78),
-              child: ListView(
-                  shrinkWrap: true,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                      14, 0, 14, MediaQuery.viewInsetsOf(context).bottom + 16),
-                  children: [
-                    TextField(
-                        decoration: const InputDecoration(
-                            hintText: '搜索动作或按键',
-                            prefixIcon: Icon(Icons.search, size: 20)),
-                        onChanged: (v) =>
-                            refresh(() => query = v.trim().toLowerCase())),
-                    RdSegments(
-                        options: groups,
-                        index: category,
-                        select: (i) => refresh(() => category = i)),
-                    if (keyboard && (category == 0 || category == 3))
-                      Wrap(spacing: 6, children: [
-                        for (final k in [
-                          'Ctrl',
-                          'Alt',
-                          'Shift',
-                          'Win',
-                          '空白',
-                          '分隔线',
-                          '切换布局',
-                          '收起',
-                          '输入法',
-                          '固定',
-                          '设置',
-                          'PrtScr',
-                          'Pause',
-                          'ScrollLock',
-                          'Menu',
-                          '[',
-                          ']',
-                          '{',
-                          '}',
-                          ';',
-                          '/',
-                          ',',
-                          '.'
+      builder: (context) => StatefulBuilder(builder: (context, refresh) {
+            void pick(String key) {
+              if (continuous && onAdd != null) {
+                onAdd(key);
+                refresh(() => added++);
+              } else {
+                Navigator.pop(context, key);
+              }
+            }
+
+            return ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .78),
+                child: ListView(
+                    shrinkWrap: true,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(14, 0, 14,
+                        MediaQuery.viewInsetsOf(context).bottom + 16),
+                    children: [
+                      if (onAdd != null)
+                        Row(children: [
+                          Expanded(
+                              child: RdSwitchTile(
+                                  title: Text(
+                                      added == 0 ? '连续添加' : '已添加 $added 个'),
+                                  value: continuous,
+                                  onChanged: (v) =>
+                                      refresh(() => continuous = v))),
+                          TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('完成'))
+                        ]),
+                      TextField(
+                          decoration: const InputDecoration(
+                              hintText: '搜索动作或按键',
+                              prefixIcon: Icon(Icons.search, size: 20)),
+                          onChanged: (v) =>
+                              refresh(() => query = v.trim().toLowerCase())),
+                      RdSegments(
+                          options: keyboard ? groups : groups.take(4).toList(),
+                          index: category,
+                          select: (i) => refresh(() => category = i)),
+                      if (category == 4) ...[
+                        RdInput(
+                            hint: '输入字符或短文本',
+                            maxLength: 128,
+                            onChanged: (v) => refresh(() => literal = v)),
+                        TextButton(
+                            onPressed: literal.isEmpty
+                                ? null
+                                : () => pick('text:' + literal),
+                            child: const Text('添加文本键')),
+                        Wrap(spacing: 4, runSpacing: 4, children: [
+                          for (final v in [
+                            ...r'''~!@#$%^&*()_+-={}[]|\:;"'<>,.?/，。！？、（）【】《》'''
+                                .split(''),
+                            String.fromCharCode(96),
+                            '->',
+                            '=>',
+                            '::',
+                            '==',
+                            '!=',
+                            '&&',
+                            '||',
+                            '/*',
+                            '*/',
+                            '//'
+                          ])
+                            if (matches(v))
+                              TextButton(
+                                  style: TextButton.styleFrom(
+                                      minimumSize: const Size(40, 36),
+                                      padding: const EdgeInsets.all(6)),
+                                  onPressed: () => pick('text:' + v),
+                                  child: Text(v))
                         ])
-                          if (matches(k))
-                            ActionChip(
-                                label: Text(k),
-                                onPressed: () => Navigator.pop(context, k))
-                      ]),
-                    Wrap(spacing: 6, children: [
-                      for (final e in _labels.entries)
-                        if ((!keyboard || e.key != 'dragLock') &&
-                            (category == 0 ||
-                                category ==
-                                    (['chat', 'resetCanvas'].contains(e.key)
-                                        ? 3
-                                        : 1)) &&
-                            (matches(e.value) || matches(e.key)))
-                          ActionChip(
-                              label: Text(e.value),
-                              onPressed: () => Navigator.pop(context, e.key))
-                    ]),
-                    if (category == 0 || category == 2) ...[
-                      const ListTile(
-                          title: Text('组合键'), subtitle: Text('可先选择修饰键，再点按目标键')),
+                      ],
+                      if (category == 0)
+                        Wrap(children: [
+                          for (final k in [
+                            'Ctrl+C',
+                            'Ctrl+V',
+                            'Ctrl+Z',
+                            'Ctrl+S',
+                            'Ctrl+A',
+                            'Ctrl+/',
+                            'Ctrl+Shift+P',
+                            'Alt+Tab',
+                            'Alt+F4',
+                            'Win+E',
+                            'Win+D'
+                          ])
+                            if (matches(k))
+                              TextButton(
+                                  onPressed: () => pick(k), child: Text(k))
+                        ]),
+                      if (keyboard && (category == 0 || category == 3))
+                        Wrap(spacing: 6, children: [
+                          for (final k in [
+                            'Ctrl',
+                            'Alt',
+                            'Shift',
+                            'Win',
+                            '空白',
+                            '分隔线',
+                            '切换布局',
+                            '收起',
+                            '输入法',
+                            '固定',
+                            '设置',
+                          ])
+                            if (matches(k))
+                              ActionChip(
+                                  label: Text(k), onPressed: () => pick(k))
+                        ]),
                       Wrap(spacing: 6, children: [
-                        for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
-                          FilterChip(
-                              label: Text(key),
-                              selected: modifiers.contains(key),
-                              onSelected: (v) => refresh(() {
-                                    if (v) {
-                                      modifiers.add(key);
-                                    } else {
-                                      modifiers.remove(key);
-                                    }
-                                  }))
-                      ]),
-                      const Divider(),
-                      Wrap(spacing: 6, children: [
-                        for (final key in keys)
-                          if (matches([...modifiers, key].join('+')))
+                        for (final e in _labels.entries)
+                          if ((!keyboard || e.key != 'dragLock') &&
+                              (category == 0 ||
+                                  category ==
+                                      (['chat', 'resetCanvas'].contains(e.key)
+                                          ? 3
+                                          : 1)) &&
+                              (matches(e.value) || matches(e.key)))
                             ActionChip(
+                                label: Text(e.value),
+                                onPressed: () => pick(e.key))
+                      ]),
+                      if (category == 0 || category == 2) ...[
+                        const ListTile(
+                            title: Text('组合键'),
+                            subtitle: Text('可先选择修饰键，再点按目标键')),
+                        Wrap(spacing: 6, children: [
+                          for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
+                            FilterChip(
                                 label: Text(key),
-                                onPressed: () => Navigator.pop(
-                                    context, [...modifiers, key].join('+')))
-                      ])
-                    ]
-                  ]))));
+                                selected: modifiers.contains(key),
+                                onSelected: (v) => refresh(() {
+                                      if (v) {
+                                        modifiers.add(key);
+                                      } else {
+                                        modifiers.remove(key);
+                                      }
+                                    }))
+                        ]),
+                        const Divider(),
+                        Wrap(spacing: 6, children: [
+                          for (final key in keys)
+                            if (matches(key) ||
+                                matches([...modifiers, key].join('+')))
+                              ActionChip(
+                                  label: Text(key),
+                                  onPressed: () =>
+                                      pick([...modifiers, key].join('+')))
+                        ])
+                      ]
+                    ]));
+          }));
 }
 
 Future<void> showSessionControls(BuildContext context, FFI? ffi,
@@ -201,7 +254,8 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                 ];
                 return ListView(
                     shrinkWrap: true,
-                    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 10),
+                    padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom + 10),
                     children: [
                       ListTile(
                           title: Text(keyboard ? '电脑按键' : '控制按钮',
@@ -210,10 +264,34 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                               icon: const Icon(Icons.done),
                               onPressed: () => Navigator.pop(context))),
                       ...[
-                        if (ffi != null) RdSwitchTile(title:const Text('此设备独立操作偏好'),subtitle:const Text('单独保存布局、工具栏和手势的改动，关闭后恢复全局设置'),value:OperationPreferences.instance.independent,onChanged:(enabled)async{
-                          if(!enabled){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('清除此设备的独立设置？'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('恢复全局'))]));if(ok!=true || !context.mounted)return;}
-                          await OperationPreferences.instance.toggle(enabled);
-                        }),
+                        if (ffi != null)
+                          RdSwitchTile(
+                              title: const Text('此设备独立操作偏好'),
+                              subtitle:
+                                  const Text('单独保存布局、工具栏和手势的改动，关闭后恢复全局设置'),
+                              value: OperationPreferences.instance.independent,
+                              onChanged: (enabled) async {
+                                if (!enabled) {
+                                  final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                              title: const Text('清除此设备的独立设置？'),
+                                              actions: [
+                                                TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(ctx),
+                                                    child: const Text('取消')),
+                                                TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                            ctx, true),
+                                                    child: const Text('恢复全局'))
+                                              ]));
+                                  if (ok != true || !context.mounted) return;
+                                }
+                                await OperationPreferences.instance
+                                    .toggle(enabled);
+                              }),
                         if (ffi != null)
                           RdSwitchTile(
                               title: const Text('触控模式'),
@@ -424,7 +502,9 @@ Future<void> _editAppearance(
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('取消')),
-                    const Expanded(child: Center(child: Text('外观与大小',style: RdStyle.panelTitle))),
+                    const Expanded(
+                        child: Center(
+                            child: Text('外观与大小', style: RdStyle.panelTitle))),
                     TextButton(
                         onPressed: mode == 1 && icon == null ||
                                 mode == 2 && label.trim().isEmpty
@@ -451,10 +531,12 @@ Future<void> _editAppearance(
                         index: mode,
                         select: (i) => refresh(() => mode = i)),
                     if (mode == 2)
-                      RdFormField(label: '按钮文字', child: RdInput(
-                          initialValue: label,
-                          maxLength: 12,
-                          onChanged: (v) => refresh(() => label = v))),
+                      RdFormField(
+                          label: '按钮文字',
+                          child: RdInput(
+                              initialValue: label,
+                              maxLength: 12,
+                              onChanged: (v) => refresh(() => label = v))),
                     if (mode == 1) ...[
                       TextField(
                           decoration: const InputDecoration(

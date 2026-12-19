@@ -1,9 +1,18 @@
+import 'package:flutter_hbb/models/pad_keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  test('punctuation chords and keypad retain their distinct mappings', () {
+    expect(decodePadKey('Ctrl++').name, 'VK_PLUS');
+    expect(decodePadKey('Ctrl++').modifiers, containsAll(['Ctrl', 'Shift']));
+    expect(decodePadKey('Ctrl+/').name, 'VK_SLASH');
+    expect(decodePadKey('NumAdd').name, 'VK_ADD');
+    expect(decodePadKey('RCtrl').name, 'RControl');
+    expect(ControlPadSettings.validCommand('Ctrl+/'), isTrue);
+  });
   testWidgets(
       'editor migrates saved keys, saves new profiles and preserves cancelled changes',
       (tester) async {

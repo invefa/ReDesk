@@ -1,3 +1,4 @@
+import 'pad_keys.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -342,8 +343,10 @@ class InputModel {
               !model.isViewCamera) {
             _sideButtonDownModels[mb] = model;
             // Fire-and-forget to avoid blocking the platform channel handler.
-            unawaited(model._sendMouseUnchecked(type, mb).catchError((Object e) {
-              debugPrint('[InputModel] failed to send side button $type for $mb: $e');
+            unawaited(
+                model._sendMouseUnchecked(type, mb).catchError((Object e) {
+              debugPrint(
+                  '[InputModel] failed to send side button $type for $mb: $e');
             }));
           }
         } else {
@@ -353,8 +356,10 @@ class InputModel {
           // release always goes through even if permissions changed.
           final model = _sideButtonDownModels.remove(mb);
           if (model != null) {
-            unawaited(model._sendMouseUnchecked(type, mb).catchError((Object e) {
-              debugPrint('[InputModel] failed to send side button $type for $mb: $e');
+            unawaited(
+                model._sendMouseUnchecked(type, mb).catchError((Object e) {
+              debugPrint(
+                  '[InputModel] failed to send side button $type for $mb: $e');
             }));
           }
         }
@@ -947,7 +952,8 @@ class InputModel {
           e is KeyDownEvent || e is KeyRepeatEvent,
           iosCapsLock);
     } else {
-      if (!isWeb && _tryDispatchFlutterShortcut(e)) return KeyEventResult.handled;
+      if (!isWeb && _tryDispatchFlutterShortcut(e))
+        return KeyEventResult.handled;
       _restoreFlutterShortcutModifiers(e, mapMode: false);
       _trackFlutterShortcutKey(e.physicalKey, e.logicalKey,
           down: e is KeyDownEvent, up: e is KeyUpEvent);
@@ -1069,7 +1075,8 @@ class InputModel {
           downOrUp: false,
         ));
       } else {
-        final label = physicalKeyMap[entry.value.usbHidUsage] ?? entry.key.keyLabel;
+        final label =
+            physicalKeyMap[entry.value.usbHidUsage] ?? entry.key.keyLabel;
         releases.add(bind.sessionInputKey(
           sessionId: sessionId,
           name: label,
@@ -1161,7 +1168,8 @@ class InputModel {
     final pressed = raw
         ? RawKeyboard.instance.physicalKeysPressed
         : HardwareKeyboard.instance.physicalKeysPressed;
-    if (!_localFlutterShortcuts.resumeModifiersAfterViewOnly(incoming, pressed)) {
+    if (!_localFlutterShortcuts.resumeModifiersAfterViewOnly(
+        incoming, pressed)) {
       return;
     }
     ctrl = pressed.contains(PhysicalKeyboardKey.controlLeft) ||
@@ -1183,7 +1191,8 @@ class InputModel {
     }
   }
 
-  void _restoreRawFlutterShortcutModifiers(RawKeyEvent e, {bool mapMode = true}) {
+  void _restoreRawFlutterShortcutModifiers(RawKeyEvent e,
+      {bool mapMode = true}) {
     final keys = _localFlutterShortcuts.takeRawModifiersToRestore(
         e, RawKeyboard.instance.physicalKeysPressed);
     if (!mapMode) return;
@@ -1451,37 +1460,22 @@ class InputModel {
 
   void sendPadKey(String chord) {
     if (!keyboardInputAllowed || !keyboardPerm || isViewCamera) return;
-    final parts = chord.split('+');
-    const names = {
-      'Esc': 'ESCAPE',
-      'PgUp': 'PRIOR',
-      'PgDn': 'NEXT',
-      'Del': 'DELETE',
-      'Ins': 'INSERT',
-      'Space': 'SPACE',
-      'PrtScr': 'SNAPSHOT',
-      'ScrollLock': 'SCROLL',
-      '/': 'SLASH',
-      ';': 'SEMICOLON',
-      '[': 'LBRACKET',
-      ']': 'RBRACKET',
-      '{': 'LBRACKET',
-      '}': 'RBRACKET',
-      ',': 'COMMA',
-      '.': 'PERIOD',
-      'Backspace': 'BACK'
-    };
-    final key = names[parts.last] ?? parts.last.toUpperCase();
+    if (chord.startsWith('text:') || chord == '.') {
+      bind.sessionInputString(
+          sessionId: sessionId,
+          value: chord == '.' ? chord : chord.substring(5));
+      return;
+    }
+    final key = decodePadKey(chord);
     bind.sessionInputKey(
         sessionId: sessionId,
-        name: chord == 'Menu' ? 'Apps' : 'VK_$key',
+        name: key.name,
         down: false,
         press: true,
-        ctrl: ctrl || parts.contains('Ctrl'),
-        alt: alt || parts.contains('Alt'),
-        shift:
-            shift || parts.contains('Shift') || ['{', '}'].contains(parts.last),
-        command: command || parts.contains('Win'));
+        ctrl: ctrl || key.modifiers.contains('Ctrl'),
+        alt: alt || key.modifiers.contains('Alt'),
+        shift: shift || key.modifiers.contains('Shift'),
+        command: command || key.modifiers.contains('Win'));
   }
 
   /// Send mouse press event.
@@ -2019,7 +2013,8 @@ class InputModel {
       if (_sendWheelNotchParts(scrollDelta)) return;
       final rawDx = scrollDelta.dx;
       final rawDy = scrollDelta.dy;
-      final dominantDelta = rawDx.abs() > rawDy.abs() ? rawDx.abs() : rawDy.abs();
+      final dominantDelta =
+          rawDx.abs() > rawDy.abs() ? rawDx.abs() : rawDy.abs();
       final isSmooth = dominantDelta < 1;
       final nowUs = DateTime.now().microsecondsSinceEpoch;
       final dtUs = _lastWheelTsUs == 0 ? 0 : nowUs - _lastWheelTsUs;

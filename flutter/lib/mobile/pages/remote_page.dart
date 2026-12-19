@@ -1967,25 +1967,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           if (mounted) setState(() => up(e.pointer, false));
         },
         onPointerCancel: (e) => setState(() => up(e.pointer, true)),
-        child: Container(
-            height: size,
-            width: size * item['width'],
-            alignment: Alignment.center,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: locked.contains(key)
-                    ? Colors.orange.shade800
-                    : active
-                        ? Colors.blue.shade700
-                        : Colors.white12),
-            child: panelIcons[item['icon']] != null
-                ? Icon(panelIcons[item['icon']], size: 17, color: Colors.white)
-                : FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(item['label'],
-                        style: const TextStyle(
-                            fontSize: 13, color: Colors.white)))));
+        child: PanelKeyFace(item,
+            size: size, active: active, locked: locked.contains(key)));
   }
 
   @override

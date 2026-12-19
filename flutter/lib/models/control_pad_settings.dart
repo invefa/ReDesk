@@ -1,3 +1,4 @@
+import 'pad_keys.dart';
 import 'dart:convert';
 import 'dart:ui' show Offset, Size;
 
@@ -283,8 +284,9 @@ class ControlPadSettings extends ChangeNotifier {
   static bool validCommand(String value) =>
       kPadCommands.contains(value) ||
       const ['chat', 'resetCanvas'].contains(value) ||
-      RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*(?:[A-Z0-9]|F[1-9]|F1[0-9]|F2[0-4]|Numpad[0-9]|Esc|Tab|Enter|Space|Backspace|Del|Ins|Home|End|PgUp|PgDn|Left|Up|Down|Right)$')
-          .hasMatch(value);
+      padKeyCatalog.contains(
+          value.replaceFirst(RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)+'), '')) ||
+      RegExp(r'^F(1[3-9]|2[0-4])$').hasMatch(value);
   void load() {
     _history.clear();
     String read(String key) => _reader?.call(key) ?? '';

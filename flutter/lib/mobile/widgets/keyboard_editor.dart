@@ -20,7 +20,7 @@ const docks = {
 };
 Map<String, dynamic> panelKey(String key) => {
       'key': key,
-      'label': _labels[key] ?? key,
+      'label': key.startsWith('text:') ? key.substring(5) : _labels[key] ?? key,
       'width': key.length > 5 ? 1.6 : 1.0,
       'repeat':
           ['Backspace', 'Left', 'Right', 'Up', 'Down', 'Del'].contains(key),
@@ -32,8 +32,8 @@ Map<String, dynamic> panelPreset(String name, List<List<String>> rows) => {
         for (final row in rows) [for (final key in row) panelKey(key)]
       ],
       'dock': 'bottom',
-      'size': 36.0,
-      'gap': 3.0,
+      'size': 32.0,
+      'gap': 4.0,
       'opacity': 0.94
     };
 Map<String, dynamic> panelData(ControlPadSettings settings) {
@@ -79,15 +79,38 @@ String panelSlot(Map data, bool wide) =>
     wide && data['shared'] == false ? 'landscape' : 'portrait';
 Future<void> showKeyboardEditor(
     BuildContext context, ControlPadSettings pad) async {
-  final data = panelData(pad);
-  final List profiles = data['profiles'];
+  var data = panelData(pad);
+  final undo = <String>[];
+  final redo = <String>[];
   var mode = pad.keyboardMode;
   var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
   await rdSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => StatefulBuilder(builder: (context, refresh) {
+      builder: (context) => StatefulBuilder(builder: (context, redraw) {
+            final List profiles = data['profiles'];
+            String snapshot() => jsonEncode([data, mode, wide]);
+            void refresh(VoidCallback change) {
+              final previous = snapshot();
+              redraw(change);
+              if (previous != snapshot()) {
+                undo.add(previous);
+                if (undo.length > 50) undo.removeAt(0);
+                redo.clear();
+              }
+            }
+
+            void restore(List<String> from, List<String> to) {
+              to.add(snapshot());
+              final state = jsonDecode(from.removeLast());
+              redraw(() {
+                data = state[0];
+                mode = state[1];
+                wide = state[2];
+              });
+            }
+
             final slot = panelSlot(data, wide);
             final int index = data[slot];
             final Map profile = profiles[index];
@@ -95,7 +118,9 @@ Future<void> showKeyboardEditor(
             Future<void> edit(List row, int? at) async {
               final Map key;
               if (at == null) {
-                final command = await _chooseAction(context, keyboard: true);
+                final command = await _chooseAction(context,
+                    keyboard: true,
+                    onAdd: (v) => refresh(() => row.add(panelKey(v))));
                 if (command == null || !context.mounted) return;
                 key = panelKey(command);
               } else {
@@ -232,62 +257,225 @@ Future<void> showKeyboardEditor(
                               shrinkWrap: true,
                               padding: const EdgeInsets.only(bottom: 10),
                               children: [
-                            RdSection('输入方式', [
+                            ListTile(
+                                title: const Text('输入方式'),
+                                trailing: RdSelect(
+                                    value: mode,
+                                    options: const {
+                                      'both': '组合输入',
+                                      'ime': '仅输入法',
+                                      'panel': '仅电脑按键'
+                                    },
+                                    onChanged: (v) => refresh(() => mode = v))),
+                            RdSwitchTile(
+                                title: const Text('横竖屏共用布局'),
+                                value: data['shared'],
+                                onChanged: (v) =>
+                                    refresh(() => data['shared'] = v)),
+                            if (!data['shared'])
                               RdSegments(
-                                  options: const ['组合输入', '仅输入法', '仅电脑按键'],
-                                  index: const ['both', 'ime', 'panel']
-                                      .indexOf(mode),
-                                  select: (i) => refresh(() => mode =
-                                      const ['both', 'ime', 'panel'][i])),
-                              RdSwitchTile(
-                                  title: const Text('横竖屏共用布局'),
-                                  value: data['shared'],
-                                  onChanged: (v) =>
-                                      refresh(() => data['shared'] = v)),
-                              if (!data['shared'])
-                                RdSegments(
-                                    options: const ['竖屏', '横屏'],
-                                    index: wide ? 1 : 0,
-                                    select: (i) => refresh(() => wide = i == 1))
-                            ]),
-                            RdSection(
-                                '布局预设',
-                                [
-                                  RdSegments(
-                                      options: [
-                                        for (final p in profiles) p['name']
-                                      ],
-                                      index: index,
-                                      select: (i) =>
-                                          refresh(() => data[slot] = i)),
-                                  Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 12),
-                                      child: RdFormField(
-                                          label: '布局名称',
-                                          child: RdInput(
-                                              key: ObjectKey(profile),
-                                              initialValue: profile['name'],
-                                              onChanged: (v) => refresh(
-                                                  () => profile['name'] = v)))),
-                                ],
-                                actions: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                          tooltip: '新建布局',
-                                          icon: const Icon(Icons.add, size: 20),
-                                          onPressed: () => refresh(() {
-                                                profiles.add(
-                                                    panelPreset('新布局', [[]]));
-                                                data[slot] =
-                                                    profiles.length - 1;
-                                              })),
-                                      RdMenu.button(context,
-                                          tooltip: '布局操作',
-                                          icon: const Icon(Icons.more_horiz,
-                                              size: 20),
-                                          onSelected: (action) => refresh(() {
+                                  options: const ['竖屏', '横屏'],
+                                  index: wide ? 1 : 0,
+                                  select: (i) => refresh(() => wide = i == 1)),
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                child: Row(children: [
+                                  const Expanded(child: Text('布局预设')),
+                                  IconButton(
+                                      tooltip: '撤销',
+                                      icon: const Icon(Icons.undo, size: 19),
+                                      onPressed: undo.isEmpty
+                                          ? null
+                                          : () => restore(undo, redo)),
+                                  IconButton(
+                                      tooltip: '重做',
+                                      icon: const Icon(Icons.redo, size: 19),
+                                      onPressed: redo.isEmpty
+                                          ? null
+                                          : () => restore(redo, undo)),
+                                  Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                            tooltip: '新建布局',
+                                            icon:
+                                                const Icon(Icons.add, size: 20),
+                                            onPressed: () => refresh(() {
+                                                  profiles.add(
+                                                      panelPreset('新布局', [[]]));
+                                                  data[slot] =
+                                                      profiles.length - 1;
+                                                })),
+                                        RdMenu.button(context,
+                                            tooltip: '布局操作',
+                                            icon: const Icon(Icons.more_horiz,
+                                                size: 20),
+                                            onSelected: (action) async {
+                                              if (action == 'rename') {
+                                                var name =
+                                                    profile['name'] as String;
+                                                final result = await showDialog<
+                                                        String>(
+                                                    context: context,
+                                                    builder: (ctx) =>
+                                                        AlertDialog(
+                                                            title: const Text(
+                                                                '重命名布局'),
+                                                            content: RdInput(
+                                                                initialValue:
+                                                                    name,
+                                                                autofocus: true,
+                                                                onChanged:
+                                                                    (v) =>
+                                                                        name =
+                                                                            v,
+                                                                onSubmitted: (v) =>
+                                                                    Navigator
+                                                                        .pop(
+                                                                            ctx,
+                                                                            v)),
+                                                            actions: [
+                                                              TextButton(
+                                                                  onPressed: () =>
+                                                                      Navigator
+                                                                          .pop(
+                                                                              ctx),
+                                                                  child:
+                                                                      const Text(
+                                                                          '取消')),
+                                                              TextButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                          ctx,
+                                                                          name),
+                                                                  child:
+                                                                      const Text(
+                                                                          '保存'))
+                                                            ]));
+                                                if (context.mounted &&
+                                                    result != null &&
+                                                    result.trim().isNotEmpty)
+                                                  refresh(() =>
+                                                      profile['name'] =
+                                                          result.trim());
+                                                return;
+                                              }
+                                              if (action == 'library') {
+                                                final library = [
+                                                  ...panelData(
+                                                          ControlPadSettings())[
+                                                      'profiles'],
+                                                  panelPreset('终端', [
+                                                    [
+                                                      'Esc',
+                                                      'Tab',
+                                                      'Ctrl+C',
+                                                      'Ctrl+D',
+                                                      'Ctrl+R',
+                                                      'Up',
+                                                      'Down'
+                                                    ],
+                                                    [
+                                                      'text:|',
+                                                      'text:~',
+                                                      'text:->',
+                                                      'text:&&',
+                                                      'text:/'
+                                                    ]
+                                                  ]),
+                                                  panelPreset('数字', [
+                                                    [
+                                                      'Numpad7',
+                                                      'Numpad8',
+                                                      'Numpad9',
+                                                      'NumDiv'
+                                                    ],
+                                                    [
+                                                      'Numpad4',
+                                                      'Numpad5',
+                                                      'Numpad6',
+                                                      'NumMul'
+                                                    ],
+                                                    [
+                                                      'Numpad1',
+                                                      'Numpad2',
+                                                      'Numpad3',
+                                                      'NumSub'
+                                                    ],
+                                                    [
+                                                      'Numpad0',
+                                                      'NumDot',
+                                                      'NumAdd',
+                                                      'Enter'
+                                                    ]
+                                                  ]),
+                                                  panelPreset('字符', [
+                                                    [
+                                                      'text:{',
+                                                      'text:}',
+                                                      'text:[',
+                                                      'text:]',
+                                                      'text:(',
+                                                      'text:)'
+                                                    ],
+                                                    [
+                                                      'text:=>',
+                                                      'text:->',
+                                                      'text:::',
+                                                      'text:==',
+                                                      'text:!='
+                                                    ]
+                                                  ]),
+                                                  panelPreset('完整键盘', [
+                                                    for (final line in [
+                                                      '1234567890',
+                                                      'QWERTYUIOP',
+                                                      'ASDFGHJKL',
+                                                      'ZXCVBNM'
+                                                    ])
+                                                      line.split(''),
+                                                    [
+                                                      'Ctrl',
+                                                      'Alt',
+                                                      'Shift',
+                                                      'Space',
+                                                      'Backspace',
+                                                      'Enter'
+                                                    ]
+                                                  ])
+                                                ];
+                                                final chosen =
+                                                    await rdSheet<int>(
+                                                        context: context,
+                                                        builder:
+                                                            (ctx) => ListView(
+                                                                    shrinkWrap:
+                                                                        true,
+                                                                    children: [
+                                                                      for (var i =
+                                                                              0;
+                                                                          i <
+                                                                              library
+                                                                                  .length;
+                                                                          i++)
+                                                                        ListTile(
+                                                                            title:
+                                                                                Text(library[i]['name']),
+                                                                            trailing: const Icon(Icons.add, size: 18),
+                                                                            onTap: () => Navigator.pop(ctx, i))
+                                                                    ]));
+                                                if (context.mounted &&
+                                                    chosen != null)
+                                                  refresh(() {
+                                                    profiles
+                                                        .add(library[chosen]);
+                                                    data[slot] =
+                                                        profiles.length - 1;
+                                                  });
+                                                return;
+                                              }
+                                              refresh(() {
                                                 if (action == 'copy') {
                                                   final copy = jsonDecode(
                                                       jsonEncode(profile));
@@ -317,133 +505,223 @@ Future<void> showKeyboardEditor(
                                                     }
                                                   }
                                                 }
-                                              }),
-                                          itemBuilder: (context) => [
-                                                RdMenu.option(
-                                                    context, 'copy', '复制布局',
-                                                    icon: Icons.copy_outlined),
-                                                RdMenu.option(context,
-                                                    'defaults', '添加默认预设',
-                                                    icon: Icons
-                                                        .library_add_outlined),
-                                                if (profiles.length > 1) ...[
-                                                  const PopupMenuDivider(
-                                                      height: 6),
+                                              });
+                                            },
+                                            itemBuilder: (context) => [
                                                   RdMenu.option(
-                                                      context, 'delete', '删除布局',
+                                                      context, 'rename', '重命名',
                                                       icon:
-                                                          Icons.delete_outline,
-                                                      danger: true)
-                                                ]
-                                              ])
-                                    ])),
-                            RdSection('点击编辑，长按拖动排序或跨行移动', [
-                              for (final List row in rows)
-                                Padding(
-                                    padding:
-                                        const EdgeInsets.fromLTRB(12, 9, 6, 9),
-                                    child: Row(children: [
-                                      Expanded(
-                                          child: Wrap(
-                                              spacing: 7,
-                                              runSpacing: 4,
-                                              children: [
-                                            for (var i = 0; i < row.length; i++)
-                                              drop(
-                                                  row,
-                                                  i,
-                                                  LongPressDraggable<Map>(
-                                                      data: row[i],
-                                                      feedback: Material(
-                                                          type: MaterialType
-                                                              .transparency,
-                                                          child:
-                                                              _KeyCap(row[i])),
-                                                      child: _KeyCap(row[i],
-                                                          onTap: () =>
-                                                              edit(row, i)))),
-                                            drop(
-                                                row,
-                                                row.length,
-                                                IconButton(
-                                                    icon: const Icon(Icons.add),
-                                                    onPressed: () =>
-                                                        edit(row, null)))
-                                          ])),
-                                      IconButton(
-                                          icon: const Icon(
-                                              Icons.remove_circle_outline),
-                                          onPressed: () =>
-                                              refresh(() => rows.remove(row)))
-                                    ])),
-                              TextButton(
-                                  onPressed: () => refresh(() => rows.add([])),
-                                  child: const Text('添加一行')),
-                            ]),
-                            RdSection('面板外观', [
-                              ListTile(
-                                  title: const Text('停靠位置'),
-                                  trailing: RdSelect(
-                                      value: profile['dock'],
-                                      options: docks,
-                                      onChanged: (v) =>
-                                          refresh(() => profile['dock'] = v))),
-                              for (final e in const {
-                                'size': ('按键大小', 28.0, 56.0),
-                                'gap': ('间距', 0.0, 12.0),
-                                'opacity': ('不透明度', 30.0, 100.0)
-                              }.entries)
-                                Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 8),
-                                    child: RdSlider(
-                                        stacked: true,
-                                        title: e.value.$1,
-                                        min: e.value.$2,
-                                        max: e.value.$3,
-                                        unit: e.key == 'opacity' ? '%' : 'dp',
-                                        value: profile[e.key] *
-                                            (e.key == 'opacity' ? 100.0 : 1.0),
-                                        onChanged: (v) => refresh(() =>
-                                            profile[e.key] = e.key == 'opacity'
-                                                ? v / 100
-                                                : v)))
-                            ])
+                                                          Icons.edit_outlined),
+                                                  RdMenu.option(
+                                                      context, 'library', '预设库',
+                                                      icon: Icons
+                                                          .library_add_outlined),
+                                                  RdMenu.option(
+                                                      context, 'copy', '复制布局',
+                                                      icon:
+                                                          Icons.copy_outlined),
+                                                  RdMenu.option(context,
+                                                      'defaults', '添加默认预设',
+                                                      icon: Icons
+                                                          .library_add_outlined),
+                                                  if (profiles.length > 1) ...[
+                                                    const PopupMenuDivider(
+                                                        height: 6),
+                                                    RdMenu.option(context,
+                                                        'delete', '删除布局',
+                                                        icon: Icons
+                                                            .delete_outline,
+                                                        danger: true)
+                                                  ]
+                                                ])
+                                      ])
+                                ])),
+                            SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(children: [
+                                  for (int i = 0; i < profiles.length; i++)
+                                    InkWell(
+                                        onTap: () =>
+                                            refresh(() => data[slot] = i),
+                                        child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 9),
+                                            decoration: BoxDecoration(
+                                                border: Border(
+                                                    bottom: BorderSide(
+                                                        width: 2,
+                                                        color: index == i
+                                                            ? Theme.of(context)
+                                                                .colorScheme
+                                                                .primary
+                                                            : Colors
+                                                                .transparent))),
+                                            child: Text(profiles[i]['name'],
+                                                style: TextStyle(
+                                                    fontSize: 14,
+                                                    color: index == i
+                                                        ? Theme.of(context)
+                                                            .colorScheme
+                                                            .primary
+                                                        : Theme.of(context)
+                                                            .colorScheme
+                                                            .onSurfaceVariant))))
+                                ])),
+                            const Padding(
+                                padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+                                child: Text('轻点编辑，长按拖动或跨行移动',
+                                    style: TextStyle(fontSize: 12))),
+                            Container(
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 5),
+                                decoration: BoxDecoration(
+                                    color: const Color(0xff20262e)
+                                        .withOpacity(profile['opacity']),
+                                    borderRadius: BorderRadius.circular(10)),
+                                child: Column(children: [
+                                  for (final List row in rows)
+                                    Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                            8,
+                                            profile['gap'] / 2,
+                                            2,
+                                            profile['gap'] / 2),
+                                        child: Row(children: [
+                                          Expanded(
+                                              child: SingleChildScrollView(
+                                                  scrollDirection:
+                                                      Axis.horizontal,
+                                                  child: Row(children: [
+                                                    for (var i = 0;
+                                                        i < row.length;
+                                                        i++)
+                                                      drop(
+                                                          row,
+                                                          i,
+                                                          Padding(
+                                                              padding: EdgeInsets.only(
+                                                                  right: profile[
+                                                                      'gap']),
+                                                              child: LongPressDraggable<Map>(
+                                                                  data: row[i],
+                                                                  feedback: Material(
+                                                                      type: MaterialType
+                                                                          .transparency,
+                                                                      child: PanelKeyFace(row[i],
+                                                                          size: profile[
+                                                                              'size'])),
+                                                                  child: PanelKeyFace(
+                                                                      row[i],
+                                                                      size: profile[
+                                                                          'size'],
+                                                                      onTap: () =>
+                                                                          edit(row, i))))),
+                                                    drop(
+                                                        row,
+                                                        row.length,
+                                                        IconButton(
+                                                            icon: const Icon(
+                                                                Icons.add,
+                                                                color: Colors
+                                                                    .white70),
+                                                            onPressed: () =>
+                                                                edit(
+                                                                    row, null)))
+                                                  ]))),
+                                          IconButton(
+                                              icon: const Icon(
+                                                  Icons.remove_circle_outline,
+                                                  color: Colors.white60,
+                                                  size: 18),
+                                              onPressed: () => refresh(
+                                                  () => rows.remove(row)))
+                                        ])),
+                                ])),
+                            TextButton(
+                                onPressed: () => refresh(() => rows.add([])),
+                                child: const Text('添加一行')),
+                            const Padding(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 8),
+                                child: Text('面板外观',
+                                    style: TextStyle(fontSize: 13))),
+                            ListTile(
+                                title: const Text('停靠位置'),
+                                trailing: RdSelect(
+                                    value: profile['dock'],
+                                    options: docks,
+                                    onChanged: (v) =>
+                                        refresh(() => profile['dock'] = v))),
+                            for (final e in const {
+                              'size': ('按键大小', 28.0, 56.0),
+                              'gap': ('间距', 0.0, 12.0),
+                              'opacity': ('不透明度', 30.0, 100.0)
+                            }.entries)
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 3),
+                                  child: RdSlider(
+                                      stacked: false,
+                                      title: e.value.$1,
+                                      min: e.value.$2,
+                                      max: e.value.$3,
+                                      unit: e.key == 'opacity' ? '%' : 'dp',
+                                      value: profile[e.key] *
+                                          (e.key == 'opacity' ? 100.0 : 1.0),
+                                      onChanged: (v) => refresh(() =>
+                                          profile[e.key] = e.key == 'opacity'
+                                              ? v / 100
+                                              : v)))
                           ]))
                     ])));
           }));
 }
 
-class _KeyCap extends StatelessWidget {
-  const _KeyCap(this.data, {this.onTap});
+class PanelKeyFace extends StatelessWidget {
+  const PanelKeyFace(this.data,
+      {super.key,
+      required this.size,
+      this.onTap,
+      this.active = false,
+      this.locked = false});
   final Map data;
+  final double size;
   final VoidCallback? onTap;
+  final bool active, locked;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final icon = panelIcons[data['icon']];
-    return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Material(
-            color: Color.alphaBlend(
-                colors.onSurface.withOpacity(.055), colors.surface),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(7),
-                side: BorderSide(color: colors.onSurface.withOpacity(.13))),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-                onTap: onTap,
-                child: Container(
-                    constraints: BoxConstraints(
-                        minWidth: 34.0 * data['width'], minHeight: 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Center(
-                        widthFactor: 1,
-                        child: icon == null
-                            ? Text(data['label'],
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w500, fontSize: 13))
-                            : Icon(icon,
-                                size: 18, semanticLabel: data['label']))))));
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+        label: data['label'],
+        button: true,
+        child: GestureDetector(
+            onTap: onTap,
+            child: AnimatedContainer(
+                duration: const Duration(milliseconds: 90),
+                width: size * data['width'],
+                height: size,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    color: locked
+                        ? colors.primary
+                        : active
+                            ? colors.primary.withOpacity(.45)
+                            : Colors.white12),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: icon == null
+                        ? Text(data['label'],
+                            style: TextStyle(
+                                color: locked ? colors.onPrimary : Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500))
+                        : Icon(icon, color: Colors.white, size: 17)))));
   }
 }
