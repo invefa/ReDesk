@@ -868,6 +868,7 @@ Future<void> _layoutOptions(
                       trailing: const CloseButton()),
                   if (feedback) ...[
                     toggle('pressFeedback', '按下反馈', true),
+                    toggle('dragHaptics', '拖动触觉反馈', false),
                     toggle('holdFeedback', '长按状态反馈', true),
                     toggle('holdLabels', '长按显示名称', false)
                   ] else ...[
@@ -876,6 +877,7 @@ Future<void> _layoutOptions(
                         value: pad.align,
                         onChanged: pad.setAlign),
                     toggle('magnet', '自动吸附', true),
+                    toggle('speedSnap', '快速拖动时减弱吸附', true),
                     toggle('equalSpacing', '等间距对齐', true),
                     toggle('edges', '屏幕边缘吸附', true),
                     distance('snapDistance', '吸附距离', 6),

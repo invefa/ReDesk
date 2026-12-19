@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import '../../common/widgets/remote_input.dart' show padMouseHeld;
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
@@ -93,7 +94,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   Rect? _groupLanding;
   Rect? _requested;
   bool _snapped = false;
+  Duration? _lastSample;
+  double _speed = 0;
+  Offset _snapTravel = Offset.zero;
+  bool _touching = false;
+  bool _wasSnapped = false;
+
   void _clearGuides() {
+    _lastSample = null;
+    _speed = 0;
+    _snapTravel = Offset.zero;
+    _touching = _wasSnapped = false;
     _guideX = _guideY = null;
     _dragOrigin = null;
     _groupLanding = null;
@@ -110,7 +121,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   double? _alignAxis(double position, double length, double edge,
       bool horizontal, double? previous) {
-    final threshold = _option('snapDistance', 6);
+    final scale = _settings.appearance['speedSnap'] == false
+        ? 1.0
+        : 1.0 - .85 * ((_speed - 100) / 800).clamp(0.0, 1.0);
+    final threshold = _option('snapDistance', 6) * scale;
     if (previous != null && (previous - position).abs() <= threshold + 4)
       return previous;
     final candidates = <double>{};
@@ -146,6 +160,68 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     return best;
   }
 
+  // Keep the tangential movement when a control meets a blocked edge.
+  Offset _slide(Rect from, DragUpdateDetails update) {
+    final now = update.sourceTimeStamp;
+    final last = _lastSample;
+    _lastSample = now;
+    if (last != null && now != null && now > last) {
+      final elapsed = (now - last).inMicroseconds;
+      final speed = update.delta.distance * 1000000 / elapsed;
+      _speed += (speed - _speed) * (1 - math.exp(-elapsed / 35000));
+    }
+    final delta = update.delta + _snapTravel;
+    final gap = _option('spacing', 4);
+    var position = from;
+    for (final horizontal in [true, false]) {
+      var amount = horizontal ? delta.dx : delta.dy;
+      for (final obstacle in _obstacles) {
+        final other = obstacle.inflate(gap);
+        if (horizontal
+            ? position.bottom <= other.top || position.top >= other.bottom
+            : position.right <= other.left || position.left >= other.right)
+          continue;
+        final before = horizontal
+            ? other.left - position.right
+            : other.top - position.bottom;
+        final after = horizontal
+            ? other.right - position.left
+            : other.bottom - position.top;
+        if (before >= -.001 && amount > 0)
+          amount = math.min(amount, math.max(0.0, before));
+        if (after <= .001 && amount < 0)
+          amount = math.max(amount, math.min(0.0, after));
+      }
+      position =
+          position.shift(horizontal ? Offset(amount, 0) : Offset(0, amount));
+    }
+    _requested = from.shift(delta);
+    return position.topLeft - from.topLeft;
+  }
+
+  Offset _track(Rect rect, double margin) {
+    final desired = _requested!;
+    final result = _resolveDrop(rect, margin) ?? rect.topLeft;
+    final spacing = _option('spacing', 4);
+    final contact =
+        _obstacles.any((r) => desired.overlaps(r.inflate(spacing))) ||
+            desired.left <= margin ||
+            desired.top <= margin ||
+            desired.right >= _viewport!.width - margin ||
+            desired.bottom >= _viewport!.height - margin;
+    _requested = contact ? desired : rect;
+    _snapTravel = Offset(
+        _snapped && result.dx == _guideX ? rect.left - result.dx : 0,
+        _snapped && result.dy == _guideY ? rect.top - result.dy : 0);
+    if (_settings.appearance['dragHaptics'] == true &&
+        ((contact && !_touching) || (_snapped && !_wasSnapped && !contact))) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+    _touching = contact;
+    _wasSnapped = _snapped;
+    return result;
+  }
+
   Offset? _resolveDrop(Rect rect, double margin, {bool edgeSnap = false}) {
     final size = rect.size;
     final area = (Offset.zero & _viewport!).deflate(margin);
@@ -159,7 +235,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       target = area.topLeft +
           _snap(target - area.topLeft,
               Offset(area.width - size.width, area.height - size.height));
-    _requested = rect;
+
     _snapped = edgeSnap ||
         (_settings.appearance['magnet'] != false &&
             (_guideX != null || _guideY != null));
@@ -184,17 +260,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     ];
   }
 
-  void _moveGroup(int id, Offset origin, Offset delta,
+  void _moveGroup(int id, Offset origin, DragUpdateDetails update,
       Offset Function(Offset) limit, bool snap) {
     if (_moving != null || (_drag.isNotEmpty && !_drag.containsKey(id))) return;
     final rect = _groupRects[id];
     if (rect == null) return;
     if (!_drag.containsKey(id)) _beginMove(id, rect.topLeft);
-    final next = limit((_drag[id] ?? origin) + delta);
+    final next = limit((_drag[id] ?? origin) + _slide(rect, update));
     final moved = rect.shift(next - (_drag[id] ?? origin));
-    final landing = _resolveDrop(moved, 4, edgeSnap: snap) ?? rect.topLeft;
+    final tracked = _track(moved, 4);
+    final landing = snap
+        ? _resolveDrop(tracked & rect.size, 4, edgeSnap: true) ?? tracked
+        : tracked;
     setState(() {
-      _drag[id] = next;
+      _drag[id] = limit(next + (tracked - moved.topLeft));
       _groupLanding = landing & rect.size;
     });
   }
@@ -587,7 +666,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     }
   }
 
-  void _move(int slot, Size viewport, Offset delta) {
+  void _move(int slot, Size viewport, DragUpdateDetails update) {
     if (_viewport != viewport ||
         !_positions.containsKey(slot) ||
         _drag.isNotEmpty ||
@@ -595,7 +674,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_moving == null) _beginMove(slot, _positions[slot]!);
     setState(() {
       _moving = slot;
-      _positions[slot] = _limit(slot, viewport, _positions[slot]! + delta);
+      final size = Size(_width(slot), _height(slot));
+      final from = _positions[slot]! & size;
+      final next = _limit(slot, viewport, from.topLeft + _slide(from, update));
+      _positions[slot] = _track(next & size, _padMargin);
     });
   }
 
@@ -644,7 +726,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       if (!movable) return face;
       if (conflict == null) {
         return GestureDetector(
-            onPanUpdate: (d) => _move(slot, viewport, d.delta),
+            onPanUpdate: (d) => _move(slot, viewport, d),
             onPanEnd: (_) => _finishButtonDrag(slot, viewport),
             onPanCancel: _cancelMove,
             child: face);
@@ -656,7 +738,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             right: 0,
             child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onPanUpdate: (d) => _move(slot, viewport, d.delta),
+                onPanUpdate: (d) => _move(slot, viewport, d),
                 onPanEnd: (_) => _finishButtonDrag(slot, viewport),
                 onPanCancel: _cancelMove,
                 child: const SizedBox.square(
@@ -668,7 +750,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     return GestureDetector(
         onTap: () => widget.onEdit?.call(slot),
         behavior: HitTestBehavior.opaque,
-        onPanUpdate: (d) => _move(slot, viewport, d.delta),
+        onPanUpdate: (d) => _move(slot, viewport, d),
         onPanEnd: (_) => _finishButtonDrag(slot, viewport),
         onPanCancel: () {
           if (mounted)
@@ -732,7 +814,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       widget.onBounds?.call(controls, bounds.firstOrNull);
       if (widget.ffi != null) _updateBlockedRects(controls);
       final moving = _moving;
-      final landing = moving == null ? null : _landing(moving, viewport);
+      final landing = moving == null ? null : _positions[moving];
       return Stack(key: ValueKey(viewport), children: [
         for (final slot in _positions.keys)
           Positioned(
@@ -1079,7 +1161,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       _settings.defaultMovable))))
         handle = GestureDetector(
             onPanUpdate: (d) =>
-                _moveGroup(group.id, point, d.delta, limit, group.snap),
+                _moveGroup(group.id, point, d, limit, group.snap),
             onPanCancel: () => setState(() {
                   _drag.remove(group.id);
                   _clearGuides();
@@ -1447,7 +1529,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (movable)
       body = GestureDetector(
           onPanUpdate: (e) =>
-              _moveGroup(panel.id, dragOrigin, e.delta, limit, panel.snap),
+              _moveGroup(panel.id, dragOrigin, e, limit, panel.snap),
           onPanCancel: () => setState(() {
                 _drag.remove(panel.id);
                 _clearGuides();
@@ -1837,14 +1919,14 @@ class _OutlinePainter extends CustomPainter {
     }
 
     for (final other in contacts) {
-      final delta = other.center - requested.center;
+      final delta = other.center - landing.center;
       final direction =
-          delta == Offset.zero ? other.center - landing.center : delta;
+          delta == Offset.zero ? other.center - requested.center : delta;
       final intensity = .45 +
           .55 *
               ((requested.topLeft - landing.topLeft).distance / 20)
                   .clamp(0.0, 1.0);
-      stroke(requested, direction, intensity);
+      stroke(landing, direction, intensity);
       stroke(other, -direction, intensity);
     }
     final sides = [
@@ -1854,7 +1936,7 @@ class _OutlinePainter extends CustomPainter {
       if (requested.bottom >= size.height - margin - .01) const Offset(0, 1)
     ];
     for (final side in sides) {
-      stroke(requested, side, .6);
+      stroke(landing, side, .6);
     }
     if (full || (contacts.isEmpty && sides.isEmpty))
       stroke(landing, Offset.zero, 1);
