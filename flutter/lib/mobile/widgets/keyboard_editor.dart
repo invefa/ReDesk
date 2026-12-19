@@ -255,7 +255,7 @@ Future<void> showKeyboardEditor(
             final int index = data[slot];
             final Map profile = profiles[index];
             Future<void> edit(List row, int? at) async {
-              final Map key;
+              final Map<String, dynamic> key;
               if (at == null) {
                 final command = await _chooseAction(context,
                     keyboard: true,
@@ -263,7 +263,7 @@ Future<void> showKeyboardEditor(
                 if (command == null || !context.mounted) return;
                 key = panelKey(command);
               } else {
-                key = Map.of(row[at]);
+                key = Map<String, dynamic>.from(row[at]);
               }
               final result = await _editPanelKey(
                   context, key, (profile['size'] as num).toDouble(),

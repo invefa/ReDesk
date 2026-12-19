@@ -6,6 +6,40 @@ import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  testWidgets('extension key remains editable with a landscape IME',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(780, 360);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () => showKeyboardEditor(context, pad),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ctrl').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ctrl').first);
+    await tester.pumpAndSettle();
+    final field = find.byType(EditableText).last;
+    await tester.tap(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 224);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '组合');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(field).dy, lessThanOrEqualTo(136));
+    expect(find.text('保存').last.hitTestable(), findsOneWidget);
+    await tester.tap(find.text('保存').last);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.text('组合'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(pad.layouts, isEmpty);
+  });
   testWidgets('layout menu keeps the current input focused', (tester) async {
     final focus = FocusNode();
     addTearDown(focus.dispose);
