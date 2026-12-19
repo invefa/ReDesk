@@ -166,7 +166,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       _backWindow = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('再按一次返回，退出会话或编辑布局'),
+        content: Text('再按一次返回退出会话'),
         duration: window,
         behavior: SnackBarBehavior.floating));
   }
@@ -579,26 +579,27 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Future<void> _sessionMenu() async {
     final action = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('退出远程会话？'),
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  RdTile(Icons.dashboard_customize_outlined, '编辑布局',
-                      () => Navigator.pop(ctx, 'edit')),
-                  RdTile(Icons.restore, '恢复默认布局',
-                      () => Navigator.pop(ctx, 'reset'))
-                ]),
-                scrollable: true,
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('取消')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, 'exit'),
-                      child: const Text('退出'))
-                ]));
+        builder: (ctx) => AlertDialog(title: const Text('退出远程会话？'), actions: [
+              Row(children: [
+                TextButton.icon(
+                    onPressed: () => Navigator.pop(ctx, 'edit'),
+                    icon: const Icon(Icons.dashboard_customize_outlined,
+                        size: 16),
+                    label: const Text('布局设置'),
+                    style: TextButton.styleFrom(
+                        foregroundColor:
+                            Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                const Spacer(),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('取消')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(ctx, 'exit'),
+                    child: const Text('退出'))
+              ])
+            ]));
     if (!mounted) return;
     if (action == 'edit') await _editControls();
-    if (action == 'reset') await restoreControlLayout(context, _pad);
     if (action == 'exit') {
       if (allowAskForNoteAtEndOfConnection(gFFI, true)) {
         clientClose(sessionId, gFFI);

@@ -213,7 +213,9 @@ Future<void> _layoutEditor(
                 Widget previewGroup(ControlPanel group) {
                   final copy = layout.copy().panel(group.id)!;
                   copy.dock = 'free';
-                  copy.portrait = copy.landscape = const Offset(.5, .5);
+                  if (group.axis != 'fan')
+                    copy.portrait = copy.landscape = const Offset(.5, .5);
+                  copy.visible = true;
                   copy.style['movable'] = false;
                   final model = ControlPadSettings()
                     ..layout = ControlLayout(panels: [
@@ -484,6 +486,98 @@ Future<void> _layoutEditor(
                                     },
                                     (v) => change((p) => p.dock = v))
                               ]),
+                              if (panel.axis == 'fan' ||
+                                  panel.axis == 'ring') ...[
+                                previewGroup(panel),
+                                RdSection('展开范围', [
+                                  RdSwitchTile(
+                                      title: const Text('边缘融合'),
+                                      value: style['fuse'] == true,
+                                      onChanged: (v) => property('fuse', v)),
+                                  if (panel.axis == 'fan') ...[
+                                    RdSwitchTile(
+                                        title: const Text('自动朝向'),
+                                        value: (style['heading'] ?? -1) == -1,
+                                        onChanged: (v) =>
+                                            property('heading', v ? -1 : 225)),
+                                    if ((style['heading'] ?? -1) == -1)
+                                      Wrap(spacing: 6, children: [
+                                        for (var i = 0; i < 8; i++)
+                                          FilterChip(
+                                              label: Text(compass[i]),
+                                              selected: ((style['directions']
+                                                              as int? ??
+                                                          255) &
+                                                      (1 << i)) !=
+                                                  0,
+                                              onSelected: (_) {
+                                                final mask =
+                                                    (style['directions']
+                                                                as int? ??
+                                                            255) ^
+                                                        (1 << i);
+                                                if (mask != 0)
+                                                  property('directions', mask);
+                                              })
+                                      ])
+                                    else
+                                      slider('中心朝向', 0, 359, style['heading'],
+                                          (v) => property('heading', v),
+                                          unit: '°'),
+                                    RdSwitchTile(
+                                        title: const Text('自动调整角度'),
+                                        value: style['autoArc'] == true,
+                                        onChanged: (v) =>
+                                            property('autoArc', v)),
+                                    if (style['autoArc'] != true) ...[
+                                      Wrap(spacing: 6, children: [
+                                        for (final angle in [
+                                          60,
+                                          90,
+                                          120,
+                                          180,
+                                          270,
+                                          360
+                                        ])
+                                          ChoiceChip(
+                                              label:
+                                                  Text(angle.toString() + '°'),
+                                              selected: (style['arc'] ?? 180) ==
+                                                  angle,
+                                              onSelected: (_) =>
+                                                  property('arc', angle))
+                                      ]),
+                                      slider(
+                                          '展开角度',
+                                          30,
+                                          360,
+                                          style['arc'] ?? 180,
+                                          (v) => property('arc', v),
+                                          unit: '°')
+                                    ]
+                                  ],
+                                  choice(
+                                      '排列策略',
+                                      style['distribution'] ?? 'single',
+                                      const {
+                                        'single': '单层',
+                                        'layers': '多层',
+                                        'pages': '分页'
+                                      },
+                                      (v) => property('distribution', v)),
+                                  if (style['distribution'] == 'pages')
+                                    slider('每页数量', 1, 12, style['perPage'] ?? 5,
+                                        (v) => property('perPage', v),
+                                        unit: '项'),
+                                  slider('最小半径', 0, 240, style['radius'] ?? 0,
+                                      (v) => property('radius', v)),
+                                  if (panel.foldable)
+                                    RdSwitchTile(
+                                        title: const Text('长按滑动选择'),
+                                        value: style['slide'] != false,
+                                        onChanged: (v) => property('slide', v)),
+                                ])
+                              ],
                               RdSection('显示与操作', [
                                 RdSwitchTile(
                                     title: const Text('允许折叠'),
@@ -568,6 +662,11 @@ Future<void> _layoutEditor(
                                 ]),
                             if (tab == 2 && panel == null)
                               RdSection('添加组件', [
+                                RdTile(
+                                    Icons.pie_chart_outline,
+                                    '角落快捷菜单',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addCornerFan())),
                                 RdTile(
                                     Icons.control_camera,
                                     '添加方向键',
@@ -660,8 +759,18 @@ Future<void> _layoutEditor(
                                       },
                                       (v) => property(e.key,
                                           v == 'auto' ? null : v == 'true')),
-                                RdTile(Icons.restore, '恢复继承',
-                                    () => change((p) => p.style = {}))
+                                RdTile(
+                                    Icons.restore,
+                                    '恢复继承',
+                                    () => change((p) => p.style.removeWhere(
+                                        (k, _) => const {
+                                              'size',
+                                              'opacity',
+                                              'border',
+                                              'color',
+                                              'fade',
+                                              'movable'
+                                            }.contains(k))))
                               ])
                           ]))
                     ]));

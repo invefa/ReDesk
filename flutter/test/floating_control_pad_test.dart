@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/radial_layout.dart';
 import 'package:flutter_hbb/mobile/widgets/quality_float.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
@@ -89,6 +90,59 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  test('allowed directions and layered quarter circles preserve target spacing',
+      () {
+    expect(expansionDirection(const Offset(1, 1), 255), 225);
+    expect(expansionDirection(const Offset(1, .97), 17), 180);
+    expect(expansionDirection(const Offset(0, .97), 17), 0);
+    final layout = RadialLayout.fit(
+        count: 8,
+        side: 40,
+        gap: 6,
+        viewport: const Size(340, 340),
+        degrees: 90,
+        heading: 225,
+        mode: 'layers',
+        perPage: 4,
+        page: 0,
+        radius: 0)!;
+    expect(layout.offsets, hasLength(8));
+    expect(layout.offsets.last.distance,
+        greaterThan(layout.offsets.first.distance));
+    for (final a in layout.offsets) {
+      expect(a.dx, lessThanOrEqualTo(.001));
+      expect(a.dy, lessThanOrEqualTo(.001));
+      for (final b in layout.offsets.where((b) => b != a)) {
+        expect((a - b).distance, greaterThanOrEqualTo(45.99));
+      }
+    }
+  });
+
+  testWidgets('corner fan supports paging, folding and restoring the edge',
+      (tester) async {
+    final pad = ControlPadSettings();
+    final layout = ControlLayout()..addCornerFan();
+    layout.panels.single.style.addAll({'distribution': 'pages', 'perPage': 2});
+    await pad.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad(ffi: _Ffi(), settings: pad)]))));
+    await tester.pumpAndSettle();
+    final handle = find.byIcon(Icons.widgets_outlined);
+    final origin = tester.getCenter(handle);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget);
+    await tester.fling(
+        find.byIcon(Icons.expand_more), const Offset(-100, 0), 600);
+    await tester.pumpAndSettle();
+    expect(find.text('2/2'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(handle), origin);
+  });
+
   testWidgets(
       'monitor clears two real groups and restores its corner when removed',
       (tester) async {

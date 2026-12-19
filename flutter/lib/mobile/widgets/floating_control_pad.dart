@@ -1,3 +1,4 @@
+import 'radial_layout.dart';
 import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
@@ -235,6 +236,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   void _onSettingsChanged() {
     if (_generation != _settings.generation) {
       _generation = _settings.generation;
+      _pages.clear();
       _visibility.clear();
       _anchors.clear();
     }
@@ -640,17 +642,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   int? _highlightedKey;
   bool _wasExpanded = false;
 
+  final _pages = <int, int>{};
   Widget? _radialGroup(ControlPanel group, List<ControlKey> keys, Size viewport,
       List<Rect> bounds, double side, bool expanded) {
     final gap = group.gap + 6.0;
-    final step = side + gap;
-    final arc = group.axis == 'fan' ? math.pi : math.pi * 2;
-    final delta =
-        arc / math.max(1, keys.length - (group.axis == 'fan' ? 1 : 0));
-    // A chord must accommodate a complete circular touch target.
-    final radius = keys.length < 3
-        ? step
-        : math.max(step, step / (2 * math.sin(delta / 2)));
     final saved = (_wide ? group.landscape : group.portrait) ??
         (_wide ? const Offset(1, .5) : const Offset(.5, 1));
     final available =
@@ -665,44 +660,87 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     };
     final desired =
         Offset(fraction.dx * available.dx, fraction.dy * available.dy);
-    final fanDirection = (viewport.center(Offset.zero) -
-            (desired + Offset(side / 2 + 4, side / 2 + 4)))
-        .direction;
-    final start = group.axis == 'ring'
-        ? -math.pi / 2
-        : fanDirection - (keys.length - 1) * delta / 2;
-    final offsets = [
-      for (int i = 0; i < keys.length; i++)
-        Offset.fromDirection(start + i * delta, radius)
-    ];
-    final footprint = offsets.fold(Offset.zero & Size.square(side),
-        (rect, point) => rect.expandToInclude(point & Size.square(side)));
-    if (footprint.width + 8 > viewport.width ||
-        footprint.height + 8 > viewport.height) return null;
+    final style = group.style;
+    final heading = style['heading'] as int? ?? -1;
+    final angle = group.axis == 'ring'
+        ? 270
+        : heading >= 0
+            ? heading
+            : expansionDirection(fraction, style['directions'] ?? 255);
+    final corner = (fraction.dx == 0 || fraction.dx == 1) &&
+        (fraction.dy == 0 || fraction.dy == 1);
+    final arc = group.axis == 'ring'
+        ? 360
+        : style['autoArc'] == true
+            ? (corner ? 90 : 180)
+            : style['arc'] as int? ?? 180;
+    final layout = RadialLayout.fit(
+        count: keys.length,
+        side: side,
+        gap: gap,
+        viewport: Size(viewport.width - 8, viewport.height - 8),
+        degrees: arc,
+        heading: angle,
+        mode: style['distribution'] ?? 'single',
+        perPage: style['perPage'] ?? 5,
+        page: _pages[group.id] ?? 0,
+        radius: style['radius'] ?? 0);
+    if (layout == null) return null;
+    final offsets = layout.offsets;
+    final pages = (keys.length + layout.pageSize - 1) ~/ layout.pageSize;
+    final page = (_pages[group.id] ?? 0) % pages;
+    keys = keys.skip(page * layout.pageSize).take(layout.pageSize).toList();
+    final footprint =
+        expanded ? layout.bounds : Offset.zero & Size.square(side);
     final min = Offset(-footprint.left, -footprint.top);
     final max = Offset(viewport.width - 8 - footprint.right,
         viewport.height - 8 - footprint.bottom);
     Offset limit(Offset p) =>
         Offset(p.dx.clamp(min.dx, max.dx), p.dy.clamp(min.dy, max.dy));
-    var point = limit(_drag[group.id] ?? desired);
-    // Reserve the expanded footprint so folding does not move the handle.
+    final resting = _drag[group.id] ?? desired;
+    var point = limit(resting);
     if (bounds.isNotEmpty && !_drag.containsKey(group.id)) {
       final origin = footprint.topLeft + const Offset(4, 4);
       final free = nearestOverlayPosition(point + origin, footprint.size,
           (Offset.zero & viewport).deflate(4), bounds);
-      if (free != null) {
-        point = limit(free - origin);
-      } else if (group.foldable) {
-        // In a crowded viewport keep the handle operable even if the full
-        // arc cannot fit. The linear fallback supports scrolling.
-        return null;
-      }
+      if (free != null) point = limit(free - origin);
     }
-    final center = point + const Offset(4, 4);
-    final style = group.style;
+    final fused = !expanded && style['fuse'] == true;
+    final center = fused
+        ? Offset(
+            point.dx == 0
+                ? 0
+                : point.dx == available.dx
+                    ? viewport.width - side
+                    : point.dx + 4,
+            point.dy == 0
+                ? 0
+                : point.dy == available.dy
+                    ? viewport.height - side
+                    : point.dy + 4)
+        : point + const Offset(4, 4);
+    final round = Radius.circular(side / 2);
+    final handleRadius = BorderRadius.only(
+        topLeft:
+            fused && (center.dx == 0 || center.dy == 0) ? Radius.zero : round,
+        topRight:
+            fused && (center.dx + side == viewport.width || center.dy == 0)
+                ? Radius.zero
+                : round,
+        bottomLeft:
+            fused && (center.dx == 0 || center.dy + side == viewport.height)
+                ? Radius.zero
+                : round,
+        bottomRight: fused &&
+                (center.dx + side == viewport.width ||
+                    center.dy + side == viewport.height)
+            ? Radius.zero
+            : round);
     final color = Color(style['color'] ?? _padColor.value);
     Widget surface(Widget child, {bool highlighted = false}) => Material(
-        shape: CircleBorder(
+        animationDuration: rdEffects.time(170),
+        shape: RoundedRectangleBorder(
+            borderRadius: handleRadius,
             side: (style['border'] ?? rdEffects.frame('pad'))
                 ? const BorderSide(color: Colors.white24)
                 : BorderSide.none),
@@ -710,8 +748,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         color: (highlighted ? const Color(0xff32699e) : color)
             .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100),
         child: child);
+    final firstBound = bounds.length;
     final children = <Widget>[];
-    if (group.foldable || !_settings.locked) {
+    final hasHandle = group.foldable || !_settings.locked || pages > 1;
+    if (hasHandle) {
       bounds.add(center & Size.square(side));
       Widget handle = surface(Semantics(
           label: (expanded ? '收起' : '展开') + group.name,
@@ -719,9 +759,30 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               padding: EdgeInsets.zero,
               icon: Icon(expanded ? Icons.expand_more : Icons.widgets_outlined,
                   color: Colors.white, size: side * .53),
-              onPressed: () =>
-                  _activate('toggle:' + group.id.toString(), context))));
-      if (_settings.locked && widget.ffi != null) {
+              onPressed: () {
+                if (group.foldable) {
+                  _activate('toggle:' + group.id.toString(), context);
+                } else if (pages > 1) {
+                  setState(() => _pages[group.id] = (page + 1) % pages);
+                }
+              })));
+      if (pages > 1 && expanded) {
+        handle = GestureDetector(
+            onHorizontalDragEnd: (d) {
+              final step = (d.primaryVelocity ?? 0) > 0 ? -1 : 1;
+              setState(() => _pages[group.id] = (page + step) % pages);
+            },
+            child: Stack(fit: StackFit.expand, children: [
+              handle,
+              IgnorePointer(
+                  child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Text('${page + 1}/$pages',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 9))))
+            ]));
+      }
+      if (_settings.locked && widget.ffi != null && style['slide'] != false) {
         void finishSelection(bool commit) {
           if (_selectingGroup != group.id) return;
           final selected =
@@ -756,7 +817,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             },
             onLongPressMoveUpdate: (details) {
               if (_selectingGroup != group.id) return;
-              final vector = details.localPosition - Offset(side / 2, side / 2);
+              if (details.offsetFromOrigin.distance < side * .4) {
+                if (_highlightedKey != null)
+                  setState(() => _highlightedKey = null);
+                return;
+              }
+              final box = context.findRenderObject() as RenderBox;
+              final vector = box.globalToLocal(details.globalPosition) -
+                  center -
+                  Offset(side / 2, side / 2);
               int? selected;
               double best = side * .62;
               for (final e in offsets.asMap().entries) {
@@ -774,7 +843,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             child: handle);
       }
       if (group.dock == 'free' &&
-          (style['movable'] ?? _settings.defaultMovable))
+          (!_settings.locked ||
+              (style['movable'] ??
+                  (pages == 1 &&
+                      style['slide'] == false &&
+                      _settings.defaultMovable))))
         handle = GestureDetector(
             onPanUpdate: (d) => setState(() =>
                 _drag[group.id] = limit((_drag[group.id] ?? point) + d.delta)),
@@ -790,8 +863,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       available.dy == 0 ? 0 : dest.dy / available.dy));
             },
             child: handle);
-      children.add(
-          Positioned.fromRect(rect: center & Size.square(side), child: handle));
+      children.add(AnimatedPositioned.fromRect(
+          key: ValueKey('handle-' + group.id.toString()),
+          duration: _drag.containsKey(group.id) || _selectingGroup == group.id
+              ? Duration.zero
+              : rdEffects.time(170),
+          curve: Curves.easeOutCubic,
+          rect: center & Size.square(side),
+          child: handle));
     }
     for (final entry in keys.asMap().entries) {
       final key = entry.value;
@@ -814,28 +893,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     child: Opacity(opacity: progress, child: child)));
           },
           child: Builder(
-              builder: (ctx) => _fade(
-                  key.id,
-                  surface(
-                      highlighted: _highlightedKey == key.id,
-                      GestureDetector(
-                          onTap: _settings.locked
-                              ? null
-                              : () => widget.onEdit?.call(key.id),
-                          child: AbsorbPointer(
-                              absorbing: !_settings.locked,
-                              child: Center(
-                                  child: Opacity(
-                                      opacity:
-                                          _settings.opacityFor(key.id) / 100,
-                                      child: _buildButton(key.id, ctx,
-                                          grouped: true))))))))));
+              builder: (ctx) => surface(
+                  highlighted: _highlightedKey == key.id,
+                  GestureDetector(
+                      onTap: _settings.locked
+                          ? null
+                          : () => widget.onEdit?.call(key.id),
+                      child: AbsorbPointer(
+                          absorbing: !_settings.locked,
+                          child: Center(
+                              child: Opacity(
+                                  opacity: _settings.opacityFor(key.id) / 100,
+                                  child: _buildButton(key.id, ctx,
+                                      grouped: true)))))))));
     }
     // Keep the handle above keys passing through it during a quick reversal.
-    if (group.foldable || !_settings.locked) children.add(children.removeAt(0));
+    if (hasHandle) children.add(children.removeAt(0));
     return Positioned.fill(
         key: ValueKey('radial-' + group.id.toString()),
-        child: Stack(children: children));
+        child: _fade(group.id, Stack(children: children),
+            group: group, regions: bounds.sublist(firstBound)));
   }
 
   double _stackTravel = 0;
@@ -947,8 +1024,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final width =
         math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
     final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
-    final extent =
-        Offset(viewport.width - width - 8, viewport.height - height - 8);
+    final displaySize = expanded
+        ? Size(width, height)
+        : Size(math.min(width, side + 6), math.min(height, side + 6));
+    final extent = Offset(viewport.width - displaySize.width - 8,
+        viewport.height - displaySize.height - 8);
     final saved = (_wide ? panel.landscape : panel.portrait) ??
         (_wide ? const Offset(1, .5) : const Offset(.5, 1));
     final trigger = _settings.layout.keys
@@ -969,11 +1049,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       'left' => Offset(0, extent.dy / 2),
       'right' => Offset(extent.dx, extent.dy / 2),
       _ => anchor == null
-          ? Offset(extent.dx * saved.dx, extent.dy * saved.dy)
+          ? ((_wide ? panel.landscape : panel.portrait) == null
+              ? Offset((viewport.width - width - 8) * saved.dx,
+                  (viewport.height - height - 8) * saved.dy)
+              : Offset(extent.dx * saved.dx, extent.dy * saved.dy))
           : anchor - Offset(width / 2 + 4, height / 2 + 4)
     };
     final point = limit(_drag[panel.id] ?? start);
-    var rect = (point + const Offset(4, 4)) & Size(width, height);
+    var rect = (point + const Offset(4, 4)) & displaySize;
     if (bounds.any(rect.overlaps) && !_drag.containsKey(panel.id)) {
       final options = [
         for (final other in bounds) ...[
@@ -995,7 +1078,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         }
       }
     }
-    // Resolve the full footprint first so folding preserves the handle origin.
+    // A collapsed control uses only the handle for docking.
     if (!expanded) {
       keys.clear();
       rect = rect.topLeft &
@@ -1063,13 +1146,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                             : null),
                                     child:
                                         Center(child: Builder(builder: (ctx) {
-                                      final button = _fade(
-                                          k.id,
-                                          stackCount > 1
-                                              ? _stackFace(panel, k, stackCount,
-                                                  side, ctx)
-                                              : _buildButton(k.id, ctx,
-                                                  grouped: true));
+                                      final button = stackCount > 1
+                                          ? _stackFace(
+                                              panel, k, stackCount, side, ctx)
+                                          : _buildButton(k.id, ctx,
+                                              grouped: true);
                                       return GestureDetector(
                                           behavior: HitTestBehavior.opaque,
                                           onTap: _settings.locked
@@ -1118,17 +1199,21 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         duration:
             _drag.containsKey(panel.id) ? Duration.zero : rdEffects.time(165),
         curve: Curves.easeOutCubic,
-        child: body);
+        child: _fade(panel.id, body, group: panel));
   }
 
-  Widget _fade(int slot, Widget child) {
+  Widget _fade(int slot, Widget child,
+      {ControlPanel? group, List<Rect>? regions}) {
     if (widget.ffi == null ||
-        !(_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade')) ||
+        !(group == null
+            ? _settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade')
+            : group.style['fade'] ?? _settings.overlayBehavior == 'fade') ||
         !_settings.locked) return child;
     final cursor = widget.ffi!.cursorModel;
     final canvas = widget.ffi!.canvasModel;
     return Builder(
         builder: (viewportContext) => CursorFade(
+            regions: regions,
             changes: Listenable.merge([cursor, canvas]),
             opacity: _settings.fadeOpacity,
             radius: _settings.fadeRadius,

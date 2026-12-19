@@ -5,10 +5,12 @@ class CursorFade extends StatefulWidget {
   const CursorFade(
       {super.key,
       this.radius = 24,
+      this.regions,
       required this.position,
       required this.changes,
       required this.opacity,
       required this.child});
+  final List<Rect>? regions;
   final double radius;
   final Offset Function() position;
   final Listenable changes;
@@ -31,8 +33,13 @@ class _CursorFadeState extends State<CursorFade> {
       final box = context.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return;
       final point = box.globalToLocal(widget.position());
-      final next =
-          proximityOpacity(point, box.size, widget.radius, widget.opacity);
+      final regions = widget.regions;
+      var next = 1.0;
+      for (final rect in regions ?? [Offset.zero & box.size]) {
+        final value = proximityOpacity(
+            point - rect.topLeft, rect.size, widget.radius, widget.opacity);
+        if (value < next) next = value;
+      }
       if (next != target) setState(() => target = next);
     });
   }
@@ -52,10 +59,10 @@ class _CursorFadeState extends State<CursorFade> {
               measure();
               return AnimatedOpacity(
                   duration: rdEffects.time(active
-                          ? 0
-                          : target < 1
-                              ? 90
-                              : 180),
+                      ? 0
+                      : target < 1
+                          ? 90
+                          : 180),
                   opacity: active ? 1 : target,
                   child: child);
             }));

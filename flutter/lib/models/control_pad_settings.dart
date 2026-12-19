@@ -159,6 +159,26 @@ class ControlLayout {
     }
   }
 
+  void addCornerFan() {
+    final group = ControlPanel(nextId, '角落快捷菜单',
+        axis: 'fan',
+        keys: [],
+        visible: false,
+        snap: true,
+        portrait: const Offset(1, 1),
+        landscape: const Offset(1, 1),
+        style: {'arc': 90, 'fuse': true});
+    panels.add(group);
+    for (final action in [
+      'display',
+      'session:keyboard',
+      'conversation',
+      'controls'
+    ]) {
+      group.keys.add(ControlKey(nextId, action));
+    }
+  }
+
   void addDirectionalPad() {
     final group = ControlPanel(nextId, '方向键',
         axis: 'cross',
@@ -338,6 +358,14 @@ class ControlLayout {
         final values = item['style'] as Map<String, dynamic>;
         for (final e in values.entries) {
           final valid = switch (e.key) {
+            'heading' => e.value is int && e.value >= -1 && e.value < 360,
+            'directions' => e.value is int && e.value > 0 && e.value <= 255,
+            'arc' => e.value is int && e.value >= 30 && e.value <= 360,
+            'radius' => e.value is int && e.value >= 0 && e.value <= 240,
+            'perPage' => e.value is int && e.value >= 1 && e.value <= 12,
+            'distribution' =>
+              const ['single', 'layers', 'pages'].contains(e.value),
+            'autoArc' || 'repeat' || 'fuse' || 'slide' => e.value is bool,
             'size' => e.value is int && e.value >= 32 && e.value <= 64,
             'opacity' => e.value is int && e.value >= 10 && e.value <= 100,
             'label' || 'icon' => e.value is String,
