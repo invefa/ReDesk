@@ -13,14 +13,17 @@ export '../ui/theme.dart';
 
 class RdSection extends StatelessWidget {
   const RdSection(this.title, this.children,
-      {super.key, this.inset = 0, this.actions, this.framed = false});
+      {super.key, this.inset = 0, this.actions, this.framed});
   final String title;
   final List<Widget> children;
-  final bool framed;
+  final bool? framed;
   final double inset;
   final Widget? actions;
   @override
   Widget build(BuildContext context) {
+    final framed = this.framed ??
+        (ModalRoute.of(context) is PageRoute &&
+            context.findAncestorWidgetOfExactType<BottomSheet>() == null);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
         padding: const EdgeInsets.fromLTRB(16, 9, 16, 8),
