@@ -227,6 +227,7 @@ Future<void> _layoutEditor(
                           ControlPanel(p.id, p.name,
                               visible: false, foldable: false))
                     ])
+                    ..appearance = pad.appearance
                     ..buttonSize = pad.buttonSize
                     ..defaultOpacity = pad.defaultOpacity;
                   final height = switch (group.axis) {
@@ -510,12 +511,26 @@ Future<void> _layoutEditor(
                                       (v) => property('stackCorner', v)),
                                   choice(
                                       '切换方向',
-                                      style['stackVertical'] == true
-                                          ? 'y'
-                                          : 'x',
-                                      const {'x': '水平', 'y': '垂直'},
-                                      (v) =>
-                                          property('stackVertical', v == 'y')),
+                                      style['stackAxis'] ??
+                                          (style['stackVertical'] == true
+                                              ? 'y'
+                                              : 'x'),
+                                      const {
+                                        'x': '水平',
+                                        'y': '垂直',
+                                        'both': '四向'
+                                      },
+                                      (v) => property('stackAxis', v)),
+                                  choice(
+                                      '展开形态',
+                                      style['browseShape'] ?? 'auto',
+                                      const {
+                                        'auto': '自动',
+                                        'row': '横排',
+                                        'column': '竖排',
+                                        'grid': '网格'
+                                      },
+                                      (v) => property('browseShape', v)),
                                   choice(
                                       '长按浏览',
                                       style['stackBrowse'] ?? 'off',
@@ -848,6 +863,11 @@ Future<void> _layoutEditor(
                               ]),
                             if (tab == 2 && panel != null)
                               RdSection('组合外观', [
+                                RdSwitchTile(
+                                    title: const Text('跟随全局大小'),
+                                    value: style['size'] == null,
+                                    onChanged: (v) => property(
+                                        'size', v ? null : pad.buttonSize)),
                                 slider(
                                     '按键大小',
                                     32,
@@ -964,6 +984,17 @@ Future<void> _layoutOptions(
                               style: RdStyle.panelTitle),
                           trailing: const CloseButton()),
                       if (feedback) ...[
+                        Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: RdSlider(
+                                title: '长按触发时长',
+                                stacked: true,
+                                min: 150,
+                                max: 1200,
+                                unit: ' ms',
+                                value: pad.holdDelay.inMilliseconds.toDouble(),
+                                onChanged: (v) =>
+                                    pad.updateStyle('holdMs', v.round()))),
                         toggle('pressFeedback', '按下反馈', true),
                         toggle('holdFeedback', '长按状态反馈', true),
                         toggle('holdLabels', '长按显示名称', false)
@@ -1015,6 +1046,22 @@ Future<void> _layoutOptions(
                             '落点样式',
                             () => _outlineStyle(ctx, pad,
                                 edit: edit, landing: true)),
+                        if (edit) ...[
+                          for (final field in const {
+                            'barAvoid': '编辑栏自动避让',
+                            'barFade': '拖动组件时淡化编辑栏',
+                            'barDock': '编辑栏自动贴边',
+                            'barFold': '允许折叠编辑栏',
+                            'barRemember': '记忆编辑栏位置'
+                          }.entries)
+                            RdSwitchTile(
+                                title: Text(field.value),
+                                value: pad.appearance[field.key] != false,
+                                onChanged: (v) =>
+                                    pad.updateStyle(field.key, v)),
+                          RdTile(Icons.restore, '重置编辑栏位置',
+                              () => pad.updateStyle('editBarPositions', null)),
+                        ],
                         if (edit)
                           Padding(
                               padding:

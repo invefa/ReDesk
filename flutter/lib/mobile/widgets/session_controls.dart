@@ -2,6 +2,7 @@ import 'fan_angle_editor.dart';
 import 'radial_layout.dart';
 import 'floating_control_pad.dart'
     show
+        ControlHold,
         FloatingControlPad,
         layoutIcons,
         ControlLanding,

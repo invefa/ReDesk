@@ -6,7 +6,8 @@ import '../ui/cursor_fade.dart';
 import '../ui/pad_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, LongPressGestureRecognizer;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -296,7 +297,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _held[pointer] = button;
     padMouseHeld[_input] = true;
     _pressed[pointer] = slot;
-    _timers[pointer] = Timer(const Duration(milliseconds: 350), () {
+    _timers[pointer] = Timer(_settings.holdDelay, () {
       if (mounted) setState(() => _sustained.add(pointer));
     });
     setState(() {});
@@ -537,8 +538,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         setState(() => _pressed[pointer] = slot);
         send();
         final interval = Duration(milliseconds: arrow ? 65 : 100);
-        _repeats[pointer] =
-            Timer(arrow ? const Duration(milliseconds: 350) : interval, () {
+        _repeats[pointer] = Timer(arrow ? _settings.holdDelay : interval, () {
           send();
           _repeats[pointer] = Timer.periodic(interval, (_) => send());
         });
@@ -794,6 +794,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       widget.onBounds?.call(controls, bounds.firstOrNull);
       if (widget.ffi != null) _updateBlockedRects(controls);
       final moving = _moving;
+      if (!_settings.locked && widget.ffi != null) {
+        final active = moving ?? _drag.keys.firstOrNull;
+        final movingRect = active == null ? null : _settings.editBounds[active];
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _settings.editDrag.value = movingRect;
+        });
+      }
       final landing = moving == null ? null : _lastDrop;
       return Stack(key: ValueKey(viewport), children: [
         if (!_settings.locked)
@@ -1116,7 +1123,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           }
         }
 
-        handle = GestureDetector(
+        handle = ControlHold(
+            delay: _settings.holdDelay,
             onLongPressStart: (_) {
               if (_selectingGroup != null) return;
               setState(() {
@@ -1281,9 +1289,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         : panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
     final segmented = panel.axis == 'segments';
     final gap = segmented ? 0.0 : panel.gap.toDouble();
-    final side = keys.isEmpty
-        ? (panel.style['size'] as int? ?? _settings.buttonSize).toDouble()
-        : keys.map((k) => _width(k.id)).reduce(math.max);
+    final side =
+        (panel.style['size'] as int? ?? _settings.buttonSize).toDouble();
     if ((panel.axis == 'ring' || panel.axis == 'fan') && keys.isNotEmpty) {
       final radial =
           _radialGroup(panel, keys, viewport, bounds, side, expanded);
@@ -1459,6 +1466,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                             child: Builder(builder: (ctx) {
                                           if (deck != null)
                                             return _ControlDeck(
+                                                delay: _settings.holdDelay,
                                                 initialIndex:
                                                     (_deckSelection[panel.id] ??
                                                             0) %
@@ -2112,10 +2120,12 @@ class _GuidePainter extends CustomPainter {
 }
 
 class _ControlDeck extends StatefulWidget {
+  final Duration delay;
   final int initialIndex;
   final ValueChanged<int> onSelected;
   const _ControlDeck(
-      {required this.initialIndex,
+      {required this.delay,
+      required this.initialIndex,
       required this.onSelected,
       super.key,
       required this.cards,
@@ -2143,7 +2153,14 @@ class _ControlDeckState extends State<_ControlDeck>
   late int index = widget.initialIndex;
   int get count => widget.cards.length;
   Map<String, dynamic> get style => widget.style;
-  bool get vertical => style['stackVertical'] == true;
+  bool? gestureAxis;
+  bool get vertical =>
+      gestureAxis ??
+      (style['stackAxis'] == null
+          ? style['stackVertical'] == true
+          : style['stackAxis'] == 'y');
+  bool get both => style['stackAxis'] == 'both';
+  Offset accumulated = Offset.zero;
   int get sign => style['stackReverse'] == true ? -1 : 1;
   int? at(int step) {
     final i = index + step;
@@ -2157,7 +2174,7 @@ class _ControlDeckState extends State<_ControlDeck>
   OverlayEntry? browser;
   int? hover;
   Rect strip = Rect.zero;
-  int first = 0, capacity = 1;
+  int first = 0, capacity = 1, browseColumns = 1;
   @override
   void didUpdateWidget(_ControlDeck old) {
     super.didUpdateWidget(old);
@@ -2201,6 +2218,8 @@ class _ControlDeckState extends State<_ControlDeck>
     destination = null;
     motion.value = 0;
     travel = 0;
+    gestureAxis = null;
+    accumulated = Offset.zero;
   }
 
   void settle(int step) {
@@ -2221,14 +2240,19 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void update(DragUpdateDetails d) {
-    travel -= d.primaryDelta! * sign;
+    accumulated += d.delta;
+    if (both) gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
+    travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
     final progress = (travel / widget.side).clamp(-1.0, 1.0);
     motion.value =
         at(progress.sign.toInt()) == null ? progress * .12 : progress;
   }
 
   void finish(DragEndDetails d) {
-    final speed = -(d.primaryVelocity ?? 0) * sign;
+    final speed = -(vertical
+            ? d.velocity.pixelsPerSecond.dy
+            : d.velocity.pixelsPerSecond.dx) *
+        sign;
     settle(speed.abs() > 520
         ? speed.sign.toInt()
         : travel.abs() >= widget.side * .32
@@ -2242,31 +2266,64 @@ class _ControlDeckState extends State<_ControlDeck>
     final box = overlay.context.findRenderObject() as RenderBox;
     final p = box.globalToLocal(d.globalPosition);
     final safe = MediaQuery.paddingOf(context);
-    final above = p.dy - safe.top > box.size.height - safe.bottom - p.dy;
-    final room =
-        (above ? p.dy - safe.top : box.size.height - p.dy - safe.bottom) -
-            widget.side * .65;
-    capacity = math.min(count, math.max(1, (room / 46).floor()));
+    final area = Rect.fromLTRB(safe.left + 4, safe.top + 4,
+        box.size.width - safe.right - 4, box.size.height - safe.bottom - 4);
+    final shape = style['browseShape'] ?? 'auto';
+    final horizontal =
+        shape == 'row' || (shape == 'auto' && area.width > area.height);
+    final columns = math.max(1, (area.width / 46).floor());
+    final rows = math.max(1, (area.height / 46).floor());
+    browseColumns = math.min(
+        count,
+        math.min(
+            columns,
+            shape == 'grid'
+                ? 3
+                : horizontal
+                    ? columns
+                    : 1));
+    final above = p.dy > area.center.dy;
+    final room = math.max(
+        1,
+        (((above ? p.dy - area.top : area.bottom - p.dy) - widget.side * .65) /
+                46)
+            .floor());
+    final height = horizontal
+        ? 1
+        : math.min(rows, math.min(room, (count / browseColumns).ceil()));
+    capacity = math.min(count, height * browseColumns);
     first = 0;
-    final x = (p.dx - 23).clamp(0.0, math.max(0.0, box.size.width - 46.0));
-    strip = Rect.fromLTWH(
-        x.toDouble(),
-        above
-            ? p.dy - widget.side * .65 - capacity * 46
-            : p.dy + widget.side * .65,
-        46,
-        capacity * 46.0);
+    final w = browseColumns * 46.0, h = height * 46.0;
+    final left =
+        (p.dx - w / 2).clamp(area.left, math.max(area.left, area.right - w));
+    final top =
+        (above ? p.dy - widget.side * .65 - h : p.dy + widget.side * .65)
+            .clamp(area.top, math.max(area.top, area.bottom - h));
+    strip = Rect.fromLTWH(left.toDouble(), top.toDouble(), w, h);
     browser = OverlayEntry(
         builder: (ctx) => Positioned.fromRect(
             rect: strip,
             child: IgnorePointer(
-                child: Material(
-                    color: _padColor,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Column(children: [
-                      for (var i = first; i < first + capacity; i++)
-                        Expanded(
-                            child: DecoratedBox(
+                child: TweenAnimationBuilder<double>(
+                    duration: rdEffects.time(185),
+                    curve: Curves.easeOutCubic,
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    builder: (_, t, child) => Opacity(
+                        opacity: t,
+                        child: Transform.scale(
+                            scale: .55 + .45 * t,
+                            alignment: above
+                                ? Alignment.bottomCenter
+                                : Alignment.topCenter,
+                            child: child)),
+                    child: Material(
+                        color: _padColor,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Wrap(children: [
+                          for (var i = first; i < first + capacity; i++)
+                            Container(
+                                width: 46,
+                                height: 46,
                                 decoration: BoxDecoration(
                                     color: hover == i
                                         ? Colors.blueGrey
@@ -2274,21 +2331,26 @@ class _ControlDeckState extends State<_ControlDeck>
                                     borderRadius: BorderRadius.circular(10)),
                                 child: Center(
                                     child: FittedBox(
-                                        child: widget.face(widget.cards[i])))))
-                    ])))));
+                                        child: widget.face(widget.cards[i]))))
+                        ]))))));
     overlay.insert(browser!);
   }
 
   void point(LongPressMoveUpdateDetails d) {
     if (browser == null) return;
-    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final p = box.globalToLocal(d.globalPosition);
-    if ((p.dx - strip.center.dx).abs() < 36) {
-      if (p.dy < strip.top && first > 0) first--;
-      if (p.dy > strip.bottom && first + capacity < count) first++;
+    final p = (Overlay.of(context).context.findRenderObject() as RenderBox)
+        .globalToLocal(d.globalPosition);
+    final horizontal = strip.height == 46 && browseColumns > 1;
+    if (horizontal ? p.dx < strip.left : p.dy < strip.top) {
+      first = math.max(0, first - 1);
     }
-    hover =
-        strip.contains(p) ? first + ((p.dy - strip.top) / 46).floor() : null;
+    if (horizontal ? p.dx > strip.right : p.dy > strip.bottom) {
+      first = math.min(count - capacity, first + 1);
+    }
+    final i = first +
+        ((p.dy - strip.top) / 46).floor() * browseColumns +
+        ((p.dx - strip.left) / 46).floor();
+    hover = strip.contains(p) && i < count ? i : null;
     browser?.markNeedsBuild();
   }
 
@@ -2380,8 +2442,14 @@ class _ControlDeckState extends State<_ControlDeck>
           break;
         default:
           final progress = math.min(1.0, t / .64);
+          final lateral = vertical
+              ? Offset(widget.corner.dx, 0)
+              : Offset(0, widget.corner.dy);
+          // Keep the primary axis tied to the finger and ease back behind the deck.
+          final bend = math.sin(math.pi * t) * widget.side * .17;
           final moving = Transform.translate(
-              offset: shift * (t < .64 ? t : (1 - t) * .64 / .36),
+              offset:
+                  shift * (t < .64 ? t : (1 - t) * .64 / .36) + lateral * bend,
               child: Transform.rotate(
                   angle: rdEffects.level == 'full'
                       ? math.sin(t * math.pi) * dir * .065
@@ -2429,25 +2497,73 @@ class _ControlDeckState extends State<_ControlDeck>
         label: '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
         onIncrease: () => settle(1),
         onDecrease: () => settle(-1),
-        child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            dragStartBehavior: DragStartBehavior.down,
-            onTap: () {
-              interrupt();
-              widget.activate(widget.cards[index]);
-            },
+        child: ControlHold(
+            delay: widget.delay,
             onLongPressStart: browseEnabled ? browse : null,
-            onLongPressMoveUpdate: browseEnabled ? point : null,
-            onLongPressEnd: browseEnabled ? commit : null,
+            onLongPressMoveUpdate: point,
+            onLongPressEnd: commit,
             onLongPressCancel: dismiss,
-            onHorizontalDragStart: vertical ? null : (_) => interrupt(),
-            onHorizontalDragUpdate: vertical ? null : update,
-            onHorizontalDragEnd: vertical ? null : finish,
-            onHorizontalDragCancel: vertical ? null : () => settle(0),
-            onVerticalDragStart: vertical ? (_) => interrupt() : null,
-            onVerticalDragUpdate: vertical ? update : null,
-            onVerticalDragEnd: vertical ? finish : null,
-            onVerticalDragCancel: vertical ? () => settle(0) : null,
-            child: AnimatedBuilder(animation: motion, builder: frame)));
+            child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
+                onTap: () {
+                  interrupt();
+                  widget.activate(widget.cards[index]);
+                },
+                onPanStart: both ? (_) => interrupt() : null,
+                onPanUpdate: both ? update : null,
+                onPanEnd: both ? finish : null,
+                onPanCancel: both ? () => settle(0) : null,
+                onHorizontalDragStart:
+                    !both && !vertical ? (_) => interrupt() : null,
+                onHorizontalDragUpdate: !both && !vertical ? update : null,
+                onHorizontalDragEnd: !both && !vertical ? finish : null,
+                onHorizontalDragCancel:
+                    !both && !vertical ? () => settle(0) : null,
+                onVerticalDragStart:
+                    !both && vertical ? (_) => interrupt() : null,
+                onVerticalDragUpdate: !both && vertical ? update : null,
+                onVerticalDragEnd: !both && vertical ? finish : null,
+                onVerticalDragCancel:
+                    !both && vertical ? () => settle(0) : null,
+                child: AnimatedBuilder(animation: motion, builder: frame))));
+  }
+}
+
+class ControlHold extends StatelessWidget {
+  const ControlHold(
+      {super.key,
+      required this.delay,
+      required this.child,
+      this.onLongPressStart,
+      this.onLongPressMoveUpdate,
+      this.onLongPressEnd,
+      this.onLongPressCancel,
+      this.onLongPress});
+  final Duration delay;
+  final Widget child;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final VoidCallback? onLongPressCancel, onLongPress;
+  @override
+  Widget build(BuildContext context) {
+    if (onLongPressStart == null && onLongPress == null) return child;
+    return RawGestureDetector(
+        key: ValueKey(delay),
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                  () => LongPressGestureRecognizer(duration: delay), (g) {
+            g
+              ..onLongPress = onLongPress
+              ..onLongPressStart = onLongPressStart
+              ..onLongPressMoveUpdate = onLongPressMoveUpdate
+              ..onLongPressEnd = onLongPressEnd
+              ..onLongPressCancel = onLongPressCancel;
+          })
+        },
+        child: child);
   }
 }

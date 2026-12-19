@@ -294,7 +294,8 @@ class _KeyboardRowsState extends State<_KeyboardRows>
           top: 0,
           child: Opacity(
               opacity: hidden || key == landing ? 0 : 1,
-              child: GestureDetector(
+              child: ControlHold(
+                  delay: ControlPadSettings.instance.holdDelay,
                   key: anchors.putIfAbsent(key, () => GlobalKey()),
                   onLongPressStart: (d) => start(row, key, d.globalPosition),
                   onLongPressMoveUpdate: (d) {

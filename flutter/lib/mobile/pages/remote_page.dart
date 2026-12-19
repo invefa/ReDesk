@@ -938,98 +938,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       ListenableBuilder(
                           listenable: _pad,
                           builder: (context, _) => !_pad.locked
-                              ? Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: Material(
-                                      color:
-                                          Theme.of(context).colorScheme.surface,
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: IconButtonTheme(
-                                          data: const IconButtonThemeData(
-                                              style: ButtonStyle(
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                  iconSize:
-                                                      WidgetStatePropertyAll(
-                                                          19.0),
-                                                  minimumSize:
-                                                      WidgetStatePropertyAll(
-                                                          Size.square(38)),
-                                                  padding:
-                                                      WidgetStatePropertyAll(
-                                                          EdgeInsets.all(6)))),
-                                          child: Wrap(
-                                              alignment: WrapAlignment.center,
-                                              children: [
-                                                IconButton(
-                                                    tooltip: '控制布局',
-                                                    icon:
-                                                        const Icon(Icons.tune),
-                                                    onPressed: () =>
-                                                        _editControls()),
-                                                GestureDetector(
-                                                    onLongPress: () =>
-                                                        showEditAssistance(
-                                                            context, _pad),
-                                                    child: IconButton(
-                                                        icon: const Icon(
-                                                            Icons.grid_4x4,
-                                                            semanticLabel:
-                                                                '对齐辅助线'),
-                                                        isSelected:
-                                                            _pad.dragOptions(true)[
-                                                                    'guides'] ==
-                                                                true,
-                                                        onPressed: () =>
-                                                            _pad.changeDrag(
-                                                                true,
-                                                                'guides',
-                                                                _pad.dragOptions(true)['guides'] !=
-                                                                    true))),
-                                                IconButton(
-                                                    tooltip: '批量编辑',
-                                                    icon: const Icon(
-                                                        Icons.select_all),
-                                                    onPressed: () =>
-                                                        showBatchControls(
-                                                            context, _pad)),
-                                                IconButton(
-                                                    tooltip: '撤销',
-                                                    icon: const Icon(
-                                                        Icons.undo_rounded),
-                                                    onPressed: _pad.canRewind
-                                                        ? () => _pad.rewind()
-                                                        : null),
-                                                IconButton(
-                                                    tooltip: '重做',
-                                                    icon: const Icon(
-                                                        Icons.redo_rounded),
-                                                    onPressed: _pad.canRedo
-                                                        ? () => _pad.rewind(
-                                                            redo: true)
-                                                        : null),
-                                                IconButton(
-                                                    tooltip: '取消编辑',
-                                                    icon:
-                                                        const Icon(Icons.close),
-                                                    onPressed: _pad.cancelEdit),
-                                                IconButton(
-                                                    tooltip: '重置位置',
-                                                    icon: const Icon(
-                                                        Icons.restart_alt),
-                                                    onPressed: () => _pad
-                                                        .resetPositions(MediaQuery
-                                                                .orientationOf(
-                                                                    context) ==
-                                                            Orientation
-                                                                .landscape)),
-                                                FilledButton.icon(
-                                                    icon:
-                                                        const Icon(Icons.check),
-                                                    label: const Text('完成'),
-                                                    onPressed: () =>
-                                                        _pad.setLocked(true))
-                                              ]))))
+                              ? _EditBar(
+                                  pad: _pad,
+                                  controls: _controlBounds,
+                                  edit: () => _editControls())
                               : const SizedBox.shrink()),
                       Positioned.fill(
                           child: ValueListenableBuilder<List<Rect>>(
@@ -1596,7 +1508,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
             if (item['repeat'] == true &&
                 ControlPadSettings.validCommand(key) &&
                 !sessionActions.containsKey(key)) {
-              timers[id] = Timer(const Duration(milliseconds: 380), () {
+              timers[id] = Timer(ControlPadSettings.instance.holdDelay, () {
                 repeated.add(id);
                 action(key, data, slot);
                 timers[id] = Timer.periodic(const Duration(milliseconds: 65),
@@ -1691,7 +1603,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
       final axis = side ? Axis.vertical : Axis.horizontal;
       Widget tool(IconData icon, String label, VoidCallback tap,
               {bool active = false, VoidCallback? hold}) =>
-          GestureDetector(
+          ControlHold(
+              delay: ControlPadSettings.instance.holdDelay,
               key: hold == null ? null : layoutButton,
               onLongPress: hold,
               child: IconButton(
@@ -2070,4 +1983,256 @@ class FABLocation extends FloatingActionButtonLocation {
     final offset = location.getOffset(scaffoldGeometry);
     return Offset(offset.dx + offsetX, offset.dy + offsetY);
   }
+}
+
+class _EditBar extends StatefulWidget {
+  const _EditBar(
+      {required this.pad, required this.controls, required this.edit});
+  final ControlPadSettings pad;
+  final ValueNotifier<List<Rect>> controls;
+  final VoidCallback edit;
+  @override
+  State<_EditBar> createState() => _EditBarState();
+}
+
+class _EditBarState extends State<_EditBar> {
+  Offset? position;
+  bool folded = false, dragging = false, side = false;
+  Size? viewport;
+  Object? lastSaved;
+  ControlPadSettings get pad => widget.pad;
+  bool enabled(String key) => pad.appearance[key] != false;
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+      child: SafeArea(
+          child: LayoutBuilder(
+              builder: (ctx, box) => ListenableBuilder(
+                  listenable: Listenable.merge([widget.controls, pad.editDrag]),
+                  builder: (ctx, _) {
+                    final size = box.biggest;
+                    final wide = size.width > size.height;
+                    final key = wide ? 'wide' : 'tall';
+                    final saved = pad.appearance['editBarPositions'] as Map?;
+                    if (lastSaved != null && saved == null) position = null;
+                    lastSaved = saved;
+                    if (viewport != size) {
+                      viewport = size;
+                      position = null;
+                    }
+                    if (position == null) {
+                      final p = enabled('barRemember') && saved != null
+                          ? saved[key]
+                          : null;
+                      position = p is List
+                          ? Offset(p[0] * size.width, p[1] * size.height)
+                          : Offset(size.width / 2, size.height);
+                      side = p is List && p[2] == true;
+                    }
+                    final small = folded && enabled('barFold');
+                    final length = small ? 42.0 : 322.0;
+                    final extent = side
+                        ? Size(42, length.clamp(0.0, size.height))
+                        : Size(length.clamp(0.0, size.width), 42);
+                    Offset limit(Offset p) => Offset(
+                        p.dx.clamp(
+                            extent.width / 2, size.width - extent.width / 2),
+                        p.dy.clamp(extent.height / 2,
+                            size.height - extent.height / 2));
+                    Rect at(Offset center) => Rect.fromCenter(
+                        center: limit(center),
+                        width: extent.width,
+                        height: extent.height);
+                    var rect = at(position!);
+                    final moving = pad.editDrag.value;
+                    if (enabled('barAvoid') && !dragging && moving == null) {
+                      double score(Rect candidate) =>
+                          widget.controls.value.fold<double>(0, (s, r) {
+                            final overlap = candidate.inflate(5).intersect(r);
+                            return s +
+                                (overlap.isEmpty
+                                    ? 0
+                                    : overlap.width * overlap.height);
+                          });
+                      var best = score(rect);
+                      if (best > 0) {
+                        for (final x in [0.0, size.width / 2, size.width]) {
+                          for (final y in [0.0, size.height]) {
+                            final option = at(Offset(x, y));
+                            final cost = score(option);
+                            if (cost < best) {
+                              best = cost;
+                              rect = option;
+                            }
+                          }
+                        }
+                      }
+                    }
+                    final hidden = moving != null &&
+                        enabled('barFade') &&
+                        rect.overlaps(moving);
+                    final near = moving != null &&
+                        enabled('barFade') &&
+                        rect.inflate(42).overlaps(moving);
+                    Widget button(
+                            IconData icon, String title, VoidCallback? fn) =>
+                        IconButton(
+                            tooltip: title,
+                            icon: Icon(icon, size: 19),
+                            constraints: const BoxConstraints.tightFor(
+                                width: 36, height: 38),
+                            padding: EdgeInsets.zero,
+                            onPressed: fn);
+                    final handle = GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: enabled('barFold')
+                            ? () => setState(() => folded = !folded)
+                            : null,
+                        onPanStart: (_) => setState(() {
+                              dragging = true;
+                              position = rect.center;
+                            }),
+                        onPanUpdate: (d) => setState(
+                            () => position = limit(position! + d.delta)),
+                        onPanEnd: (_) {
+                          final p = position!;
+                          final distances = [
+                            p.dx,
+                            size.width - p.dx,
+                            p.dy,
+                            size.height - p.dy
+                          ];
+                          final edge = distances.indexOf(
+                              distances.reduce((a, b) => a < b ? a : b));
+                          setState(() {
+                            dragging = false;
+                            side = edge < 2;
+                            if (enabled('barDock'))
+                              position = [
+                                Offset(0, p.dy),
+                                Offset(size.width, p.dy),
+                                Offset(p.dx, 0),
+                                Offset(p.dx, size.height)
+                              ][edge];
+                          });
+                          if (enabled('barRemember'))
+                            pad.updateStyle('editBarPositions', {
+                              ...?saved?.cast<String, dynamic>(),
+                              key: [
+                                position!.dx / size.width,
+                                position!.dy / size.height,
+                                side
+                              ]
+                            });
+                        },
+                        onPanCancel: () => setState(() => dragging = false),
+                        child: SizedBox.square(
+                            dimension: 36,
+                            child: Icon(
+                                small
+                                    ? Icons.edit_outlined
+                                    : Icons.drag_indicator,
+                                size: 19)));
+                    final axis = side ? Axis.vertical : Axis.horizontal;
+                    return Stack(children: [
+                      Positioned.fromRect(
+                          rect: rect,
+                          child: IgnorePointer(
+                              ignoring: hidden,
+                              child: AnimatedOpacity(
+                                  duration: const Duration(milliseconds: 100),
+                                  opacity: hidden
+                                      ? 0
+                                      : near
+                                          ? .35
+                                          : 1,
+                                  child: Material(
+                                      color: Theme.of(ctx).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(12),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: SingleChildScrollView(
+                                          scrollDirection: axis,
+                                          child: Flex(
+                                              direction: axis,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                handle,
+                                                if (!small) ...[
+                                                  button(
+                                                      Icons.undo,
+                                                      '撤销',
+                                                      pad.canRewind
+                                                          ? () => pad.rewind()
+                                                          : null),
+                                                  button(
+                                                      Icons.redo,
+                                                      '重做',
+                                                      pad.canRedo
+                                                          ? () => pad.rewind(
+                                                              redo: true)
+                                                          : null),
+                                                  button(
+                                                      Icons.select_all,
+                                                      '批量编辑',
+                                                      () => showBatchControls(
+                                                          ctx, pad)),
+                                                  ControlHold(
+                                                      delay: ControlPadSettings
+                                                          .instance.holdDelay,
+                                                      onLongPress: () =>
+                                                          showEditAssistance(
+                                                              ctx, pad),
+                                                      child: IconButton(
+                                                          icon: Icon(
+                                                              Icons.grid_4x4,
+                                                              size: 19,
+                                                              color: pad.dragOptions(true)['guides'] == true
+                                                                  ? Theme.of(ctx)
+                                                                      .colorScheme
+                                                                      .primary
+                                                                  : null),
+                                                          constraints:
+                                                              const BoxConstraints.tightFor(
+                                                                  width: 36,
+                                                                  height: 38),
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                          onPressed: () =>
+                                                              pad.changeDrag(true, 'guides', pad.dragOptions(true)['guides'] != true))),
+                                                  button(Icons.tune, '控制布局',
+                                                      widget.edit),
+                                                  PopupMenuButton<String>(
+                                                      iconSize: 19,
+                                                      padding: EdgeInsets.zero,
+                                                      onSelected: (v) {
+                                                        if (v == 'reset')
+                                                          pad.resetPositions(
+                                                              wide);
+                                                        if (v == 'settings')
+                                                          showEditAssistance(
+                                                              ctx, pad);
+                                                        if (v == 'cancel')
+                                                          pad.cancelEdit();
+                                                      },
+                                                      itemBuilder: (_) =>
+                                                          const [
+                                                            PopupMenuItem(
+                                                                value:
+                                                                    'settings',
+                                                                child: Text(
+                                                                    '编辑辅助设置')),
+                                                            PopupMenuItem(
+                                                                value: 'reset',
+                                                                child: Text(
+                                                                    '重置位置')),
+                                                            PopupMenuItem(
+                                                                value: 'cancel',
+                                                                child: Text(
+                                                                    '取消本次编辑'))
+                                                          ]),
+                                                  button(Icons.check, '完成',
+                                                      () => pad.setLocked(true))
+                                                ]
+                                              ]))))))
+                    ]);
+                  }))));
 }

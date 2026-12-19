@@ -383,6 +383,9 @@ class ControlLayout {
             'stackDepth' => e.value is int && e.value >= 1 && e.value <= 3,
             'stackGap' => e.value is int && e.value >= 0 && e.value <= 8,
             'stackScale' => e.value is int && e.value >= 80 && e.value <= 100,
+            'browseShape' =>
+              const ['auto', 'row', 'column', 'grid'].contains(e.value),
+            'stackAxis' => const ['x', 'y', 'both'].contains(e.value),
             'stackVertical' ||
             'stackReverse' ||
             'stackLoop' ||
@@ -512,6 +515,9 @@ class ControlPadSettings extends ChangeNotifier {
   static const minButtonSize = 32;
   static const maxButtonSize = 64;
   static const defaultButtonSize = 40;
+  Duration get holdDelay => Duration(
+      milliseconds:
+          ((appearance['holdMs'] as num?)?.round() ?? 350).clamp(150, 1200));
   int buttonSize = defaultButtonSize;
   Future<void> setButtonSize(int value) {
     final size = value.clamp(minButtonSize, maxButtonSize);
@@ -584,6 +590,7 @@ class ControlPadSettings extends ChangeNotifier {
       saveDrag(edit, {...dragOptions(edit), key: value});
   Map<String, dynamic> appearance = {};
   ControlLayout layout = ControlLayout.standard();
+  final editDrag = ValueNotifier<Rect?>(null);
   final editBounds = <int, Rect>{};
   int generation = 0;
   ControlLayout? _original;
@@ -618,6 +625,7 @@ class ControlPadSettings extends ChangeNotifier {
 
   void _endEdit() {
     locked = true;
+    editDrag.value = null;
     editBounds.clear();
     _original = null;
     _past.clear();
