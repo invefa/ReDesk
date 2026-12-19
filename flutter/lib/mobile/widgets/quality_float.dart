@@ -49,6 +49,11 @@ class _QualityFloatState extends State<QualityFloat> {
                                 child: Text('质量监测', style: RdStyle.panelTitle)),
                             CloseButton()
                           ]),
+                          ListTile(
+                              title: const Text('窗口边框'),
+                              trailing: RdFrameChoice('quality', onChanged: () {
+                                if (mounted) setState(() {});
+                              })),
                           RdSwitchTile(
                               title: const Text('紧凑模式'),
                               value: compact,

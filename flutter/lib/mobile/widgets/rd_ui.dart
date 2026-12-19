@@ -359,3 +359,22 @@ Future<T?> rdSheet<T>(
                                 ? .83
                                 : .76),
                     child: Builder(builder: builder))));
+
+class RdFrameChoice extends StatelessWidget {
+  const RdFrameChoice(this.id, {super.key, this.legacy = true, this.onChanged});
+  final String id;
+  final bool legacy;
+  final VoidCallback? onChanged;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: rdEffects,
+      builder: (_, __) => RdSelect(
+          value: !legacy && rdEffects.mode(id) == 'auto'
+              ? 'off'
+              : rdEffects.mode(id),
+          options: const {'auto': '跟随全局', 'on': '开启', 'off': '关闭'},
+          onChanged: (v) {
+            rdEffects.set(id, v == 'auto' ? null : v == 'on');
+            onChanged?.call();
+          }));
+}

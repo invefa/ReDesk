@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import 'package:flutter/material.dart';
@@ -486,8 +487,23 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                             await controlPad.updateStyle('axis', v);
                             if (mounted) setState(() {});
                           })),
-                for (final e
-                    in const {'border': '显示边框', 'fade': '鼠标经过时淡化'}.entries)
+                for (final entry
+                    in const {'fixed': '固定工具栏边框', 'float': '悬浮工具栏边框'}.entries)
+                  SettingsTile(
+                      title: Text(entry.value),
+                      trailing: RdFrameChoice(entry.key,
+                          legacy: controlPad.appearance['border'] != false,
+                          onChanged: () async {
+                        if (controlPad.appearance['border'] == false) {
+                          final other =
+                              entry.key == 'fixed' ? 'float' : 'fixed';
+                          if (rdEffects.mode(other) == 'auto')
+                            rdEffects.set(other, false);
+                          await controlPad.updateStyle('border', null);
+                          if (mounted) setState(() {});
+                        }
+                      })),
+                for (final e in const {'fade': '鼠标经过时淡化'}.entries)
                   SettingsTile.switchTile(
                       title: Text(e.value),
                       initialValue: controlPad.appearance[e.key] != false,

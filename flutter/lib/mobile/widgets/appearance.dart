@@ -29,29 +29,9 @@ class AppearancePage extends StatelessWidget {
                         onChanged: (v) => rdEffects.set('level', v))),
                 toggle('system', '跟随系统减少动态效果')
               ]),
+              RdSection('远控启动', [toggle('focusStart', '竖屏自适应时放大横向桌面')]),
               RdSection('悬浮控件', [
                 toggle('frames', '显示边框'),
-                ExpansionTile(title: const Text('单独设置边框'), children: [
-                  for (final item in const {
-                    'pad': '控制按钮',
-                    'float': '悬浮工具栏',
-                    'fixed': '固定工具栏',
-                    'quality': '质量监测',
-                    'chat': '聊天浮窗',
-                    'keyboard': '电脑键盘面板'
-                  }.entries)
-                    ListTile(
-                        title: Text(item.value),
-                        trailing: RdSelect(
-                            value: rdEffects.mode(item.key),
-                            options: const {
-                              'auto': '跟随全局',
-                              'on': '开启',
-                              'off': '关闭'
-                            },
-                            onChanged: (v) => rdEffects.set(
-                                item.key, v == 'auto' ? null : v == 'on')))
-                ])
               ])
             ]);
           }));

@@ -375,6 +375,9 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                             title: const Text('显示控制按钮'),
                             value: pad.enabled,
                             onChanged: pad.setEnabled),
+                        const ListTile(
+                            title: Text('按钮边框'),
+                            trailing: RdFrameChoice('pad')),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: RdSlider(

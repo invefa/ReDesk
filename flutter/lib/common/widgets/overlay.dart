@@ -1,3 +1,4 @@
+import '../../mobile/widgets/rd_ui.dart' show RdFrameChoice, rdSheet;
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pointer_follow_settings.dart';
 import 'package:auto_size_text/auto_size_text.dart';
@@ -599,7 +600,7 @@ class QualityMonitor extends StatelessWidget {
                           : MyTheme.canvasColor.withAlpha(150),
                       borderRadius: BorderRadius.circular(isMobile ? 10 : 0),
                       border:
-                          isMobile ? Border.all(color: rdEffects.frame('chat')?Colors.white24:Colors.transparent) : null),
+                          isMobile ? Border.all(color: rdEffects.frame('quality')?Colors.white24:Colors.transparent) : null),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -760,7 +761,7 @@ class _MobileChatState extends State<_MobileChat> {
                 clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
-                    side: BorderSide(color: colors.onSurface.withOpacity(.18))),
+                    side: BorderSide(color: rdEffects.frame('chat')?colors.onSurface.withOpacity(.18):Colors.transparent)),
                 child: Column(children: [
                   if (size.height > 112)
                     GestureDetector(
@@ -779,6 +780,7 @@ class _MobileChatState extends State<_MobileChat> {
                                       style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600))),
+                              IconButton(tooltip:'聊天设置',icon:const Icon(Icons.tune,size:17),onPressed:()=>rdSheet<void>(context:context,builder:(_)=>SafeArea(child:ListTile(title:const Text('聊天窗口边框'),trailing:RdFrameChoice('chat',onChanged:(){if(mounted)setState((){});}))))),
                               IconButton(
                                   tooltip: '收起聊天',
                                   icon: const Icon(Icons.remove, size: 18),

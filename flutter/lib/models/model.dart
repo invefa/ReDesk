@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'control_pad_settings.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -2460,6 +2461,12 @@ class CanvasModel with ChangeNotifier {
     }
     _lastViewStyle = viewStyle;
     _scale = viewStyle.scale;
+    if (isAndroid && style == kRemoteViewStyleAdaptive &&
+        rdEffects.enabled('focusStart') && size.width < size.height &&
+        displayWidth > displayHeight && displayHeight > 0) {
+      // Portrait phones need a readable starting region around the pointer.
+      _scale = min(_scale * 1.5, size.height / displayHeight);
+    }
 
     // Apply custom scale percent when in Custom mode
     if (style == kRemoteViewStyleCustom) {
@@ -2769,6 +2776,11 @@ class CanvasModel with ChangeNotifier {
     notifyListeners();
   }
 
+  void resetForSnapshot() {
+    resetOffset();
+    notifyListeners();
+  }
+
   resetOffset() {
     if (isWebDesktop) {
       updateViewStyle();
@@ -2858,6 +2870,7 @@ class CanvasModel with ChangeNotifier {
     _locked = false;
     _lastViewStyle = ViewStyle.defaultViewStyle();
     _manualPan = false;
+    isMobileCanvasChanged = false;
     _focusInput = false;
     mobileViewport = null;
     panelBottom = 0;
@@ -3991,8 +4004,17 @@ class CursorModel with ChangeNotifier {
       gotMouseControl = false;
       _lastPeerMouse = DateTime.now();
     }
+    final offsetBeforeSnapshot = offset;
     _x = double.parse(evt['x']);
     _y = double.parse(evt['y']);
+    final canvas = parent.target?.canvasModel;
+    if (isAndroid && _awaitingSnapshot && canvas != null &&
+        parent.target?.ffiModel.rect?.contains(offset) == true) {
+      _awaitingSnapshot = false;
+      if (!canvas.isMobileCanvasChanged && offsetBeforeSnapshot == _fallbackPosition) {
+        canvas.resetForSnapshot();
+      }
+    }
     try {
       RemoteCursorMovedState.find(id).value = true;
     } catch (e) {
@@ -4001,12 +4023,18 @@ class CursorModel with ChangeNotifier {
     notifyListeners();
   }
 
+  bool _awaitingSnapshot = false;
+  Offset? _fallbackPosition;
+
   void initializeMobileDisplay(Rect bounds) {
+    if (bounds.isEmpty) return;
     // The remote cursor snapshot can arrive before the first video frame.
     // A fallback is local only: connecting must not move the host pointer.
     if (!bounds.contains(Offset(_x, _y))) {
       _x = bounds.center.dx;
       _y = bounds.center.dy;
+      _fallbackPosition = offset;
+      _awaitingSnapshot = true;
     }
     updateDisplayOrigin(bounds.left, bounds.top, updateCursorPos: false);
   }
@@ -4014,7 +4042,7 @@ class CursorModel with ChangeNotifier {
   updateDisplayOrigin(double x, double y, {updateCursorPos = true}) {
     _displayOriginX = x;
     _displayOriginY = y;
-    if (updateCursorPos) {
+    if (updateCursorPos && !isAndroid) {
       _x = x + 1;
       _y = y + 1;
       parent.target?.inputModel.moveMouse(x, y);
@@ -4038,6 +4066,8 @@ class CursorModel with ChangeNotifier {
     _y = -10000;
     _image = null;
     _firstUpdateMouseTime = null;
+    _awaitingSnapshot = false;
+    _fallbackPosition = null;
     gotMouseControl = true;
     disposeImages();
 
@@ -4518,6 +4548,7 @@ class FFI {
       dialogManager.dismissAll();
       try {
         await canvasModel.updateViewStyle();
+        if (isAndroid) await initializeCursorAndCanvas(this);
         await canvasModel.updateScrollStyle();
         await canvasModel.initializeEdgeScrollEdgeThickness();
         for (final cb in imageModel.callbacksOnFirstImage) {

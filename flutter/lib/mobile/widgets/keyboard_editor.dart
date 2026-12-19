@@ -590,6 +590,9 @@ Future<void> showKeyboardEditor(
                                     child: Text('面板外观',
                                         style: TextStyle(fontSize: 13))),
                                 ListTile(
+                                    title: const Text('面板边框'),
+                                    trailing: const RdFrameChoice('keyboard')),
+                                ListTile(
                                     title: const Text('停靠位置'),
                                     trailing: RdSelect(
                                         value: profile['dock'],
