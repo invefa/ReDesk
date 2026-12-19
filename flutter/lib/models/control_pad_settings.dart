@@ -233,6 +233,57 @@ class ControlLayout {
     return clone;
   }
 
+  ControlLayout component(int id) {
+    final snapshot = copy();
+    final wanted = <int>{id};
+    snapshot.keys.removeWhere((key) => key.id != id);
+    void includeTargets(Iterable<ControlKey> keys) {
+      for (final key in keys) {
+        final ref = target(key.command);
+        if (ref != null && wanted.add(ref))
+          includeTargets(snapshot.panel(ref)!.keys);
+      }
+    }
+
+    includeTargets(snapshot.panel(id)?.keys ?? snapshot.keys);
+    snapshot.panels.removeWhere((group) => !wanted.contains(group.id));
+    if (snapshot.panels.isEmpty && snapshot.keys.isEmpty)
+      throw ArgumentError.value(id);
+    return snapshot;
+  }
+
+  void appendComponent(ControlLayout component) {
+    final snapshot = component.copy();
+    var serial = nextId;
+    final ids = {for (final group in snapshot.panels) group.id: serial++};
+    ControlKey clone(ControlKey source) {
+      final targetId = target(source.command);
+      final command = targetId == null
+          ? source.command
+          : source.command.split(':').first + ':' + ids[targetId]!.toString();
+      return ControlKey(serial++, command,
+          style: source.style,
+          portrait: source.portrait,
+          landscape: source.landscape);
+    }
+
+    for (final p in snapshot.panels) {
+      panels.add(ControlPanel(ids[p.id]!, p.name,
+          keys: p.keys.map(clone).toList(),
+          axis: p.axis,
+          dock: p.dock,
+          foldable: p.foldable,
+          visible: p.visible,
+          dismiss: p.dismiss,
+          snap: p.snap,
+          gap: p.gap,
+          style: p.style,
+          portrait: p.portrait,
+          landscape: p.landscape));
+    }
+    keys.addAll(snapshot.keys.map(clone));
+  }
+
   void removePanel(int id) {
     panels.removeWhere((p) => p.id == id);
     for (final list in [keys, ...panels.map((p) => p.keys)]) {
@@ -589,7 +640,30 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> applyPreset(String name) =>
       saveLayout(ControlLayout.decode(_presets[name]!), reset: true);
 
+  Map<String, String> _components = {};
+  Iterable<String> get componentPresets => _components.keys;
+  Future<void> saveComponent(String name, ControlLayout? component) {
+    final key = name.trim();
+    if (key.isEmpty) throw const FormatException();
+    final next = Map.of(_components);
+    if (component == null) {
+      next.remove(key);
+    } else {
+      next[key] = jsonEncode(component.copy());
+    }
+    return _apply(
+        'control-components', jsonEncode(next), () => _components = next);
+  }
+
+  Future<void> insertComponent(String name) => saveLayout(
+      layout.copy()..appendComponent(ControlLayout.decode(_components[name]!)));
+
   void load() {
+    try {
+      _components = decodePresets(_reader?.call('control-components') ?? '');
+    } on FormatException {
+      _components = {};
+    }
     try {
       _presets = decodePresets(_reader?.call('control-presets') ?? '');
     } on FormatException {

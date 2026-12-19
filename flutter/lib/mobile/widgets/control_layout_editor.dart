@@ -69,6 +69,43 @@ Future<void> _saveLayoutPreset(
   await pad.storePreset(result, snapshot);
 }
 
+Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
+    ControlLayout source, int id) async {
+  final snapshot = source.component(id);
+  String name =
+      source.panel(id)?.name ?? _controlLabel(source, source.key(id).command);
+  final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+              scrollable: true,
+              title: const Text('保存为组件'),
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                    initialValue: name,
+                    autofocus: true,
+                    maxLength: 40,
+                    onChanged: (v) => name = v.trim(),
+                    decoration: const InputDecoration(hintText: '组件名称')),
+                if (snapshot.panels.length > (source.panel(id) == null ? 0 : 1))
+                  const Text('关联的键组将一起保存。')
+              ]),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: const Text('取消')),
+                FilledButton(
+                    onPressed: () {
+                      if (name.isNotEmpty) Navigator.pop(dialog, name);
+                    },
+                    child: const Text('保存'))
+              ]));
+  if (result == null || !context.mounted) return;
+  if (pad.componentPresets.contains(result) &&
+      !await _confirmLayout(context, '覆盖同名组件？', '已保存的「' + result + '」将被替换。'))
+    return;
+  await pad.saveComponent(result, snapshot);
+}
+
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
     {int? panelId}) async {
@@ -355,6 +392,11 @@ Future<void> _layoutEditor(
                                 ])
                               else
                                 RdSection('管理', [
+                                  RdTile(
+                                      Icons.bookmark_add_outlined,
+                                      '保存为组件',
+                                      () => _saveComponent(
+                                          ctx, pad, layout, panel.id)),
                                   RdTile(Icons.copy_outlined, '复制键组', () {
                                     final next = layout.copy();
                                     next.duplicatePanel(panel.id);
@@ -503,6 +545,26 @@ Future<void> _layoutEditor(
                                               await pad.storePreset(name, null);
                                           }))
                               ]),
+                            if (tab == 2 && panel == null)
+                              if (pad.componentPresets.isNotEmpty)
+                                RdSection('我的组件', [
+                                  for (final name in pad.componentPresets)
+                                    ListTile(
+                                        leading: const Icon(Icons.add),
+                                        title: Text(name,
+                                            overflow: TextOverflow.ellipsis),
+                                        onTap: () => pad.insertComponent(name),
+                                        trailing: IconButton(
+                                            tooltip: '删除组件预设',
+                                            icon: const Icon(
+                                                Icons.delete_outline),
+                                            onPressed: () async {
+                                              if (await _confirmLayout(ctx,
+                                                  '删除组件预设？', '已添加到布局中的组件会保留。'))
+                                                await pad.saveComponent(
+                                                    name, null);
+                                            }))
+                                ]),
                             if (tab == 2 && panel == null)
                               RdSection('添加组件', [
                                 RdTile(

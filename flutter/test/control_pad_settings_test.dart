@@ -10,6 +10,38 @@ class _Store {
 }
 
 void main() {
+  test('component copies remap cyclic group references and survive removal',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    final source = ControlLayout(keys: [
+      ControlKey(1, 'toggle:2')
+    ], panels: [
+      ControlPanel(2, 'A', keys: [ControlKey(3, 'show:4')]),
+      ControlPanel(4, 'B', keys: [ControlKey(5, 'hide:2')])
+    ]);
+    await pad.saveComponent('组合', source.component(1));
+    pad.load();
+    await pad.insertComponent('组合');
+    await pad.insertComponent('组合');
+    final current = pad.layout.copy();
+    expect(current.panels.length, 5);
+    expect(current.keys.length, 2);
+    for (final key in current.keys) {
+      final a = current.panel(ControlLayout.target(key.command)!)!;
+      final b = current.panel(ControlLayout.target(a.keys.single.command)!)!;
+      expect(b.keys.single.command, 'hide:' + a.id.toString());
+    }
+    current.removePanel(current.panels[1].id);
+    expect(current.keys.length, 1);
+    await pad.saveComponent('组合', null);
+    pad.load();
+    expect(pad.componentPresets, isEmpty);
+    expect(pad.layout.keys.length, 2);
+  });
+
   test(
       'built-in layouts are editable copies with independent orientation defaults',
       () {

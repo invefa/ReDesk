@@ -601,6 +601,14 @@ Future<void> editControlKey(
                                   });
                                 });
                           }),
+                      if (owner == null)
+                        TextButton.icon(
+                            icon: const Icon(Icons.bookmark_add_outlined,
+                                size: 18),
+                            label: const Text('保存为组件'),
+                            onPressed: valid
+                                ? () => _saveComponent(ctx, pad, next, id)
+                                : null),
                       if (slot != null)
                         TextButton(
                             onPressed: () {
