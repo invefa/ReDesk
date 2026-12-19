@@ -82,7 +82,6 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
   final icons = {...padIcons, ...panelIcons};
   return rdSheet<String>(
       context: context,
-      kind: RdSheetKind.editor,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
             final command = key['key'] as String;
             final automatic = panelKey(command);
@@ -99,8 +98,8 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                   '键盘'
                 ].contains(command);
             return Padding(
-                padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+                padding: EdgeInsets.fromLTRB(
+                    16, 4, 16, MediaQuery.viewInsetsOf(ctx).bottom),
                 child: SafeArea(
                     top: false,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -131,6 +130,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Column(children: [
                                 ListTile(
+                                    contentPadding: EdgeInsets.zero,
                                     title: const Text('绑定动作'),
                                     trailing: ConstrainedBox(
                                         constraints: BoxConstraints(
@@ -164,6 +164,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                         onChanged: (v) =>
                                             update(() => key['label'] = v))),
                                 ListTile(
+                                    contentPadding: EdgeInsets.zero,
                                     title: const Text('显示方式'),
                                     trailing: RdSelect(
                                         value: key['icon'],
