@@ -780,33 +780,46 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       children.add(
           Positioned.fromRect(rect: center & Size.square(side), child: handle));
     }
-    if (expanded) {
-      for (final entry in keys.asMap().entries) {
-        final key = entry.value;
-        final rect = (center + offsets[entry.key]) & Size.square(side);
-        bounds.add(rect);
-        children.add(Positioned.fromRect(
-            key: ValueKey(key.id),
-            rect: rect,
-            child: Builder(
-                builder: (ctx) => _fade(
-                    key.id,
-                    surface(
-                        highlighted: _highlightedKey == key.id,
-                        GestureDetector(
-                            onTap: _settings.locked
-                                ? null
-                                : () => widget.onEdit?.call(key.id),
-                            child: AbsorbPointer(
-                                absorbing: !_settings.locked,
-                                child: Center(
-                                    child: Opacity(
-                                        opacity:
-                                            _settings.opacityFor(key.id) / 100,
-                                        child: _buildButton(key.id, ctx,
-                                            grouped: true))))))))));
-      }
+    for (final entry in keys.asMap().entries) {
+      final key = entry.value;
+      final rect = (center + offsets[entry.key]) & Size.square(side);
+      if (expanded) bounds.add(rect);
+      final selecting = _selectingGroup == group.id;
+      children.add(TweenAnimationBuilder<double>(
+          key: ValueKey(key.id),
+          tween: Tween<double>(end: expanded ? 1 : 0),
+          duration:
+              selecting ? Duration.zero : rdEffects.time(expanded ? 170 : 130),
+          curve: Curves.easeOutCubic,
+          builder: (context, progress, child) {
+            if (progress == 0) return const SizedBox.shrink();
+            final offset = center + offsets[entry.key] * progress;
+            return Positioned.fromRect(
+                rect: offset & Size.square(side),
+                child: AbsorbPointer(
+                    absorbing: selecting || progress < 1 || !expanded,
+                    child: Opacity(opacity: progress, child: child)));
+          },
+          child: Builder(
+              builder: (ctx) => _fade(
+                  key.id,
+                  surface(
+                      highlighted: _highlightedKey == key.id,
+                      GestureDetector(
+                          onTap: _settings.locked
+                              ? null
+                              : () => widget.onEdit?.call(key.id),
+                          child: AbsorbPointer(
+                              absorbing: !_settings.locked,
+                              child: Center(
+                                  child: Opacity(
+                                      opacity:
+                                          _settings.opacityFor(key.id) / 100,
+                                      child: _buildButton(key.id, ctx,
+                                          grouped: true))))))))));
     }
+    // Keep the handle above keys passing through it during a quick reversal.
+    if (group.foldable || !_settings.locked) children.add(children.removeAt(0));
     return Positioned.fill(
         key: ValueKey('radial-' + group.id.toString()),
         child: Stack(children: children));

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -237,6 +238,67 @@ void main() {
       expect(actions, cancel ? <String>[] : ['display']);
       expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
     }
+  });
+
+  testWidgets('radial transitions absorb taps and reverse at the handle',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..axis = 'fan'
+      ..visible = false;
+    await settings.saveLayout(layout);
+    final actions = <String>[];
+    var canvasHits = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      Positioned.fill(
+          child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => canvasHits++)),
+      FloatingControlPad(
+          ffi: _Ffi(), settings: settings, onAction: (k, _) => actions.add(k))
+    ]))));
+    final display = find.byIcon(Icons.desktop_windows_outlined);
+    await tester.tap(find.byIcon(Icons.widgets_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final midway = tester.getCenter(display);
+    await tester.tapAt(midway);
+    expect(actions, isEmpty);
+    expect(canvasHits, 0);
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
+    expect(display, findsNothing);
+    await tester.tap(find.byIcon(Icons.widgets_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(display), isNot(midway));
+    await tester.tap(display);
+    expect(actions, ['display']);
+  });
+
+  testWidgets('motion disabled makes radial keys immediately actionable',
+      (tester) async {
+    rdEffects.set('motion', false);
+    addTearDown(() => rdEffects.set('motion', null));
+    final settings = ControlPadSettings();
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..axis = 'ring'
+      ..visible = false;
+    await settings.saveLayout(layout);
+    final actions = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(
+          ffi: _Ffi(), settings: settings, onAction: (k, _) => actions.add(k))
+    ]))));
+    await tester.tap(find.byIcon(Icons.widgets_outlined));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.desktop_windows_outlined));
+    expect(actions, ['display']);
   });
 
   testWidgets('radial groups fit the corners and leave the canvas reachable',
