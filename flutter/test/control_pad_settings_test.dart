@@ -21,7 +21,13 @@ void main() {
           })
       ..load();
     final pad = load();
-    expect(pad.overlayBehavior, 'normal');
+    expect(pad.overlayBehavior, 'fade');
+    expect(pad.fadeOpacity, .25);
+    expect(pad.fadeRadius, 24);
+    await pad.setOverlayBehavior('normal');
+    expect(load().overlayBehavior, 'normal');
+    await pad.setOverlayBehavior('avoid');
+    expect(load().overlayBehavior, 'avoid');
     expect(pad.keyboardMargin, 12);
     pad.togglePan();
     await pad.setOverlayBehavior('fade');

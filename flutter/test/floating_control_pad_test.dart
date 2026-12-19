@@ -40,7 +40,19 @@ class _FfiModel extends Fake implements FfiModel {
   bool get isPeerWindows => false;
 }
 
-class _Cursor extends Fake implements CursorModel {
+class _Canvas extends Fake with ChangeNotifier implements CanvasModel {
+  @override
+  double get x => 0;
+  @override
+  double get y => 0;
+  @override
+  double getAdjustY() => 0;
+}
+
+class _Cursor extends Fake with ChangeNotifier implements CursorModel {
+  @override
+  Offset getCursorViewportPosition(double x, double y) =>
+      const Offset(-100, -100);
   final rects = <Rect>[];
 
   @override
@@ -59,6 +71,7 @@ class _Ffi extends Fake implements FFI {
   late final InputModel inputModel;
   final FfiModel ffiModel = _FfiModel();
   final CursorModel cursorModel = _Cursor();
+  final CanvasModel canvasModel = _Canvas();
 }
 
 void main() {

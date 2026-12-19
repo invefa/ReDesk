@@ -1,3 +1,4 @@
+import '../ui/cursor_fade.dart';
 import '../widgets/display_panel.dart';
 import '../widgets/rd_ui.dart';
 import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
@@ -674,11 +675,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   gFFI.ffiModel.tryShowAndroidActionsOverlay();
                                   return Offstage();
                                 }(),
-                          _showBar &&
-                                  !_showGestureHelp &&
-                                  gFFI.ffiModel.pi.displays.isNotEmpty
-                              ? getBottomAppBar()
-                              : Offstage(),
                           gFFI.ffiModel.pi.isSet.isFalse
                               ? emptyOverlay(MyTheme.canvasColor)
                               : Offstage(),
@@ -774,7 +770,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (!isWeb && toolbar.showChat) buttons++;
     if (isAndroid && toolbar.showOrientation) buttons++;
     buttons += 2;
-    return (24 + buttons * (_pad.compact ? 36.0 : 48.0))
+    return ((toolbar.floatingToolbar ? 24 : 12) +
+            buttons * (_pad.compact ? 36.0 : 48.0))
         .clamp(0.0, available.abs())
         .toDouble();
   }
@@ -1035,7 +1032,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _updateToolbar(() {});
   }
 
-  Widget _surface(Rect bounds, Widget child, {bool round = false}) {
+  Widget _surface(Widget child, {bool round = false}) {
     final prefs = _pad.appearance;
     final framed = Container(
         foregroundDecoration: BoxDecoration(
@@ -1048,14 +1045,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         .onSurface
                         .withOpacity(.22))),
         child: child);
-    if (prefs['fade'] == false) return framed;
+    if (prefs['fade'] == false || !_pad.locked) return framed;
     final cursor = gFFI.cursorModel;
     final canvas = gFFI.canvasModel;
-    return _ToolbarFade(
-        bounds: bounds,
-        position: () => cursor.getCursorViewportPosition(canvas.x, canvas.y),
+    final padding = MediaQuery.paddingOf(context);
+    return CursorFade(
+        radius: _pad.fadeRadius,
+        position: () =>
+            cursor.getCursorViewportPosition(
+                canvas.x, canvas.y + canvas.getAdjustY()) +
+            Offset(padding.left, padding.top),
         changes: Listenable.merge([cursor, canvas]),
-        opacity: ((prefs['alpha'] as num? ?? 30) / 100).clamp(.1, 1.0),
+        opacity: _pad.fadeOpacity,
         child: framed);
   }
 
@@ -1118,7 +1119,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ),
           onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
           child: _surface(
-              position & item,
               DecoratedBox(
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                 child: Icon(Icons.drag_indicator,
@@ -1142,8 +1142,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           children: [_floatingBall(viewport, toolbar)]);
     }
     final axis = _pad.appearance['axis'];
-    final vertical = axis == 'vertical' ||
-        (axis == 'auto' && viewport.width > viewport.height);
+    final fixed = !toolbar.floatingToolbar;
+    final vertical = !fixed &&
+        (axis == 'vertical' ||
+            (axis == 'auto' && viewport.width > viewport.height));
     final length = _floatingToolbarWidth(
         ((vertical ? viewport.height : viewport.width) - 24)
             .clamp(1.0, double.infinity),
@@ -1154,8 +1156,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final barHeight = vertical ? length : thickness;
     final item = Size(barWidth, barHeight);
     final range = _floatingRange(viewport, EdgeInsets.zero, item);
-    final position =
-        _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
+    final position = fixed
+        ? Offset((viewport.width - item.width) / 2, range.max.dy)
+        : _floatingDragPosition ?? _floatingSavedPosition(toolbar, range);
     final screen = MediaQuery.of(context).size;
     final origin = Offset(MediaQuery.of(context).padding.left,
         MediaQuery.of(context).padding.top + _panelHeight.value.top);
@@ -1171,6 +1174,22 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           .withOpacity(toolbar.opacityFactor),
       const Color(0xFF17191D),
     );
+    if (fixed) {
+      return Stack(children: [
+        Positioned(
+            left: position.dx,
+            top: position.dy,
+            width: barWidth,
+            height: barHeight,
+            child: _surface(Material(
+                color: color,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: (getBottomAppBar() as BottomAppBar).child))))
+      ]);
+    }
     return Stack(key: ValueKey(viewport), children: [
       Positioned(
         left: position.dx,
@@ -1200,25 +1219,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             range,
           ),
           onPanCancel: () => _updateToolbar(() => _floatingDragPosition = null),
-          child: _surface(
-              (position + origin) & item,
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: ColoredBox(
-                  color: color,
-                  child: (getBottomAppBar(vertical: vertical) as BottomAppBar)
-                      .child,
-                ),
-              )),
+          child: _surface(ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ColoredBox(
+              color: color,
+              child:
+                  (getBottomAppBar(vertical: vertical) as BottomAppBar).child,
+            ),
+          )),
         ),
       ),
     ]);
   }
 
   void _onToolbarSettingsChanged() {
-    if (!_toolbarSettings.floatingToolbar) {
-      _syncFloatingOverlay(null, Size.zero);
-    }
+    _floatingDragPosition = null;
     if (mounted) _updateToolbar(() {});
   }
 
@@ -1309,13 +1324,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         child: ValueListenableBuilder<int>(
                           valueListenable: _toolbarRevision,
                           builder: (context, _, __) {
-                            if (!_toolbarSettings.floatingToolbar)
+                            final model = Provider.of<FfiModel>(context);
+                            if (!_toolbarSettings.floatingToolbar &&
+                                (!_showBar ||
+                                    _showGestureHelp ||
+                                    _tuckToolbar ||
+                                    (keyboardVisibilityController.isVisible &&
+                                        _showEdit) ||
+                                    model.pi.displays.isEmpty)) {
+                              _syncFloatingOverlay(null, Size.zero);
                               return const SizedBox.shrink();
+                            }
                             return LayoutBuilder(
                                 builder: (context, constraints) =>
                                     _floatingOverlayWidget(
-                                        Provider.of<FfiModel>(context),
-                                        constraints.biggest));
+                                        model, constraints.biggest));
                           },
                         ),
                       ),
@@ -2020,7 +2043,21 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
                     ? null
                     : 0,
             bottom: dock == 'bottom' ? 0 : null,
-            child: panel)
+            child: floating && pad.overlayBehavior == 'fade' && pad.locked
+                ? CursorFade(
+                    radius: pad.fadeRadius,
+                    opacity: pad.fadeOpacity,
+                    changes:
+                        Listenable.merge([gFFI.cursorModel, gFFI.canvasModel]),
+                    position: () {
+                      final canvas = gFFI.canvasModel;
+                      return (context.findRenderObject() as RenderBox)
+                          .localToGlobal(gFFI.cursorModel
+                              .getCursorViewportPosition(
+                                  canvas.x, canvas.y + canvas.getAdjustY()));
+                    },
+                    child: panel)
+                : panel)
       ]);
     }));
   }
@@ -2272,40 +2309,4 @@ class FABLocation extends FloatingActionButtonLocation {
     final offset = location.getOffset(scaffoldGeometry);
     return Offset(offset.dx + offsetX, offset.dy + offsetY);
   }
-}
-
-class _ToolbarFade extends StatefulWidget {
-  const _ToolbarFade(
-      {required this.bounds,
-      required this.position,
-      required this.changes,
-      required this.opacity,
-      required this.child});
-  final Rect bounds;
-  final Offset Function() position;
-  final Listenable changes;
-  final double opacity;
-  final Widget child;
-  @override
-  State<_ToolbarFade> createState() => _ToolbarFadeState();
-}
-
-class _ToolbarFadeState extends State<_ToolbarFade> {
-  bool touching = false;
-  @override
-  Widget build(BuildContext context) => Listener(
-      onPointerDown: (_) => setState(() => touching = true),
-      onPointerUp: (_) => setState(() => touching = false),
-      onPointerCancel: (_) => setState(() => touching = false),
-      child: AnimatedBuilder(
-          animation: widget.changes,
-          child: widget.child,
-          builder: (context, child) => AnimatedOpacity(
-              duration: RdStyle.motion,
-              opacity: !touching &&
-                      ModalRoute.of(context)?.isCurrent != false &&
-                      widget.bounds.inflate(5).contains(widget.position())
-                  ? widget.opacity
-                  : 1,
-              child: child)));
 }

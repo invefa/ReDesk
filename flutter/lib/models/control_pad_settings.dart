@@ -62,7 +62,9 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> Function(String key, String value)? _writer;
 
   String freePan = 'keyboard';
-  String overlayBehavior = 'normal';
+  String overlayBehavior = 'fade';
+  double get fadeOpacity => ((appearance['alpha'] as num? ?? 25) / 100).clamp(.1, 1.0);
+  double get fadeRadius => (appearance['fadeRadius'] as num? ?? 24).toDouble().clamp(0.0, 64.0);
   bool panMode = false;
   void togglePan() {
     panMode = !panMode;
@@ -223,8 +225,9 @@ class ControlPadSettings extends ChangeNotifier {
   void load() {
     String read(String key) => _reader?.call(key) ?? '';
     overlayBehavior = read('pad-overlay-behavior');
-    if (!['fade', 'avoid'].contains(overlayBehavior))
-      overlayBehavior = 'normal';
+    if (!['normal', 'fade', 'avoid'].contains(overlayBehavior)) {
+      overlayBehavior = 'fade';
+    }
     buttonSize = (int.tryParse(read('pad-button-size')) ?? defaultButtonSize)
         .clamp(minButtonSize, maxButtonSize);
     keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);

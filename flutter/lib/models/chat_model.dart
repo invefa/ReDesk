@@ -1,3 +1,5 @@
+import '../mobile/ui/cursor_fade.dart';
+import 'control_pad_settings.dart';
 import 'dart:async';
 
 import 'package:dash_chat_2/dash_chat_2.dart';
@@ -180,7 +182,16 @@ class ChatModel with ChangeNotifier {
           borderTopContainTopBar: true,
         ),
         child: isAndroid
-            ? SizedBox.square(
+            ? ListenableBuilder(listenable:ControlPadSettings.instance,builder:(context,child){
+                final settings=ControlPadSettings.instance;
+                final ffi=parent.target;
+                if(ffi==null || !currentKey.isOut || !settings.locked || settings.overlayBehavior!='fade') return child!;
+                final canvas=ffi.canvasModel;
+                final cursor=ffi.cursorModel;
+                final padding=MediaQuery.paddingOf(context);
+                return CursorFade(changes:Listenable.merge([cursor,canvas]),opacity:settings.fadeOpacity,radius:settings.fadeRadius,
+                  position:()=>cursor.getCursorViewportPosition(canvas.x,canvas.y+canvas.getAdjustY())+Offset(padding.left,padding.top),child:child!);
+              },child: SizedBox.square(
                 dimension: 44,
                 child: Center(
                     child: Material(
@@ -204,7 +215,7 @@ class ChatModel with ChangeNotifier {
                                     size: 18,
                                     color: Theme.of(context)
                                         .colorScheme
-                                        .primary)))))))
+                                        .primary))))))))
             : FloatingActionButton(
                 onPressed: () {
                   if (chatWindowOverlayEntry == null) {

@@ -1,3 +1,4 @@
+import '../ui/cursor_fade.dart';
 import '../ui/pad_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -427,21 +428,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_settings.overlayBehavior != 'fade' || !_settings.locked) return child;
     final cursor = widget.ffi.cursorModel;
     final canvas = widget.ffi.canvasModel;
-    return AnimatedBuilder(
-        animation: Listenable.merge([cursor, canvas]),
-        child: child,
-        builder: (context, child) {
-          final point = cursor.getCursorViewportPosition(canvas.x, canvas.y);
-          final origin = _positions[slot];
-          if (origin == null) return child!;
-          final rect = origin & Size(_width(slot), _height(slot));
-          final active = _pressed.containsValue(slot) ||
-              (_isWheel(slot) && _wheelPointer != null);
-          return AnimatedOpacity(
-              duration: const Duration(milliseconds: 140),
-              opacity: !active && rect.inflate(8).contains(point) ? 0.35 : 1,
-              child: child);
-        });
+    final padding = MediaQuery.paddingOf(context);
+    return CursorFade(
+      changes: Listenable.merge([cursor,canvas]),
+      opacity: _settings.fadeOpacity,
+      radius: _settings.fadeRadius,
+      position: () => cursor.getCursorViewportPosition(canvas.x, canvas.y + canvas.getAdjustY()) + Offset(padding.left,padding.top),
+      child: child);
   }
 
   void _resetWheel(PointerEvent event) {

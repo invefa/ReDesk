@@ -472,7 +472,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 SettingsTile(
                     title: const Text('工具栏排序'),
                     onPressed: (_) => _orderToolbar(controlPad)),
-                if (toolbar.floatingToolbar) ...[
+                if (toolbar.floatingToolbar)
                   SettingsTile(
                       title: const Text('排列方向'),
                       trailing: RdSelect(
@@ -486,30 +486,33 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                             await controlPad.updateStyle('axis', v);
                             if (mounted) setState(() {});
                           })),
-                  for (final e
-                      in const {'border': '显示边框', 'fade': '鼠标经过时淡化'}.entries)
-                    SettingsTile.switchTile(
-                        title: Text(e.value),
-                        initialValue: controlPad.appearance[e.key] != false,
-                        onToggle: (v) async {
-                          await controlPad.updateStyle(e.key, v);
-                          if (mounted) setState(() {});
-                        }),
-                  if (controlPad.appearance['fade'] != false)
-                    SettingsTile(
-                        title: const Text('淡化后不透明度'),
-                        trailing: RdSlider(
-                            title: '淡化后不透明度',
-                            min: 10,
-                            max: 100,
-                            unit: '%',
-                            value: (controlPad.appearance['alpha'] ?? 30)
-                                .toDouble(),
-                            onChanged: (v) async {
-                              await controlPad.updateStyle('alpha', v.round());
-                              if (mounted) setState(() {});
-                            })),
-                ],
+                for (final e
+                    in const {'border': '显示边框', 'fade': '鼠标经过时淡化'}.entries)
+                  SettingsTile.switchTile(
+                      title: Text(e.value),
+                      initialValue: controlPad.appearance[e.key] != false,
+                      onToggle: (v) async {
+                        await controlPad.updateStyle(e.key, v);
+                        if (mounted) setState(() {});
+                      }),
+                for (final setting in const [
+                  ('alpha', '淡化后不透明度', 10.0, 100.0, '%'),
+                  ('fadeRadius', '淡化感应距离', 0.0, 64.0, 'dp')
+                ])
+                  SettingsTile(
+                      title: Text(setting.$2),
+                      trailing: RdSlider(
+                          title: setting.$2,
+                          min: setting.$3,
+                          max: setting.$4,
+                          unit: setting.$5,
+                          value: setting.$1 == 'alpha'
+                              ? controlPad.fadeOpacity * 100
+                              : controlPad.fadeRadius,
+                          onChanged: (v) async {
+                            await controlPad.updateStyle(setting.$1, v.round());
+                            if (mounted) setState(() {});
+                          })),
                 _choiceTile<String>(
                   context,
                   title: translateGesture('Toolbar background'),

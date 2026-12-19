@@ -324,8 +324,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 if (!incomingOnly)
                   RdSection('远程控制', [
                     RdTile(Icons.desktop_windows_outlined, '显示与画面',
-                        () => remote('显示与画面'),
-                        value: '${pad.keyboardMargin} dp'),
+                        () => remote('显示与画面')),
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
                     RdTile(Icons.keyboard_outlined, '键盘与输入',
