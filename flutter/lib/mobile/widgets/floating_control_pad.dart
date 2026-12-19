@@ -11,6 +11,17 @@ import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 
+const layoutIcons = {
+  'disconnect': Icons.logout_rounded,
+  'display': Icons.desktop_windows_outlined,
+  'controls': Icons.dashboard_customize_outlined,
+  'android': Icons.build_outlined,
+  'rotate': Icons.screen_rotation_outlined,
+  'conversation': Icons.chat_bubble_outline_rounded,
+  'more': Icons.more_horiz_rounded,
+  'pan': Icons.pan_tool_outlined,
+  'wheel': Icons.swap_vert
+};
 const _padMargin = 10.0;
 const _padColor = Color(0xFF20262E);
 const _padActiveColor = Color(0xFFF4B95F);
@@ -20,8 +31,21 @@ class FloatingControlPad extends StatefulWidget {
     super.key,
     required this.ffi,
     this.settings,
+    this.available,
+    this.onAction,
+    this.onEdit,
+    this.onBounds,
+    this.unread = false,
+    this.collapse = false,
+    this.toggle,
   });
 
+  final bool Function(String)? available;
+  final void Function(String, BuildContext)? onAction;
+  final ValueChanged<int>? onEdit;
+  final void Function(Rect?, Size)? onBounds;
+  final bool unread, collapse;
+  final ValueNotifier<int>? toggle;
   final FFI ffi;
   final ControlPadSettings? settings;
 
@@ -95,10 +119,57 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   double _wheelOffset = 0;
   double _wheelPending = 0;
-  bool get _combined =>
-      _settings.commandAt(3) == 'scrollUp' &&
-      _settings.commandAt(4) == 'scrollDown';
-  bool _isWheel(int slot) => slot == 3 && _combined;
+  bool _isWheel(int slot) => _settings.commandAt(slot) == 'wheel';
+  final _visibility = <int, bool>{};
+  final _anchors = <int, Offset>{};
+  final _drag = <int, Offset>{};
+  late int _generation;
+  bool _open(ControlPanel panel) =>
+      _visibility[panel.id] ??
+      (panel.visible && !(widget.collapse && panel.dock == 'anchor'));
+  @override
+  void didUpdateWidget(FloatingControlPad oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.collapse != oldWidget.collapse) {
+      for (final p
+          in _settings.layout.panels.where((p) => p.dock == 'anchor')) {
+        _visibility[p.id] = !widget.collapse && p.visible;
+      }
+    }
+    if (_moving == null) _positions.clear();
+  }
+
+  void _toggle() {
+    final p = _settings.layout.panels.firstOrNull;
+    if (p != null) _activate('toggle:${p.id}', context);
+  }
+
+  void _activate(String command, BuildContext ctx) {
+    final id = ControlLayout.target(command);
+    if (id == null) {
+      widget.onAction?.call(command, ctx);
+      return;
+    }
+    final panel = _settings.layout.panel(id);
+    if (panel == null) return;
+    final box = ctx.findRenderObject() as RenderBox?;
+    final parent = context.findRenderObject() as RenderBox?;
+    if (panel.dock == 'anchor' &&
+        !command.startsWith('hide:') &&
+        box != null &&
+        parent != null &&
+        box != parent) {
+      _anchors[id] =
+          box.localToGlobal(box.size.center(Offset.zero), ancestor: parent);
+    }
+    _releaseAll();
+    setState(() {
+      _visibility[id] = command.startsWith('show:') ||
+          command.startsWith('toggle:') && !_open(panel);
+      _positions.clear();
+    });
+  }
+
   double _width(int slot) => _settings.diameter(slot);
   double _factor(int slot) =>
       _width(slot) / ControlPadSettings.defaultButtonSize;
@@ -113,11 +184,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _generation = _settings.generation;
+    widget.toggle?.addListener(_toggle);
     _settings.addListener(_onSettingsChanged);
   }
 
   @override
   void dispose() {
+    widget.toggle?.removeListener(_toggle);
     _settings.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
     _releaseAll();
@@ -126,6 +200,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   void _onSettingsChanged() {
+    if (_generation != _settings.generation) {
+      _generation = _settings.generation;
+      _visibility.clear();
+      _anchors.clear();
+    }
+    _visibility.removeWhere((id, _) => _settings.layout.panel(id) == null);
+    _anchors.removeWhere((id, _) => _settings.layout.panel(id) == null);
+    _drag.clear();
+    _moving = null;
+    _guide = null;
     _releaseAll();
     _clearBlockedRects();
     _positions.clear();
@@ -139,8 +223,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _blockedRects = const [];
   }
 
-  void _updateBlockedRects(Map<int, Offset> positions) {
-    final next = <Rect>[];
+  void _updateBlockedRects(Map<int, Offset> positions, List<Rect> bounds) {
+    final next = <Rect>[...bounds];
     for (final slot in positions.keys) {
       if (_slotVisible(slot)) {
         next.add(Rect.fromLTWH(positions[slot]!.dx, positions[slot]!.dy,
@@ -157,17 +241,28 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _blockedRects = next;
   }
 
-  bool _slotVisible(int slot) => switch (slot) {
-        0 => _settings.showLeft,
-        1 => _settings.showRight,
-        2 => _settings.showMiddle,
-        3 => _settings.showScroll,
-        4 => _settings.showScroll && !_combined,
-        5 => _settings.showDrag,
-        _ => _settings.custom.containsKey(slot),
-      };
+  bool _slotVisible(int slot) {
+    final command = _settings.commandAt(slot);
+    if (!_settings.locked) return true;
+    if (!(widget.available?.call(command) ?? true)) return false;
+    final target = ControlLayout.target(command);
+    return target == null ||
+        !_settings.flag(slot, 'replace', false) ||
+        !_open(_settings.layout.panel(target)!);
+  }
 
-  _PadAction _actionFor(String command) {
+  _PadAction _actionFor(String command, BuildContext ctx, int slot) {
+    final target = ControlLayout.target(command);
+    if (target != null) {
+      final hide = command.startsWith('hide:');
+      return _PadAction(
+          hide ? Icons.expand_more : Icons.widgets_outlined,
+          (hide ? '收起' : '打开') + _settings.layout.panel(target)!.name,
+          () => _activate(command, ctx));
+    }
+    if (layoutCommands.containsKey(command))
+      return _PadAction(layoutIcons[command]!, layoutCommands[command]!,
+          () => _activate(command, ctx));
     switch (command) {
       case 'left':
         return _PadAction(
@@ -202,7 +297,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           if (_dragLocked) {
             _up(-1);
           } else {
-            _down(-1, MouseButtons.left, 5);
+            _down(-1, MouseButtons.left, slot);
           }
           _dragLocked = _held.containsKey(-1);
         }, command: 'dragLock');
@@ -251,19 +346,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return Offset(
           _padMargin + saved.dx * extent.dx, _padMargin + saved.dy * extent.dy);
     }
-    final right = size.width - _width(slot) - _padMargin;
-    final spacing = _width(slot) + 10;
-    final center = (size.height - _height(slot)) / 2;
-    // Keep the wheel under the opposite thumb in landscape.
-    if (wide && (slot == 3 || slot == 4)) {
-      return Offset(10, center + (slot == 4 ? spacing : 0));
-    }
-    if (slot >= 6) return Offset(10, 10 + (slot - 6) * (_width(slot) + 6));
-    final row = const [0, 2, 1, 0, 1, 3][slot];
-    if (wide) return Offset(right, center + (row - 1.5) * spacing);
-    if (slot == 3 || slot == 4)
-      return Offset(right, center - 112 * _factor(slot) + row * spacing);
-    return Offset(right, center - 10 + row * spacing);
+    if (_isWheel(slot)) return Offset(10, extent.dy / 2);
+    if (ControlLayout.target(_settings.commandAt(slot)) != null)
+      return wide
+          ? Offset(extent.dx + 10, extent.dy / 2)
+          : Offset(extent.dx / 2, extent.dy + 10);
+    final index = _settings.slots.toList().indexOf(slot);
+    return Offset(
+        extent.dx + 10, extent.dy / 2 + (index - 1) * (_width(slot) + 8));
   }
 
   Offset? _nearest(
@@ -293,10 +383,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     return best;
   }
 
+  List<Rect> _panelBounds = const [];
   void _layout(Size viewport) {
-    final occupied = <Rect>[];
-    final slots =
-        [3, 0, 2, 1, 5, 4, ..._settings.custom.keys].where(_slotVisible);
+    final occupied = <Rect>[..._panelBounds];
+    final slots = _settings.slots.where(_slotVisible);
     for (final slot in [
       ...slots.where((id) => !_settings.movable(id)),
       ...slots.where(_settings.movable)
@@ -333,11 +423,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         .where((e) => e.key != slot)
         .map((e) => e.value & Size(_width(e.key), _height(e.key)))
         .toList();
-    return _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
+    return _nearest(slot, viewport, _guide ?? _positions[slot]!,
+        [...others, ..._panelBounds]);
   }
 
   void _finishButtonDrag(int slot, Size viewport) {
     if (_viewport != viewport || _moving != slot) return;
+    if (_settings.flag(slot, 'snap', false)) {
+      final p = _positions[slot]!;
+      final extent = _extent(slot, viewport);
+      _guide = _snap(p - const Offset(10, 10), extent) + const Offset(10, 10);
+    }
     final p = _landing(slot, viewport);
     setState(() {
       _guide = null;
@@ -361,15 +457,18 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_settings.locked)
       return Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
     if (!_settings.movable(slot))
-      return AbsorbPointer(
-          child: Stack(children: [
-        child,
-        const Positioned(
-            right: 0,
-            top: 0,
-            child: Icon(Icons.lock, size: 15, color: Colors.white))
-      ]));
+      return GestureDetector(
+          onTap: () => widget.onEdit?.call(slot),
+          child: AbsorbPointer(
+              child: Stack(children: [
+            child,
+            const Positioned(
+                right: 0,
+                top: 0,
+                child: Icon(Icons.lock, size: 15, color: Colors.white))
+          ])));
     return GestureDetector(
+        onTap: () => widget.onEdit?.call(slot),
         behavior: HitTestBehavior.opaque,
         onPanUpdate: (d) => _move(slot, viewport, d.delta),
         onPanEnd: (_) => _finishButtonDrag(slot, viewport),
@@ -386,22 +485,32 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   @override
   Widget build(BuildContext context) {
-    if (!_settings.enabled || widget.ffi.ffiModel.isPeerAndroid) {
-      _clearBlockedRects();
-      return const SizedBox.shrink();
-    }
     return Positioned.fill(
         child: LayoutBuilder(builder: (context, constraints) {
       final viewport = constraints.biggest;
       if (_viewport != viewport) {
+        _anchors.clear();
+        _drag.clear();
         _releaseAll();
         _moving = null;
         _guide = null;
         _viewport = viewport;
         _positions.clear();
       }
-      if (_positions.isEmpty) _layout(viewport);
-      _updateBlockedRects(_positions);
+
+      final panels = <Widget>[];
+      final bounds = <Rect>[];
+      for (final panel in _settings.layout.panels) {
+        if (_open(panel) || !_settings.locked)
+          panels.add(_panel(panel, viewport, bounds));
+      }
+      _panelBounds = bounds;
+      if (_moving == null) {
+        _positions.clear();
+        _layout(viewport);
+      }
+      widget.onBounds?.call(bounds.firstOrNull, viewport);
+      _updateBlockedRects(_positions, bounds);
       final moving = _moving;
       final landing = moving == null ? null : _landing(moving, viewport);
       return Stack(key: ValueKey(viewport), children: [
@@ -446,14 +555,174 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       slot,
                       viewport,
                       _isWheel(slot)
-                          ? _wheel(viewport)
-                          : _buildButton(slot, viewport)))),
+                          ? _wheel(slot)
+                          : Builder(
+                              builder: (ctx) => _buildButton(slot, ctx))))),
+        ...panels,
       ]);
     }));
   }
 
+  Offset _snap(Offset point, Offset extent) {
+    final distances = [
+      point.dx,
+      extent.dx - point.dx,
+      point.dy,
+      extent.dy - point.dy
+    ];
+    return switch (distances.indexOf(distances.reduce(math.min))) {
+      0 => Offset(0, point.dy),
+      1 => Offset(extent.dx, point.dy),
+      2 => Offset(point.dx, 0),
+      _ => Offset(point.dx, extent.dy)
+    };
+  }
+
+  Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
+    final keys = panel.keys
+        .where((key) =>
+            !_settings.locked || (widget.available?.call(key.command) ?? true))
+        .toList();
+    if (keys.isEmpty || viewport.shortestSide < 32)
+      return const SizedBox.shrink();
+    final vertical = panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
+    final gap = panel.gap.toDouble();
+    final side = keys.map((k) => _width(k.id)).reduce(math.max);
+    final columns = panel.axis == 'grid'
+        ? math.min(4,
+            math.max(1, ((viewport.width - 14 + gap) / (side + gap)).floor()))
+        : vertical
+            ? 1
+            : keys.length;
+    final rows = (keys.length / columns).ceil();
+    final width =
+        math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
+    final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
+    final extent =
+        Offset(viewport.width - width - 8, viewport.height - height - 8);
+    final saved = (_wide ? panel.landscape : panel.portrait) ??
+        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
+    final trigger = _settings.layout.keys
+        .where((k) => ControlLayout.target(k.command) == panel.id)
+        .firstOrNull;
+    final anchor = panel.dock == 'anchor'
+        ? _anchors[panel.id] ??
+            (trigger == null
+                ? null
+                : _initialPosition(trigger.id, viewport) +
+                    Offset(_width(trigger.id) / 2, _width(trigger.id) / 2))
+        : null;
+    Offset limit(Offset p) =>
+        Offset(p.dx.clamp(0, extent.dx), p.dy.clamp(0, extent.dy));
+    final start = switch (panel.dock) {
+      'top' => Offset(extent.dx / 2, 0),
+      'bottom' => Offset(extent.dx / 2, extent.dy),
+      'left' => Offset(0, extent.dy / 2),
+      'right' => Offset(extent.dx, extent.dy / 2),
+      _ => anchor == null
+          ? Offset(extent.dx * saved.dx, extent.dy * saved.dy)
+          : anchor - Offset(width / 2 + 4, height / 2 + 4)
+    };
+    final point = limit(_drag[panel.id] ?? start);
+    var rect = (point + const Offset(4, 4)) & Size(width, height);
+    if (bounds.any(rect.overlaps) && !_drag.containsKey(panel.id)) {
+      final options = [
+        for (final other in bounds) ...[
+          Offset(rect.left, other.top - height - 6),
+          Offset(rect.left, other.bottom + 6),
+          Offset(other.left - width - 6, rect.top),
+          Offset(other.right + 6, rect.top)
+        ]
+      ];
+      for (final origin in options) {
+        final candidate = origin & rect.size;
+        if (candidate.left >= 0 &&
+            candidate.top >= 0 &&
+            candidate.right <= viewport.width &&
+            candidate.bottom <= viewport.height &&
+            !bounds.any(candidate.overlaps)) {
+          rect = candidate;
+          break;
+        }
+      }
+    }
+    bounds.add(rect);
+    final style = panel.style;
+    final movable =
+        panel.dock == 'free' && (style['movable'] ?? _settings.defaultMovable);
+    final color = Color(style['color'] ?? _padColor.value)
+        .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
+    Widget body = Material(
+        color: color,
+        borderRadius: BorderRadius.circular(13),
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+            foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                border: (style['border'] ?? rdEffects.frame('pad'))
+                    ? Border.all(color: Colors.white24)
+                    : null),
+            child: SingleChildScrollView(
+                scrollDirection: vertical || panel.axis == 'grid'
+                    ? Axis.vertical
+                    : Axis.horizontal,
+                child: SizedBox(
+                    width: columns * (side + gap) - gap + 6,
+                    child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Wrap(spacing: gap, runSpacing: gap, children: [
+                          for (final k in keys)
+                            SizedBox.square(
+                                key: ValueKey(k.id),
+                                dimension: side,
+                                child: Center(child: Builder(builder: (ctx) {
+                                  final button = _fade(k.id,
+                                      _buildButton(k.id, ctx, grouped: true));
+                                  return GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _settings.locked
+                                          ? null
+                                          : () => widget.onEdit?.call(k.id),
+                                      child: AbsorbPointer(
+                                          absorbing: !_settings.locked,
+                                          child: Opacity(
+                                              opacity:
+                                                  _settings.opacityFor(k.id) /
+                                                      100,
+                                              child: button)));
+                                })))
+                        ]))))));
+    if (movable)
+      body = GestureDetector(
+          onPanUpdate: (e) => setState(() =>
+              _drag[panel.id] = limit((_drag[panel.id] ?? point) + e.delta)),
+          onPanCancel: () => setState(() => _drag.remove(panel.id)),
+          onPanEnd: (_) {
+            final current = _drag[panel.id] ?? point;
+            final dest = panel.snap ? _snap(current, extent) : current;
+            _settings.position(
+                panel.id,
+                _wide,
+                Offset(extent.dx == 0 ? 0 : dest.dx / extent.dx,
+                    extent.dy == 0 ? 0 : dest.dy / extent.dy));
+          },
+          child: body);
+    if (panel.dismiss && _settings.locked)
+      body = TapRegion(
+          onTapOutside: (_) {
+            if (mounted)
+              setState(() {
+                _visibility[panel.id] = false;
+                _positions.clear();
+              });
+          },
+          child: body);
+    return Positioned.fromRect(
+        key: ValueKey('panel-' + panel.id.toString()), rect: rect, child: body);
+  }
+
   Widget _fade(int slot, Widget child) {
-    if (!_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade') ||
+    if (!(_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade')) ||
         !_settings.locked) return child;
     final cursor = widget.ffi.cursorModel;
     final canvas = widget.ffi.canvasModel;
@@ -509,15 +778,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
-  Widget _wheel(Size viewport) {
+  Widget _wheel(int slot) {
     return Semantics(
         label: 'Scroll',
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) {
             if (_wheelPointer != null ||
-                e.localPosition.dy < 30 * _factor(3) ||
-                e.localPosition.dy > 98 * _factor(3)) return;
+                e.localPosition.dy < 30 * _factor(slot) ||
+                e.localPosition.dy > 98 * _factor(slot)) return;
             _wheelPointer = e.pointer;
             _wheelStart = e.position.dy;
           },
@@ -525,32 +794,33 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPointerUp: _resetWheel,
           onPointerCancel: _resetWheel,
           child: Container(
-            width: _width(3),
-            height: _height(3),
+            width: _width(slot),
+            height: _height(slot),
             decoration: BoxDecoration(
                 color: _padColor,
-                borderRadius: BorderRadius.circular(_width(3) / 2),
+                borderRadius: BorderRadius.circular(_width(slot) / 2),
                 border: Border.all(
-                    color: _settings.flag(3, 'border', rdEffects.frame('pad'))
-                        ? Colors.white24
-                        : Colors.transparent)),
+                    color:
+                        _settings.flag(slot, 'border', rdEffects.frame('pad'))
+                            ? Colors.white24
+                            : Colors.transparent)),
             child: Column(children: [
               for (final direction in [1, -1]) ...[
                 if (direction == -1)
                   Expanded(
                       child: Center(
                           child: Transform.translate(
-                              offset:
-                                  Offset(0, _wheelOffset * 0.48 * _factor(3)),
+                              offset: Offset(
+                                  0, _wheelOffset * 0.48 * _factor(slot)),
                               child: Container(
-                                  width: 16 * _factor(3),
-                                  height: 30 * _factor(3),
+                                  width: 16 * _factor(slot),
+                                  height: 30 * _factor(slot),
                                   decoration: BoxDecoration(
                                       color: _wheelPointer == null
                                           ? const Color(0xff98caff)
                                           : _padActiveColor,
                                       borderRadius: BorderRadius.circular(
-                                          8 * _factor(3))),
+                                          8 * _factor(slot))),
                                   child: Column(
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
@@ -560,10 +830,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                               padding: EdgeInsets.only(
                                                   top: offset == -1
                                                       ? 0
-                                                      : 2 * _factor(3)),
+                                                      : 2 * _factor(slot)),
                                               child: Container(
-                                                  height: 1.4 * _factor(3),
-                                                  width: 8 * _factor(3),
+                                                  height: 1.4 * _factor(slot),
+                                                  width: 8 * _factor(slot),
                                                   color: _padColor))
                                       ]))))),
                 Listener(
@@ -576,16 +846,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                         color: Colors.white,
-                        size: 28 * _factor(3))),
+                        size: 28 * _factor(slot))),
               ]
             ]),
           ),
         ));
   }
 
-  Widget _buildButton(int slot, Size viewport) {
+  Widget _buildButton(int slot, BuildContext ctx, {bool grouped = false}) {
     final command = _settings.commandAt(slot);
-    final action = _actionFor(command);
+    final action = _actionFor(command, ctx, slot);
     final pressed = _pressed.containsValue(slot);
     final sustained = _sustained.any((id) => _pressed[id] == slot);
     final active = pressed || (action.command == 'dragLock' && _dragLocked);
@@ -601,14 +871,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             ? const Color(0xff95571c)
             : active
                 ? const Color(0xff525e6c)
-                : _padColor,
+                : grouped
+                    ? Colors.transparent
+                    : Color(style['color'] ?? _padColor.value),
         shape: BoxShape.circle,
         border: Border.all(
-          color: !_settings.flag(slot, 'border', rdEffects.frame('pad'))
-              ? Colors.transparent
-              : active
-                  ? _padActiveColor
-                  : Colors.white24,
+          color: grouped
+              ? _settings.layout.key(slot).style['border'] == true
+                  ? Colors.white24
+                  : Colors.transparent
+              : !_settings.flag(slot, 'border', rdEffects.frame('pad'))
+                  ? Colors.transparent
+                  : active
+                      ? _padActiveColor
+                      : Colors.white24,
           width: sustained ? 3 : 1,
         ),
       ),
@@ -677,7 +953,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         child: content,
       );
     }
-    return Semantics(label: action.semanticsLabel, button: true, child: child);
+    if (command == 'conversation' && widget.unread) child = Badge(child: child);
+    return Tooltip(
+        message: action.semanticsLabel,
+        child: Semantics(button: true, child: child));
   }
 }
 

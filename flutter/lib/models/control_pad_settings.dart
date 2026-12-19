@@ -1,19 +1,10 @@
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'pad_keys.dart';
 import 'dart:convert';
-import 'dart:ui' show Offset, Size;
+import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 
-const _kPadEnabled = 'pad-enabled';
-const _kPadLeft = 'pad-show-left';
-const _kPadRight = 'pad-show-right';
-const _kPadMiddle = 'pad-show-middle';
-const _kPadScroll = 'pad-show-scroll';
-const _kPadDrag = 'pad-show-drag';
-const _kPadX = 'pad-x-fraction';
-const _kPadY = 'pad-y-fraction';
-const _kPadPositionPrefix = 'pad-button-position-';
 const List<String> kPadCommands = [
   'left',
   'right',
@@ -25,36 +16,220 @@ const List<String> kPadCommands = [
   'scrollRight',
   'dragLock',
 ];
-const List<String> kDefaultPadCommands = [
-  'left',
-  'right',
-  'middle',
-  'scrollUp',
-  'scrollDown',
-  'dragLock',
-];
-List<Offset> defaultPadButtonPositions() => const [
-      Offset(1, 0.34),
-      Offset(1, 0.43),
-      Offset(1, 0.52),
-      Offset(1, 0.61),
-      Offset(1, 0.70),
-      Offset(1, 0.79),
-    ];
 
-Offset snapControlPad({
-  required Offset position,
-  required Size padSize,
-  required Size viewport,
-}) {
-  const margin = 10.0;
-  final maxX =
-      (viewport.width - padSize.width - margin).clamp(margin, double.infinity);
-  final maxY = (viewport.height - padSize.height - margin)
-      .clamp(margin, double.infinity);
-  final snappedX =
-      position.dx + padSize.width / 2 < viewport.width / 2 ? margin : maxX;
-  return Offset(snappedX, position.dy.clamp(margin, maxY));
+const layoutCommands = <String, String>{
+  'disconnect': '断开连接',
+  'display': '画面设置',
+  'controls': '编辑布局',
+  'rotate': '切换屏幕方向',
+  'more': '更多操作',
+  'conversation': '聊天与通话',
+  'wheel': '滚轮',
+  'android': '安卓控制',
+  'pan': '移动画面',
+};
+
+class ControlKey {
+  ControlKey(this.id, this.command,
+      {this.style = const {}, this.portrait, this.landscape});
+  final int id;
+  String command;
+  Map<String, dynamic> style;
+  Offset? portrait, landscape;
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'command': command,
+        'style': style,
+        if (portrait != null) 'portrait': [portrait!.dx, portrait!.dy],
+        if (landscape != null) 'landscape': [landscape!.dx, landscape!.dy]
+      };
+}
+
+class ControlPanel {
+  ControlPanel(this.id, this.name,
+      {this.keys = const [],
+      this.axis = 'auto',
+      this.dock = 'free',
+      this.visible = true,
+      this.dismiss = false,
+      this.snap = false,
+      this.gap = 0,
+      this.style = const {},
+      this.portrait,
+      this.landscape});
+  final int id;
+  String name, axis, dock;
+  List<ControlKey> keys;
+  bool visible, dismiss, snap;
+  int gap;
+  Map<String, dynamic> style;
+  Offset? portrait, landscape;
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'axis': axis,
+        'dock': dock,
+        'visible': visible,
+        'dismiss': dismiss,
+        'snap': snap,
+        'gap': gap,
+        'style': style,
+        'keys': keys,
+        if (portrait != null) 'portrait': [portrait!.dx, portrait!.dy],
+        if (landscape != null) 'landscape': [landscape!.dx, landscape!.dy]
+      };
+}
+
+class ControlLayout {
+  ControlLayout({List<ControlKey>? keys, List<ControlPanel>? panels})
+      : keys = keys ?? [],
+        panels = panels ?? [];
+  final List<ControlKey> keys;
+  final List<ControlPanel> panels;
+  Iterable<ControlKey> get allKeys =>
+      keys.followedBy(panels.expand((p) => p.keys));
+  int get nextId =>
+      [...allKeys.map((k) => k.id), ...panels.map((p) => p.id)]
+          .fold<int>(-1, (n, id) => id > n ? id : n) +
+      1;
+  ControlPanel? panel(int id) => panels.where((p) => p.id == id).firstOrNull;
+  ControlKey key(int id) => allKeys.firstWhere((k) => k.id == id);
+  ControlPanel? owner(int id) =>
+      panels.where((p) => p.keys.any((k) => k.id == id)).firstOrNull;
+  Map<String, dynamic> toJson() => {'keys': keys, 'panels': panels};
+  ControlLayout copy() => decode(jsonEncode(this));
+  static ControlLayout standard({bool mouse = false}) {
+    final layout = ControlLayout();
+    if (mouse) layout.addMouse();
+    layout.addToolbar();
+    return layout;
+  }
+
+  void addMouse() {
+    for (final command in ['left', 'right', 'middle', 'wheel', 'dragLock']) {
+      keys.add(ControlKey(nextId, command));
+    }
+  }
+
+  void addToolbar() {
+    final id = nextId;
+    final panel = ControlPanel(id, '工具栏', dock: 'anchor', keys: []);
+    panels.add(panel);
+    for (final command in [
+      'disconnect',
+      'display',
+      'session:keyboard',
+      'controls',
+      'android',
+      'conversation',
+      'rotate',
+      'more',
+      'hide:$id'
+    ]) {
+      panel.keys.add(ControlKey(nextId, command));
+    }
+    keys.add(ControlKey(nextId, 'toggle:$id',
+        portrait: const Offset(.5, 1),
+        landscape: const Offset(1, .5),
+        style: {'snap': true, 'replace': true}));
+  }
+
+  void removePanel(int id) {
+    panels.removeWhere((p) => p.id == id);
+    for (final list in [keys, ...panels.map((p) => p.keys)]) {
+      list.removeWhere((k) => target(k.command) == id);
+    }
+  }
+
+  static int? target(String command) =>
+      RegExp(r'^(show|hide|toggle):[0-9]+$').hasMatch(command)
+          ? int.tryParse(command.split(':').last)
+          : null;
+  static ControlLayout decode(String source) {
+    try {
+      final data = jsonDecode(source) as Map;
+      final ids = <int>{};
+      int id(Map item) {
+        final v = item['id'] as int;
+        if (v < 0 || v > 2147483647 || !ids.add(v))
+          throw const FormatException();
+        return v;
+      }
+
+      Offset? point(dynamic v) {
+        if (v == null) return null;
+        final p = Offset((v[0] as num).toDouble(), (v[1] as num).toDouble());
+        if (!p.isFinite || p.dx < 0 || p.dx > 1 || p.dy < 0 || p.dy > 1)
+          throw const FormatException();
+        return p;
+      }
+
+      Map<String, dynamic> style(Map item) {
+        final values = item['style'] as Map<String, dynamic>;
+        for (final e in values.entries) {
+          final valid = switch (e.key) {
+            'size' => e.value is int && e.value >= 32 && e.value <= 64,
+            'opacity' => e.value is int && e.value >= 10 && e.value <= 100,
+            'label' || 'icon' => e.value is String,
+            'color' || 'ink' => e.value is int,
+            'fade' ||
+            'border' ||
+            'movable' ||
+            'snap' ||
+            'replace' =>
+              e.value is bool,
+            _ => false
+          };
+          if (!valid) throw const FormatException();
+        }
+        return values;
+      }
+
+      List<ControlKey> parseKeys(dynamic list) => [
+            for (final item in list as List)
+              ControlKey(id(item), item['command'],
+                  style: style(item),
+                  portrait: point(item['portrait']),
+                  landscape: point(item['landscape']))
+          ];
+      final result = ControlLayout(keys: parseKeys(data['keys']));
+      for (final item in data['panels'] as List) {
+        final p = ControlPanel(id(item), item['name'],
+            keys: parseKeys(item['keys']),
+            axis: item['axis'],
+            dock: item['dock'],
+            visible: item['visible'],
+            dismiss: item['dismiss'],
+            snap: item['snap'],
+            gap: item['gap'],
+            style: style(item),
+            portrait: point(item['portrait']),
+            landscape: point(item['landscape']));
+        if (p.name.trim().isEmpty ||
+            !['auto', 'horizontal', 'vertical', 'grid'].contains(p.axis) ||
+            !['free', 'anchor', 'bottom', 'top', 'left', 'right']
+                .contains(p.dock) ||
+            p.gap < 0 ||
+            p.gap > 16 ||
+            p.keys.any((k) => k.command == 'wheel'))
+          throw const FormatException();
+        result.panels.add(p);
+      }
+      for (final k in result.allKeys) {
+        final ref = target(k.command);
+        if (ref != null
+            ? result.panel(ref) == null
+            : !layoutCommands.containsKey(k.command) &&
+                !ControlPadSettings.validCommand(k.command))
+          throw const FormatException();
+      }
+      return result;
+    } on TypeError {
+      throw const FormatException();
+    } on RangeError {
+      throw const FormatException();
+    }
+  }
 }
 
 class ControlPadSettings extends ChangeNotifier {
@@ -89,26 +264,40 @@ class ControlPadSettings extends ChangeNotifier {
   int keyboardMargin = 12;
   Future<void> setKeyboardMargin(int value) => _apply('keyboard-margin',
       value.clamp(0, 80).toString(), () => keyboardMargin = value.clamp(0, 80));
-  bool compact = true;
+
   bool focusInput = true;
   Future<void> setFreePan(String v) =>
       _apply('canvas-free-pan', v, () => freePan = v);
-  Future<void> setCompact(bool v) =>
-      _apply('toolbar-compact', v ? 'Y' : 'N', () => compact = v);
   Future<void> setFocusInput(bool v) =>
       _apply('focus-input', v ? 'Y' : 'N', () => focusInput = v);
-  final toolbarPositions = <bool, Offset>{};
-  Future<void> saveToolbar(bool wide, Offset p) => _apply('toolbar-point-$wide',
-      '${p.dx},${p.dy}', () => toolbarPositions[wide] = p);
   Map<String, dynamic> layouts = {};
   Future<void> saveLayouts(Map<String, dynamic> data) =>
       _apply('keyboard-layouts', jsonEncode(data), () => layouts = data);
   bool locked = true;
   bool align = true;
   Map<String, dynamic> appearance = {};
-  Map<String, dynamic> styleFor(int id) {
-    final value = appearance[id.toString()];
-    return value is Map<String, dynamic> ? value : {};
+  ControlLayout layout = ControlLayout.standard();
+  int generation = 0;
+  Future<void> saveLayout(ControlLayout next, {bool reset = false}) async {
+    final text = jsonEncode(next);
+    final checked = ControlLayout.decode(text);
+    await _apply('control-layout', text, () {
+      layout = checked;
+      if (reset) {
+        generation++;
+        locked = true;
+      }
+      _history.clear();
+    });
+  }
+
+  Map<String, dynamic> styleFor(int id) =>
+      {...?layout.owner(id)?.style, ...layout.key(id).style};
+  String commandAt(int id) => layout.key(id).command;
+  Iterable<int> get slots => layout.keys.map((k) => k.id);
+  Offset? savedPosition(int id, bool wide) {
+    final key = layout.key(id);
+    return wide ? key.landscape : key.portrait;
   }
 
   int defaultOpacity = 100;
@@ -149,8 +338,6 @@ class ControlPadSettings extends ChangeNotifier {
     return _apply('pad-appearance', jsonEncode(next), () => appearance = next);
   }
 
-  final custom = <int, String>{};
-  final _portrait = <int, Offset>{};
   List<String> keys = List.of(defaultKeys);
   static const defaultKeys = [
     'Esc',
@@ -161,38 +348,18 @@ class ControlPadSettings extends ChangeNotifier {
     'Enter'
   ];
   String keyboardMode = 'both';
-  Iterable<int> get slots => [...List.generate(6, (i) => i), ...custom.keys];
-  Future<void> setLocked(bool value) =>
-      _apply('pad-locked', value ? 'Y' : 'N', () {
-        locked = value;
-        if (value) _history.clear();
-      });
+  Future<void> setLocked(bool value) async {
+    locked = value;
+    if (value) _history.clear();
+    notifyListeners();
+  }
+
   Future<void> setAlign(bool value) =>
       _apply('pad-align', value ? 'Y' : 'N', () => align = value);
   Future<void> setKeyboardMode(String value) =>
       _apply('pad-keyboard', value, () => keyboardMode = value);
   Future<void> setKeys(List<String> value) =>
       _apply('pad-keys', jsonEncode(value), () => keys = List.of(value));
-  Future<void> editButton(int? slot, String? command) async {
-    final id = slot ??
-        (custom.isEmpty ? 6 : custom.keys.reduce((a, b) => a > b ? a : b) + 1);
-    if (command == null) {
-      await updateStyle(id.toString(), null);
-      _history.clear();
-      custom.remove(id);
-      _portrait.remove(id);
-      _landscapePositions.remove(id);
-      for (final wide in [true, false]) {
-        await _writer?.call(_positionKey(id, wide), '');
-      }
-    } else {
-      custom[id] = command;
-    }
-    await _writer?.call('pad-custom',
-        jsonEncode(custom.map((id, c) => MapEntry(id.toString(), c))));
-    notifyListeners();
-  }
-
   final _history = <bool, List<Map<int, Offset?>>>{};
   bool _placing = false;
   bool canUndo(bool wide) => !_placing && (_history[wide]?.isNotEmpty ?? false);
@@ -202,99 +369,56 @@ class ControlPadSettings extends ChangeNotifier {
     await _place(wide, _history[wide]!.last, undo: true);
   }
 
-  Future<void> resetPositions(bool wide) =>
-      _place(wide, {for (final id in slots) id: null});
-
-  void _assign(int id, bool wide, Offset? position) {
-    if (!wide && id < 6) {
-      _buttonPositions[id] = position ?? defaultPadButtonPositions()[id];
-      return;
-    }
-    final positions = wide ? _landscapePositions : _portrait;
-    if (position == null) {
-      positions.remove(id);
-    } else {
-      positions[id] = position;
-    }
-  }
+  Future<void> resetPositions(bool wide) => _place(wide, {
+        for (final id in slots) id: null,
+        for (final p in layout.panels) p.id: null
+      });
 
   Future<void> _place(bool wide, Map<int, Offset?> changes,
       {bool undo = false}) async {
     if (_placing) return;
-    final before = {
-      for (final id in changes.keys)
-        if (savedPosition(id, wide) != changes[id]) id: savedPosition(id, wide)
-    };
-    if (before.isEmpty) return;
-    final stack = _history.putIfAbsent(wide, () => []);
-    final written = <int>[];
-    Future<void> persist(int id, Offset? p) async {
-      await _writer?.call(
-          _positionKey(id, wide), p == null ? '' : '${p.dx},${p.dy}');
+    final next = layout.copy();
+    final before = <int, Offset?>{};
+    for (final e in changes.entries) {
+      final panel = next.panel(e.key);
+      if (panel != null) {
+        before[e.key] = wide ? panel.landscape : panel.portrait;
+        if (wide) {
+          panel.landscape = e.value;
+        } else {
+          panel.portrait = e.value;
+        }
+      } else {
+        final key = next.key(e.key);
+        before[e.key] = savedPosition(e.key, wide);
+        if (wide) {
+          key.landscape = e.value;
+        } else {
+          key.portrait = e.value;
+        }
+      }
     }
-
     _placing = true;
     try {
-      for (final id in before.keys) {
-        if (_history[wide] != stack) return;
-        await persist(id, changes[id]);
-        written.add(id);
-      }
-      if (_history[wide] != stack) return;
-      for (final id in before.keys) {
-        _assign(id, wide, changes[id]);
-      }
+      final current = layout;
+      await _writer?.call('control-layout', jsonEncode(next));
+      if (current != layout) return;
+      layout = next;
+      final stack = _history.putIfAbsent(wide, () => []);
       if (undo) {
         stack.removeLast();
       } else if (!locked) {
         stack.add(before);
         if (stack.length > 30) stack.removeAt(0);
       }
-    } catch (_) {
-      if (_history[wide] == stack) {
-        for (final id in written.reversed) {
-          await persist(id, before[id]);
-        }
-      }
-      rethrow;
     } finally {
       _placing = false;
       notifyListeners();
     }
   }
 
-  bool _enabled = false;
-  bool _showLeft = true;
-  bool _showRight = true;
-  bool _showMiddle = true;
-  bool _showScroll = true;
-  bool _showDrag = true;
-  double _xFraction = 1;
-  double _yFraction = 0.52;
-  List<String> _commands = List<String>.from(kDefaultPadCommands);
-  List<Offset> _buttonPositions = List.of(defaultPadButtonPositions());
-
-  bool get enabled => _enabled;
-  bool get showLeft => _showLeft;
-  bool get showRight => _showRight;
-  bool get showMiddle => _showMiddle;
-  bool get showScroll => _showScroll;
-  bool get showDrag => _showDrag;
-  double get xFraction => _xFraction;
-  double get yFraction => _yFraction;
-  String commandAt(int slot) => custom[slot] ?? _commands[slot];
-  final _landscapePositions = <int, Offset>{};
-  Offset buttonPositionAt(int slot) => _buttonPositions[slot];
-  Offset? savedPosition(int slot, bool landscape) {
-    if (landscape) return _landscapePositions[slot];
-    if (slot >= 6) return _portrait[slot];
-    final pos = _buttonPositions[slot];
-    return pos == defaultPadButtonPositions()[slot] ? null : pos;
-  }
-
-  String _positionKey(int slot, bool landscape) =>
-      landscape ? 'pad-landscape-position-$slot' : '$_kPadPositionPrefix$slot';
-
+  Future<void> position(int id, bool wide, Offset point) =>
+      _place(wide, {id: point});
   void configureStorage({
     required String Function(String key) reader,
     required Future<void> Function(String key, String value) writer,
@@ -323,25 +447,20 @@ class ControlPadSettings extends ChangeNotifier {
     buttonSize = (int.tryParse(read('pad-button-size')) ?? defaultButtonSize)
         .clamp(minButtonSize, maxButtonSize);
     keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);
-    compact = read('toolbar-compact') != 'N';
+
     focusInput = read('focus-input') != 'N';
     final policy = read('canvas-free-pan');
     freePan = ['off', 'always'].contains(policy) ? policy : 'keyboard';
-    toolbarPositions.clear();
-    for (final wide in [true, false]) {
-      final parts = read('toolbar-point-$wide').split(',');
-      if (parts.length != 2) continue;
-      final x = double.tryParse(parts.first);
-      final y = double.tryParse(parts.last);
-      if (x != null && y != null && x.isFinite && y.isFinite)
-        toolbarPositions[wide] = Offset(x.clamp(0, 1), y.clamp(0, 1));
+    locked = true;
+    generation++;
+    try {
+      layout = ControlLayout.decode(read('control-layout'));
+    } on FormatException {
+      layout = ControlLayout.standard();
     }
-    locked = read('pad-locked') != 'N';
     align = read('pad-align') != 'N';
     final mode = read('pad-keyboard');
     keyboardMode = ['panel', 'ime'].contains(mode) ? mode : 'both';
-    custom.clear();
-    _portrait.clear();
     keys = List.of(defaultKeys);
     dynamic decode(String key) {
       try {
@@ -355,53 +474,9 @@ class ControlPadSettings extends ChangeNotifier {
     appearance = styles is Map<String, dynamic> ? styles : {};
     final stored = decode('keyboard-layouts');
     layouts = stored is Map<String, dynamic> ? stored : {};
-    final saved = decode('pad-custom');
-    if (saved is Map) {
-      for (final entry in saved.entries) {
-        final id = int.tryParse(entry.key.toString());
-        if (id != null &&
-            id >= 6 &&
-            entry.value is String &&
-            validCommand(entry.value)) custom[id] = entry.value;
-      }
-    }
     final savedKeys = decode('pad-keys');
     if (savedKeys is List)
       keys = savedKeys.whereType<String>().where(validCommand).toList();
-    _enabled = read(_kPadEnabled) == 'Y';
-    _showLeft = read(_kPadLeft) != 'N';
-    _showRight = read(_kPadRight) != 'N';
-    _showMiddle = read(_kPadMiddle) != 'N';
-    _showScroll = read(_kPadScroll) != 'N';
-    _showDrag = read(_kPadDrag) != 'N';
-    _xFraction = (double.tryParse(read(_kPadX)) ?? 1).clamp(0, 1);
-    _yFraction = (double.tryParse(read(_kPadY)) ?? 0.52).clamp(0, 1);
-    _commands = List<String>.from(kDefaultPadCommands);
-    for (var i = 0; i < _commands.length; i++) {
-      final value = read('pad-command-$i');
-      if (validCommand(value)) _commands[i] = value;
-    }
-    _buttonPositions = List.of(defaultPadButtonPositions());
-    _landscapePositions.clear();
-    for (final i in slots) {
-      for (final landscape in [false, true]) {
-        final parts = read(_positionKey(i, landscape)).split(',');
-        if (parts.length != 2) continue;
-        final x = double.tryParse(parts.first);
-        final y = double.tryParse(parts.last);
-        if (x == null || y == null || !x.isFinite || !y.isFinite) continue;
-        final pos = Offset(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
-        if (landscape) {
-          _landscapePositions[i] = pos;
-        } else {
-          if (i >= 6) {
-            _portrait[i] = pos;
-          } else {
-            _buttonPositions[i] = pos;
-          }
-        }
-      }
-    }
   }
 
   void reloadPreferences() {
@@ -415,48 +490,9 @@ class ControlPadSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setEnabled(bool value) =>
-      _apply(_kPadEnabled, value ? 'Y' : 'N', () => _enabled = value);
-  Future<void> setShowLeft(bool value) =>
-      _apply(_kPadLeft, value ? 'Y' : 'N', () => _showLeft = value);
-  Future<void> setShowRight(bool value) =>
-      _apply(_kPadRight, value ? 'Y' : 'N', () => _showRight = value);
-  Future<void> setShowMiddle(bool value) =>
-      _apply(_kPadMiddle, value ? 'Y' : 'N', () => _showMiddle = value);
-  Future<void> setShowScroll(bool value) =>
-      _apply(_kPadScroll, value ? 'Y' : 'N', () => _showScroll = value);
-  Future<void> setShowDrag(bool value) =>
-      _apply(_kPadDrag, value ? 'Y' : 'N', () => _showDrag = value);
-
-  Future<void> setPosition(double xFraction, double yFraction) async {
-    final x = xFraction.clamp(0.0, 1.0).toDouble();
-    final y = yFraction.clamp(0.0, 1.0).toDouble();
-    await _writer?.call(_kPadX, x.toStringAsFixed(4));
-    await _writer?.call(_kPadY, y.toStringAsFixed(4));
-    _xFraction = x;
-    _yFraction = y;
-    notifyListeners();
-  }
-
-  Future<void> setCommand(int slot, String command) async {
-    if (slot < 0 || slot >= _commands.length || !validCommand(command)) {
-      return;
-    }
-    await _writer?.call('pad-command-$slot', command);
-    _commands[slot] = command;
-    notifyListeners();
-  }
-
-  Future<void> setButtonPosition(int slot, double xFraction, double yFraction,
-      {bool landscape = false}) async {
-    if (slot < 0 || !slots.contains(slot)) return;
-    final position = Offset(
-      xFraction.clamp(0.0, 1.0).toDouble(),
-      yFraction.clamp(0.0, 1.0).toDouble(),
-    );
-    await _place(landscape, {slot: position});
-  }
-
+  Future<void> setButtonPosition(int slot, double x, double y,
+          {bool landscape = false}) =>
+      position(slot, landscape, Offset(x.clamp(0, 1), y.clamp(0, 1)));
   Future<void> restoreDefaults() async {
     await setDefaultOpacity(100);
     await setDefaultMovable(true);
@@ -465,25 +501,7 @@ class ControlPadSettings extends ChangeNotifier {
     await setKeyboardMargin(12);
     await setOverlayBehavior('normal');
     await setFreePan('keyboard');
-    await setCompact(true);
-    await setEnabled(false);
-    for (final id in custom.keys.toList()) {
-      await editButton(id, null);
-    }
-    await setLocked(true);
     await setAlign(true);
-    await setShowLeft(true);
-    await setShowRight(true);
-    await setShowMiddle(true);
-    await setShowScroll(true);
-    await setShowDrag(true);
-    await setPosition(1, 0.52);
-    for (var i = 0; i < _commands.length; i++) {
-      await setCommand(i, kDefaultPadCommands[i]);
-      await setButtonPosition(i, defaultPadButtonPositions()[i].dx,
-          defaultPadButtonPositions()[i].dy);
-      await _writer?.call(_positionKey(i, true), '');
-      _landscapePositions.remove(i);
-    }
+    await saveLayout(ControlLayout.standard(), reset: true);
   }
 }

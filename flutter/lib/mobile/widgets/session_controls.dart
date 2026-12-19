@@ -1,3 +1,4 @@
+import 'floating_control_pad.dart' show layoutIcons;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pad_keys.dart';
@@ -15,6 +16,7 @@ import '../../models/model.dart';
 import 'dart:async';
 part 'keyboard_editor.dart';
 part 'keyboard_rows.dart';
+part 'control_layout_editor.dart';
 
 final _labels = {
   'left': '左键',
@@ -30,7 +32,9 @@ final _labels = {
 };
 
 Future<String?> _chooseAction(BuildContext context,
-    {required bool keyboard, ValueChanged<String>? onAdd}) {
+    {required bool keyboard,
+    bool grouped = false,
+    ValueChanged<String>? onAdd}) {
   bool continuous = false;
   int added = 0;
   final modifiers = <String>{};
@@ -175,6 +179,34 @@ Future<String?> _chooseAction(BuildContext context,
                                                 TextButton(
                                                     onPressed: () => pick(k),
                                                     child: Text(k))
+                                          ]),
+                                        if (!keyboard &&
+                                            (category == 0 || category == 3))
+                                          Wrap(spacing: 6, children: [
+                                            for (final e
+                                                in layoutCommands.entries)
+                                              if ((!grouped ||
+                                                      e.key != 'wheel') &&
+                                                  matches(e.value))
+                                                ActionChip(
+                                                    label: Text(e.value),
+                                                    onPressed: () =>
+                                                        pick(e.key)),
+                                            for (final panel
+                                                in ControlPadSettings
+                                                    .instance.layout.panels)
+                                              for (final op in const {
+                                                'toggle': '切换',
+                                                'show': '展开',
+                                                'hide': '收起'
+                                              }.entries)
+                                                if (matches(
+                                                    op.value + panel.name))
+                                                  ActionChip(
+                                                      label: Text(op.value +
+                                                          panel.name),
+                                                      onPressed: () => pick(
+                                                          '${op.key}:${panel.id}'))
                                           ]),
                                         if (keyboard &&
                                             (category == 0 || category == 3))
@@ -334,238 +366,20 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
     await showKeyboardEditor(context, pad);
     return;
   }
-  await rdSheet<void>(
-      kind: RdSheetKind.settings,
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => SizedBox(
-          height: MediaQuery.sizeOf(context).height * .80,
-          child: ListenableBuilder(
-              listenable: pad,
-              builder: (context, _) {
-                final wide =
-                    MediaQuery.orientationOf(context) == Orientation.landscape;
-                Future<void> edit() async {
-                  final command = await _chooseAction(context, keyboard: false);
-                  if (command != null && context.mounted)
-                    await _editAppearance(context, pad, null, initial: command);
-                }
-
-                final actions = {
-                  for (final id in pad.slots) id: pad.commandAt(id)
-                };
-                final visibility = [
-                  pad.showLeft,
-                  pad.showRight,
-                  pad.showMiddle,
-                  pad.showScroll,
-                  pad.showScroll,
-                  pad.showDrag
-                ];
-                final toggles = [
-                  pad.setShowLeft,
-                  pad.setShowRight,
-                  pad.setShowMiddle,
-                  pad.setShowScroll,
-                  pad.setShowScroll,
-                  pad.setShowDrag
-                ];
-                return ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.only(
-                        bottom: MediaQuery.paddingOf(context).bottom + 10),
-                    children: [
-                      ListTile(
-                          title: Text(keyboard ? '扩展键盘' : '控制键',
-                              style: RdStyle.panelTitle),
-                          trailing: IconButton(
-                              icon: const Icon(Icons.done),
-                              onPressed: () => Navigator.pop(context))),
-                      ...[
-                        if (ffi != null)
-                          RdSwitchTile(
-                              title: const Text('此设备独立操作偏好'),
-                              subtitle:
-                                  const Text('单独保存布局、工具栏和手势的改动，关闭后恢复全局设置'),
-                              value: OperationPreferences.instance.independent,
-                              onChanged: (enabled) async {
-                                if (!enabled) {
-                                  final ok = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                              title: const Text('清除此设备的独立设置？'),
-                                              actions: [
-                                                TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(ctx),
-                                                    child: const Text('取消')),
-                                                TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(
-                                                            ctx, true),
-                                                    child: const Text('恢复全局'))
-                                              ]));
-                                  if (ok != true || !context.mounted) return;
-                                }
-                                await OperationPreferences.instance
-                                    .toggle(enabled);
-                              }),
-                        if (ffi != null)
-                          RdSwitchTile(
-                              title: const Text('触控模式'),
-                              value: ffi.ffiModel.touchMode,
-                              onChanged: (_) {
-                                ffi.ffiModel.toggleTouchMode();
-                                Navigator.pop(context);
-                              }),
-                        RdSwitchTile(
-                            title: const Text('显示控制键'),
-                            value: pad.enabled,
-                            onChanged: pad.setEnabled),
-                        const ListTile(
-                            title: Text('按钮边框'),
-                            trailing: RdFrameChoice('pad')),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: RdSlider(
-                            stacked: true,
-                            title: '控制键大小',
-                            unit: 'dp',
-                            min: ControlPadSettings.minButtonSize.toDouble(),
-                            max: ControlPadSettings.maxButtonSize.toDouble(),
-                            value: pad.buttonSize.toDouble(),
-                            onChanged: (v) => pad.setButtonSize(v.round()),
-                          ),
-                        ),
-                        Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: RdSlider(
-                                stacked: true,
-                                title: '默认不透明度',
-                                unit: '%',
-                                min: 10,
-                                max: 100,
-                                value: pad.defaultOpacity.toDouble(),
-                                onChanged: (v) =>
-                                    pad.setDefaultOpacity(v.round()))),
-                        RdSwitchTile(
-                            title: const Text('默认允许移动'),
-                            value: pad.defaultMovable,
-                            onChanged: pad.setDefaultMovable),
-                        RdSwitchTile(
-                            secondary:
-                                Icon(pad.locked ? Icons.lock : Icons.lock_open),
-                            title: const Text('编辑布局'),
-                            subtitle: const Text('编辑时可拖动未固定的控制键'),
-                            value: !pad.locked,
-                            onChanged: (v) => pad.setLocked(!v)),
-                        RdSwitchTile(
-                            title: const Text('对齐辅助线与吸附'),
-                            value: pad.align,
-                            onChanged: pad.setAlign),
-                        ListTile(
-                            leading: const Icon(Icons.restart_alt),
-                            title: Text(wide ? '重置横屏位置' : '重置竖屏位置'),
-                            onTap: () => pad.resetPositions(wide)),
-                        ListTile(
-                            leading: const Icon(Icons.keyboard),
-                            title: const Text('扩展键盘与输入方式'),
-                            onTap: () => showSessionControls(context, ffi,
-                                keyboard: true)),
-                        if (ffi != null)
-                          ListTile(
-                              leading: const Icon(Icons.pan_tool_outlined),
-                              title: Text(pad.panMode ? '结束移动画面' : '移动画面'),
-                              subtitle: const Text('单指平移，双指缩放'),
-                              onTap: () {
-                                pad.togglePan();
-                                Navigator.pop(context);
-                              }),
-                        ListTile(
-                            title: const Text('指针经过控制键'),
-                            trailing: RdSelect(
-                                value: pad.overlayBehavior,
-                                options: const {
-                                  'normal': '正常显示',
-                                  'fade': '自动淡化',
-                                  'avoid': '自动避让'
-                                },
-                                onChanged: pad.setOverlayBehavior)),
-                        if (ffi != null) ...[
-                          RdSwitchTile(
-                              title: const Text('紧凑布局'),
-                              value: pad.compact,
-                              onChanged: pad.setCompact),
-                          ListTile(
-                              title: const Text('自由平移'),
-                              trailing: RdSelect(
-                                  value: pad.freePan,
-                                  options: const {
-                                    'off': '关闭',
-                                    'keyboard': '键盘展开时',
-                                    'always': '始终开启'
-                                  },
-                                  onChanged: pad.setFreePan)),
-                          RdSwitchTile(
-                              title: const Text('展开键盘时避让鼠标'),
-                              value: pad.focusInput,
-                              onChanged: pad.setFocusInput),
-                          Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: RdSlider(
-                                  stacked: true,
-                                  title: '键盘避让余量',
-                                  unit: 'dp',
-                                  min: 0,
-                                  max: 80,
-                                  value: pad.keyboardMargin.toDouble(),
-                                  onChanged: (v) =>
-                                      pad.setKeyboardMargin(v.round()))),
-                        ],
-                      ],
-                      const Divider(),
-                      ListTile(
-                          leading: const Icon(Icons.add),
-                          title: Text(keyboard ? '添加按键' : '添加控制键'),
-                          onTap: () => edit()),
-                      for (final e in actions.entries)
-                        if (!(e.key == 4 &&
-                            actions[3] == 'scrollUp' &&
-                            actions[4] == 'scrollDown'))
-                          Builder(
-                              builder: (row) => ListTile(
-                                  leading: Icon(
-                                      padIcons[pad.styleFor(e.key)['icon']] ??
-                                          Icons.gamepad_outlined),
-                                  title: Text(e.key == 3 &&
-                                          e.value == 'scrollUp' &&
-                                          actions[4] == 'scrollDown'
-                                      ? '滚轮'
-                                      : pad.styleFor(e.key)['label'] ??
-                                          _labels[e.value] ??
-                                          e.value),
-                                  subtitle: pad.styleFor(e.key)['label'] != null
-                                      ? Text(_labels[e.value] ?? e.value)
-                                      : null,
-                                  onTap: () =>
-                                      _editAppearance(context, pad, e.key),
-                                  trailing: e.key < 6
-                                      ? RdSwitch(value: visibility[e.key], onChanged: toggles[e.key])
-                                      : const Icon(Icons.chevron_right, size: 18))),
-                    ]);
-              })));
+  await _layoutEditor(context, pad, ffi);
 }
 
-Future<void> _editAppearance(
+Future<void> editControlKey(
     BuildContext context, ControlPadSettings pad, int? slot,
-    {String? initial}) async {
-  final id = slot ?? (pad.slots.reduce((a, b) => a > b ? a : b) + 1);
-  final style = Map<String, dynamic>.of(pad.styleFor(id));
-  var command = initial ?? pad.commandAt(id);
-  var down = pad.commandAt(4);
-  final wheel = id == 3 && command == 'scrollUp' && down == 'scrollDown';
+    {String? initial, int? panelId}) async {
+  final next = pad.layout.copy();
+  final id = slot ?? next.nextId;
+  final owner = panelId == null ? next.owner(id) : next.panel(panelId);
+  final list = owner?.keys ?? next.keys;
+  final key = slot == null ? ControlKey(id, initial!) : next.key(id);
+  final style = Map<String, dynamic>.of(key.style);
+  var command = key.command;
+  bool getWheel() => command == 'wheel';
   bool remove = false;
   String? icon = style['icon'];
   String label = style['label'] ?? '';
@@ -583,7 +397,9 @@ Future<void> _editAppearance(
       kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
-            final diameter = (size ?? pad.buttonSize).toDouble();
+            final diameter =
+                (size ?? owner?.style['size'] as int? ?? pad.buttonSize)
+                    .toDouble();
             return ListView(
                 shrinkWrap: true,
                 padding: EdgeInsets.fromLTRB(
@@ -606,6 +422,7 @@ Future<void> _editAppearance(
                   Center(
                       child: Opacity(
                           opacity: ((style['opacity'] as int?) ??
+                                  (owner?.style['opacity'] as int?) ??
                                   pad.defaultOpacity) /
                               100,
                           child: CircleAvatar(
@@ -618,32 +435,24 @@ Future<void> _editAppearance(
                                       child: FittedBox(
                                           child: Text(mode == 2
                                               ? label
-                                              : (_labels[command] ??
-                                                  command))))))),
-                  for (final secondary in [false, if (wheel) true])
-                    ListTile(
-                        title: Text(secondary
-                            ? '下滑动作'
-                            : wheel
-                                ? '上滑动作'
-                                : '绑定动作'),
-                        trailing: Text(_labels[secondary ? down : command] ??
-                            (secondary ? down : command)),
-                        onTap: () async {
-                          final selected =
-                              await _chooseAction(ctx, keyboard: false);
-                          if (selected != null && ctx.mounted)
-                            refresh(() {
-                              if (secondary) {
-                                down = selected;
-                              } else {
-                                command = selected;
-                              }
-                            });
-                        }),
-                  if (!wheel ||
-                      command != 'scrollUp' ||
-                      down != 'scrollDown') ...[
+                                              : _controlLabel(
+                                                  next, command))))))),
+                  ListTile(
+                      title: const Text('绑定动作'),
+                      trailing: ConstrainedBox(
+                          constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(ctx).width * .48),
+                          child: Text(_controlLabel(next, command),
+                              overflow: TextOverflow.ellipsis)),
+                      onTap: () async {
+                        final selected = await _chooseAction(ctx,
+                            keyboard: false, grouped: owner != null);
+                        if (selected != null && ctx.mounted)
+                          refresh(() {
+                            command = selected;
+                          });
+                      }),
+                  if (!getWheel()) ...[
                     RdSegments(
                         options: const ['自动', '图标', '文字'],
                         index: mode,
@@ -694,6 +503,7 @@ Future<void> _editAppearance(
                               value: isSize
                                   ? diameter
                                   : ((style['opacity'] as int?) ??
+                                          (owner?.style['opacity'] as int?) ??
                                           pad.defaultOpacity)
                                       .toDouble(),
                               onChanged: (v) => refresh(() {
@@ -719,25 +529,31 @@ Future<void> _editAppearance(
                   for (final e in const {
                     'border': '显示边框',
                     'fade': '指针经过时淡化',
-                    'movable': '允许移动'
+                    'movable': '允许移动',
+                    'snap': '自动靠边',
+                    'replace': '展开后隐藏此键'
                   }.entries)
-                    ListTile(
-                        title: Text(e.value),
-                        trailing: RdSelect(
-                            value: style[e.key]?.toString() ?? 'auto',
-                            options: const {
-                              'auto': '跟随默认',
-                              'true': '开启',
-                              'false': '关闭'
-                            },
-                            onChanged: (v) => refresh(() {
-                                  if (v == 'auto') {
-                                    style.remove(e.key);
-                                  } else {
-                                    style[e.key] = v == 'true';
-                                  }
-                                }))),
-                  if (slot != null && id >= 6)
+                    if (!(owner != null &&
+                            ['movable', 'snap', 'replace'].contains(e.key)) &&
+                        (e.key != 'replace' ||
+                            ControlLayout.target(command) != null))
+                      ListTile(
+                          title: Text(e.value),
+                          trailing: RdSelect(
+                              value: style[e.key]?.toString() ?? 'auto',
+                              options: const {
+                                'auto': '跟随默认',
+                                'true': '开启',
+                                'false': '关闭'
+                              },
+                              onChanged: (v) => refresh(() {
+                                    if (v == 'auto') {
+                                      style.remove(e.key);
+                                    } else {
+                                      style[e.key] = v == 'true';
+                                    }
+                                  }))),
+                  if (slot != null)
                     TextButton(
                         onPressed: () {
                           remove = true;
@@ -760,22 +576,26 @@ Future<void> _editAppearance(
           }));
   if (result != true) return;
   if (remove) {
-    await pad.editButton(id, null);
-    return;
-  }
-  if (id < 6) {
-    if (command != pad.commandAt(id)) await pad.setCommand(id, command);
+    list.removeWhere((k) => k.id == id);
   } else {
-    await pad.editButton(id, command);
+    key.command = command;
+    key.style = {
+      for (final name in [
+        'border',
+        'fade',
+        'movable',
+        'opacity',
+        'snap',
+        'replace'
+      ])
+        if (style.containsKey(name)) name: style[name],
+      if (!getWheel() && mode == 1) 'icon': icon,
+      if (!getWheel() && mode == 2) 'label': label.trim(),
+      if (size != null) 'size': size
+    };
+    if (slot == null) list.add(key);
   }
-  if (wheel && down != pad.commandAt(4)) await pad.setCommand(4, down);
-  await pad.updateStyle(id.toString(), {
-    for (final key in ['border', 'fade', 'movable', 'opacity'])
-      if (style.containsKey(key)) key: style[key],
-    if (mode == 1) 'icon': icon,
-    if (mode == 2) 'label': label.trim(),
-    if (size != null) 'size': size
-  });
-  if (mode == 1)
+  await pad.saveLayout(next);
+  if (!remove && mode == 1)
     await pad.updateStyle('recent', {icon, ...recent}.take(6).toList());
 }

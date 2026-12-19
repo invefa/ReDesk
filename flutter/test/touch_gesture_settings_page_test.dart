@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/gesture_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
-import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:flutter_hbb/mobile/pages/touch_gesture_settings_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,7 +27,7 @@ void main() {
     platformFFI.setBindingForTesting(_Binding());
   });
 
-  Future<(TouchGestureSettings, ToolbarSettings)> pumpPage(
+  Future<TouchGestureSettings> pumpPage(
     WidgetTester tester,
     _Store store, {
     Size size = const Size(800, 2600),
@@ -38,22 +37,19 @@ void main() {
     addTearDown(tester.view.reset);
     final settings =
         TouchGestureSettings(reader: store.read, writer: store.write)..load();
-    final toolbar = ToolbarSettings(reader: store.read, writer: store.write)
-      ..load();
     await tester.pumpWidget(MaterialApp(
       home: TouchGestureSettingsPage(
         settings: settings,
-        toolbarSettings: toolbar,
       ),
     ));
     await tester.pumpAndSettle();
-    return (settings, toolbar);
+    return settings;
   }
 
   testWidgets('recommended scroll default and finger choices persist',
       (tester) async {
     final store = _Store();
-    final (settings, _) = await pumpPage(tester, store);
+    final settings = await pumpPage(tester, store);
 
     expect(find.text('Two fingers'), findsOneWidget);
     await tester.tap(find.text('Scroll gesture'));
@@ -89,7 +85,7 @@ void main() {
   testWidgets('direction, speed, actions and canvas switch are editable',
       (tester) async {
     final store = _Store();
-    final (settings, toolbar) = await pumpPage(tester, store);
+    final settings = await pumpPage(tester, store);
 
     expect(
         find.text(
@@ -137,54 +133,9 @@ void main() {
     expect(settings.tapAction, GestureTapAction.left);
     expect(settings.longPressAction, GestureLongPressAction.right);
     expect(settings.canvasGesturesEnabled, isTrue);
-    expect(toolbar.showOrientation, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('optional remote toolbar buttons can be hidden and restored',
-      (tester) async {
-    final store = _Store();
-    final (_, toolbar) = await pumpPage(tester, store);
-
-    expect(find.text('Remote toolbar'), findsOneWidget);
-    for (final label in [
-      'Display and quality',
-      'Keyboard button',
-      'Input mode button',
-      'Orientation button',
-      'Chat button',
-    ]) {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-    }
-    expect(toolbar.showDisplaySettings, isFalse);
-    expect(toolbar.showKeyboard, isFalse);
-    expect(toolbar.showInputMode, isFalse);
-    expect(toolbar.showOrientation, isFalse);
-    expect(toolbar.showChat, isFalse);
-    expect(store.values['toolbar-show-orientation'], 'N');
-
-    await tester.ensureVisible(find.text('Restore defaults'));
-    await tester.tap(find.text('Restore defaults'));
-    await tester.pumpAndSettle();
-    expect(toolbar.showDisplaySettings, isTrue);
-    expect(toolbar.showKeyboard, isTrue);
-    expect(toolbar.showInputMode, isTrue);
-    expect(toolbar.showOrientation, isTrue);
-    expect(toolbar.showChat, isTrue);
-    expect(toolbar.floatingToolbar, isFalse);
-    await tester.ensureVisible(find.text('Floating toolbar'));
-    await tester.tap(find.text('Floating toolbar'));
-    await tester.pumpAndSettle();
-    expect(toolbar.floatingToolbar, isTrue);
-    expect(store.values['toolbar-floating'], 'Y');
-    await tester.ensureVisible(find.text('Restore defaults'));
-    await tester.tap(find.text('Restore defaults'));
-    await tester.pumpAndSettle();
-    expect(toolbar.floatingToolbar, isFalse);
-    await tester.pumpWidget(const SizedBox());
-  });
   testWidgets('narrow dark settings keep the pointer control usable',
       (tester) async {
     tester.view.physicalSize = const Size(320, 640);

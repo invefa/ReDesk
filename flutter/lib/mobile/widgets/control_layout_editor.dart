@@ -1,0 +1,503 @@
+part of 'session_controls.dart';
+
+String _controlLabel(ControlLayout layout, String command) {
+  final id = ControlLayout.target(command);
+  if (id == null) return layoutCommands[command] ?? _labels[command] ?? command;
+  final verb = const {
+    'show': '展开',
+    'hide': '收起',
+    'toggle': '切换'
+  }[command.split(':').first];
+  return '$verb · ${layout.panel(id)?.name}';
+}
+
+Future<bool> _confirmLayout(
+        BuildContext context, String title, String message) async =>
+    await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                scrollable: true,
+                title: Text(title),
+                content: Text(message),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('确认'))
+                ])) ??
+    false;
+Future<void> restoreControlLayout(
+    BuildContext context, ControlPadSettings pad) async {
+  if (await _confirmLayout(context, '恢复默认布局？', '当前面板和控制键将替换为默认工具栏。'))
+    await pad.saveLayout(ControlLayout.standard(), reset: true);
+}
+
+Future<void> _layoutEditor(
+    BuildContext context, ControlPadSettings pad, FFI? ffi,
+    {int? panelId}) async {
+  var tab = 0;
+  await rdSheet<void>(
+      context: context,
+      kind: RdSheetKind.settings,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+          builder: (ctx, refresh) => ListenableBuilder(
+              listenable: pad,
+              builder: (ctx, _) {
+                final layout = pad.layout;
+                final panel = panelId == null ? null : layout.panel(panelId);
+                if (panelId != null && panel == null)
+                  return const SizedBox.shrink();
+                final keys = panel?.keys ?? layout.keys;
+                final wide =
+                    MediaQuery.orientationOf(ctx) == Orientation.landscape;
+                Future<void> add() async {
+                  final command = await _chooseAction(ctx,
+                      keyboard: false, grouped: panel != null);
+                  if (command != null && ctx.mounted)
+                    await editControlKey(ctx, pad, null,
+                        initial: command, panelId: panelId);
+                }
+
+                Future<void> change(void Function(ControlPanel) update) {
+                  final next = pad.layout.copy();
+                  update(next.panel(panelId!)!);
+                  return pad.saveLayout(next);
+                }
+
+                Future<void> rename() async {
+                  String name = panel?.name ?? '面板 ${layout.panels.length + 1}';
+                  final result = await showDialog<String>(
+                      context: ctx,
+                      builder: (d) => AlertDialog(
+                              scrollable: true,
+                              title: Text(panel == null ? '新建面板' : '面板名称'),
+                              content: TextFormField(
+                                  initialValue: name,
+                                  autofocus: true,
+                                  maxLength: 24,
+                                  onChanged: (v) => name = v,
+                                  onFieldSubmitted: (v) {
+                                    if (v.trim().isNotEmpty)
+                                      Navigator.pop(d, v.trim());
+                                  }),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(d),
+                                    child: const Text('取消')),
+                                FilledButton(
+                                    onPressed: () {
+                                      if (name.trim().isNotEmpty)
+                                        Navigator.pop(d, name.trim());
+                                    },
+                                    child: const Text('确定'))
+                              ]));
+                  if (result == null || !ctx.mounted) return;
+                  if (panel != null) {
+                    await change((p) => p.name = result);
+                    return;
+                  }
+                  final next = layout.copy();
+                  final id = next.nextId;
+                  next.panels.add(ControlPanel(id, result, keys: []));
+                  await pad.saveLayout(next);
+                  if (ctx.mounted)
+                    await _layoutEditor(ctx, pad, ffi, panelId: id);
+                }
+
+                Widget slider(String title, double min, double max, num value,
+                        ValueChanged<int> write, {String unit = 'dp'}) =>
+                    Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        child: RdSlider(
+                            stacked: true,
+                            title: title,
+                            min: min,
+                            max: max,
+                            unit: unit,
+                            value: value.toDouble(),
+                            onChanged: (v) => write(v.round())));
+                Widget choice(
+                        String title,
+                        String value,
+                        Map<String, String> options,
+                        ValueChanged<String> write) =>
+                    ListTile(
+                        title: Text(title),
+                        trailing: RdSelect(
+                            value: value, options: options, onChanged: write));
+                final style = panel?.style ?? {};
+                Future<void> property(String key, dynamic value) => change((p) {
+                      if (value == null) {
+                        p.style.remove(key);
+                      } else {
+                        p.style[key] = value;
+                      }
+                    });
+                final preview = Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final key in keys)
+                    IconButton.filledTonal(
+                        tooltip: _controlLabel(layout, key.command),
+                        onPressed: () => editControlKey(ctx, pad, key.id),
+                        icon: Icon(
+                            padIcons[key.style['icon']] ??
+                                layoutIcons[key.command] ??
+                                sessionActions[key.command]?.icon ??
+                                (ControlLayout.target(key.command) != null
+                                    ? Icons.widgets_outlined
+                                    : Icons.keyboard_outlined),
+                            size: 19))
+                ]);
+                return SizedBox(
+                    height: MediaQuery.sizeOf(ctx).height * .86,
+                    child: Column(children: [
+                      Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 4),
+                          child: Row(children: [
+                            if (panel != null)
+                              IconButton(
+                                  tooltip: '返回',
+                                  onPressed: () => Navigator.pop(ctx),
+                                  icon: const Icon(Icons.arrow_back)),
+                            Expanded(
+                                child: Text(panel?.name ?? '控制布局',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: RdStyle.panelTitle)),
+                            if (panel != null)
+                              IconButton(
+                                  tooltip: '重命名',
+                                  onPressed: rename,
+                                  icon: const Icon(Icons.edit_outlined,
+                                      size: 19)),
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('完成'))
+                          ])),
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: RdSegments(
+                              options: panel == null
+                                  ? const ['布局', '默认外观', '预设']
+                                  : const ['控制键', '排列与行为', '外观'],
+                              index: tab,
+                              select: (v) => refresh(() => tab = v))),
+                      Expanded(
+                          child: ListView(
+                              key: ValueKey(tab),
+                              padding: EdgeInsets.only(
+                                  top: 6,
+                                  bottom:
+                                      MediaQuery.paddingOf(ctx).bottom + 12),
+                              children: [
+                            if (tab == 0) ...[
+                              if (panel == null) ...[
+                                if (ffi != null)
+                                  RdSection('当前会话', [
+                                    RdTile(Icons.open_with, '调整位置', () {
+                                      pad.setLocked(false);
+                                      Navigator.pop(ctx);
+                                    }),
+                                    RdSwitchTile(
+                                        title: const Text('此设备独立设置'),
+                                        value: OperationPreferences
+                                            .instance.independent,
+                                        onChanged: (on) async {
+                                          if (on ||
+                                              await _confirmLayout(
+                                                  ctx,
+                                                  '恢复全局设置？',
+                                                  '将清除此设备独立保存的布局、键盘和手势设置。'))
+                                            await OperationPreferences.instance
+                                                .toggle(on);
+                                        }),
+                                    RdSwitchTile(
+                                        title: const Text('触控模式'),
+                                        value: ffi.ffiModel.touchMode,
+                                        onChanged: (_) {
+                                          ffi.ffiModel.toggleTouchMode();
+                                          Navigator.pop(ctx);
+                                        }),
+                                    RdTile(Icons.pan_tool_outlined,
+                                        pad.panMode ? '结束移动画面' : '移动画面', () {
+                                      pad.togglePan();
+                                      Navigator.pop(ctx);
+                                    }),
+                                    RdTile(Icons.keyboard_outlined, '扩展键盘',
+                                        () => showKeyboardEditor(ctx, pad))
+                                  ]),
+                                RdSection('面板', [
+                                  for (final p in layout.panels)
+                                    RdTile(
+                                        Icons.view_week_outlined,
+                                        p.name,
+                                        () => _layoutEditor(ctx, pad, ffi,
+                                            panelId: p.id),
+                                        value: '${p.keys.length} 键'),
+                                  RdTile(Icons.add, '新建面板', rename)
+                                ])
+                              ],
+                              RdSection(panel == null ? '独立控制键' : '面板内容', [
+                                if (panel != null && keys.isNotEmpty)
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: preview),
+                                if (keys.isNotEmpty)
+                                  ReorderableListView.builder(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      buildDefaultDragHandles: false,
+                                      itemCount: keys.length,
+                                      onReorder: (from, to) {
+                                        final next = layout.copy();
+                                        final list = panel == null
+                                            ? next.keys
+                                            : next.panel(panel.id)!.keys;
+                                        list.insert(to > from ? to - 1 : to,
+                                            list.removeAt(from));
+                                        pad.saveLayout(next);
+                                      },
+                                      itemBuilder: (ctx, i) {
+                                        final k = keys[i];
+                                        return ListTile(
+                                            key: ValueKey(k.id),
+                                            dense: true,
+                                            leading: Icon(
+                                                padIcons[k.style['icon']] ??
+                                                    layoutIcons[k.command] ??
+                                                    sessionActions[k.command]
+                                                        ?.icon ??
+                                                    Icons.touch_app_outlined,
+                                                size: 20),
+                                            title: Text(
+                                                k.style['label'] ??
+                                                    _controlLabel(
+                                                        layout, k.command),
+                                                style: const TextStyle(
+                                                    fontSize: 14)),
+                                            trailing: ReorderableDragStartListener(
+                                                index: i,
+                                                child: const Padding(
+                                                    padding: EdgeInsets.all(8),
+                                                    child: Icon(
+                                                        Icons.drag_handle,
+                                                        size: 20))),
+                                            onTap: () =>
+                                                editControlKey(ctx, pad, k.id));
+                                      }),
+                                RdTile(Icons.add, '添加控制键', add)
+                              ]),
+                              if (panel == null)
+                                RdSection('位置', [
+                                  RdSwitchTile(
+                                      title: const Text('对齐辅助线与吸附'),
+                                      value: pad.align,
+                                      onChanged: pad.setAlign),
+                                  RdTile(
+                                      Icons.restart_alt,
+                                      wide ? '重置横屏位置' : '重置竖屏位置',
+                                      () => pad.resetPositions(wide))
+                                ])
+                              else
+                                RdSection('管理', [
+                                  RdTile(Icons.copy_outlined, '复制面板', () {
+                                    final next = layout.copy();
+                                    final copy = layout.copy().panel(panel.id)!;
+                                    final id = next.nextId;
+                                    final clone = ControlPanel(
+                                        id, copy.name + ' 副本',
+                                        keys: [],
+                                        axis: copy.axis,
+                                        dock: 'free',
+                                        visible: true,
+                                        style: copy.style,
+                                        gap: copy.gap,
+                                        snap: copy.snap,
+                                        dismiss: copy.dismiss,
+                                        portrait: const Offset(.5, .45),
+                                        landscape: const Offset(.5, .45));
+                                    next.panels.add(clone);
+                                    for (final key in copy.keys) {
+                                      final cmd =
+                                          ControlLayout.target(key.command) ==
+                                                  panel.id
+                                              ? key.command.split(':').first +
+                                                  ':$id'
+                                              : key.command;
+                                      clone.keys.add(ControlKey(
+                                          next.nextId, cmd,
+                                          style: key.style));
+                                    }
+                                    pad.saveLayout(next);
+                                  }),
+                                  RdTile(Icons.delete_outline, '删除面板',
+                                      () async {
+                                    if (await _confirmLayout(ctx, '删除面板？',
+                                            '面板内的按键和指向此面板的控制键将一并删除。') &&
+                                        ctx.mounted) {
+                                      Navigator.pop(ctx);
+                                      await pad.saveLayout(
+                                          layout.copy()..removePanel(panel.id));
+                                    }
+                                  })
+                                ])
+                            ],
+                            if (tab == 1 && panel == null) ...[
+                              RdSection('控制键默认值', [
+                                slider('大小', 32, 64, pad.buttonSize,
+                                    pad.setButtonSize),
+                                slider('不透明度', 10, 100, pad.defaultOpacity,
+                                    pad.setDefaultOpacity,
+                                    unit: '%'),
+                                const ListTile(
+                                    title: Text('边框'),
+                                    trailing: RdFrameChoice('pad')),
+                                RdSwitchTile(
+                                    title: const Text('允许移动'),
+                                    value: pad.defaultMovable,
+                                    onChanged: pad.setDefaultMovable)
+                              ]),
+                              RdSection('指针经过', [
+                                choice(
+                                    '处理方式',
+                                    pad.overlayBehavior,
+                                    const {
+                                      'normal': '正常显示',
+                                      'fade': '自动淡化',
+                                      'avoid': '自动避让'
+                                    },
+                                    pad.setOverlayBehavior),
+                                if (pad.overlayBehavior == 'fade') ...[
+                                  slider(
+                                      '淡化后不透明度',
+                                      10,
+                                      100,
+                                      pad.fadeOpacity * 100,
+                                      (v) => pad.updateStyle('alpha', v),
+                                      unit: '%'),
+                                  slider('感应距离', 0, 64, pad.fadeRadius,
+                                      (v) => pad.updateStyle('fadeRadius', v))
+                                ]
+                              ])
+                            ],
+                            if (tab == 1 && panel != null) ...[
+                              RdSection('排列', [
+                                choice(
+                                    '方向',
+                                    panel.axis,
+                                    const {
+                                      'auto': '跟随屏幕',
+                                      'horizontal': '横向',
+                                      'vertical': '纵向',
+                                      'grid': '网格'
+                                    },
+                                    (v) => change((p) => p.axis = v)),
+                                slider('按键间距', 0, 16, panel.gap,
+                                    (v) => change((p) => p.gap = v)),
+                                choice(
+                                    '位置',
+                                    panel.dock,
+                                    const {
+                                      'anchor': '跟随触发键',
+                                      'free': '自由移动',
+                                      'top': '顶部',
+                                      'bottom': '底部',
+                                      'left': '左侧',
+                                      'right': '右侧'
+                                    },
+                                    (v) => change((p) => p.dock = v))
+                              ]),
+                              RdSection('显示与操作', [
+                                RdSwitchTile(
+                                    title: const Text('连接时展开'),
+                                    value: panel.visible,
+                                    onChanged: (v) =>
+                                        change((p) => p.visible = v)),
+                                RdSwitchTile(
+                                    title: const Text('点按外部收起'),
+                                    value: panel.dismiss,
+                                    onChanged: (v) =>
+                                        change((p) => p.dismiss = v)),
+                                if (panel.dock == 'free')
+                                  RdSwitchTile(
+                                      title: const Text('自动靠边'),
+                                      value: panel.snap,
+                                      onChanged: (v) =>
+                                          change((p) => p.snap = v))
+                              ])
+                            ],
+                            if (tab == 2 && panel == null)
+                              RdSection('布局预设', [
+                                RdTile(
+                                    Icons.view_week_outlined,
+                                    '添加工具栏',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addToolbar())),
+                                RdTile(
+                                    Icons.mouse_outlined,
+                                    '添加鼠标控制键',
+                                    () => pad
+                                        .saveLayout(layout.copy()..addMouse())),
+                                RdTile(Icons.restore, '恢复默认布局',
+                                    () => restoreControlLayout(ctx, pad)),
+                                RdTile(Icons.clear_all, '清空布局', () async {
+                                  if (await _confirmLayout(
+                                      ctx, '清空布局？', '双击系统返回键后，仍可编辑或恢复布局。'))
+                                    await pad.saveLayout(ControlLayout(),
+                                        reset: true);
+                                })
+                              ]),
+                            if (tab == 2 && panel != null)
+                              RdSection('面板与按键', [
+                                slider(
+                                    '按键大小',
+                                    32,
+                                    64,
+                                    style['size'] ?? pad.buttonSize,
+                                    (v) => property('size', v)),
+                                slider(
+                                    '不透明度',
+                                    10,
+                                    100,
+                                    style['opacity'] ?? pad.defaultOpacity,
+                                    (v) => property('opacity', v),
+                                    unit: '%'),
+                                choice(
+                                    '底色',
+                                    style['color']?.toString() ?? 'auto',
+                                    const {
+                                      'auto': '默认',
+                                      '4278190080': '纯黑',
+                                      '4280040544': '深蓝',
+                                      '4281545523': '石墨',
+                                      '4282730060': '松绿'
+                                    },
+                                    (v) => property('color', int.tryParse(v))),
+                                for (final e in const {
+                                  'border': '边框',
+                                  'fade': '指针经过时淡化',
+                                  'movable': '允许移动'
+                                }.entries)
+                                  choice(
+                                      e.value,
+                                      style[e.key]?.toString() ?? 'auto',
+                                      const {
+                                        'auto': '跟随默认',
+                                        'true': '开启',
+                                        'false': '关闭'
+                                      },
+                                      (v) => property(e.key,
+                                          v == 'auto' ? null : v == 'true')),
+                                RdTile(Icons.restore, '恢复继承',
+                                    () => change((p) => p.style = {}))
+                              ])
+                          ]))
+                    ]));
+              })));
+}

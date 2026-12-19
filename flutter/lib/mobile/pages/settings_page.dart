@@ -333,11 +333,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     Builder(
                         builder: (row) => RdTile(Icons.keyboard_outlined,
                             '键盘与输入', () => showKeyboardInputSettings(row))),
-                    RdTile(Icons.gamepad_outlined, '控制键',
-                        () => showSessionControls(context, null),
-                        value: pad.enabled ? '开启' : '关闭'),
-                    RdTile(Icons.view_week_outlined, '工具栏', () => remote('工具栏'),
-                        value: pad.compact ? '紧凑' : '标准'),
+                    RdTile(Icons.dashboard_customize_outlined,'控制布局',()=>showSessionControls(context,null),value:'${pad.layout.panels.length} 个面板'),
                     RdTile(Icons.display_settings, '新连接默认设置',
                         () => open('新连接默认设置'))
                   ]),
@@ -403,7 +399,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   RdTile(Icons.content_copy_outlined, '复制操作配置', () async {
                     await Clipboard.setData(ClipboardData(
                         text: OperationPreferences.instance.export()));
-                    showToast('已复制布局、手势和工具栏配置');
+                    showToast('已复制控制布局、键盘和手势配置');
                   }),
                   RdTile(Icons.content_paste_outlined, '从剪贴板导入', () async {
                     final text =
@@ -416,7 +412,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         context: context,
                         builder: (ctx) => AlertDialog(
                                 title: const Text('导入操作配置？'),
-                                content: const Text('将覆盖全局控制键、键盘布局、手势与工具栏设置。'),
+                                content: const Text('将覆盖全局控制布局、键盘和手势设置。'),
                                 actions: [
                                   TextButton(
                                       onPressed: () => Navigator.pop(ctx),

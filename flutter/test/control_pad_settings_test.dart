@@ -15,7 +15,9 @@ void main() {
     final pad = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
-    await pad.updateStyle('0', {'size': 36, 'movable': false});
+    final layout = ControlLayout()..addMouse();
+    layout.key(0).style = {'size': 36, 'movable': false};
+    await pad.saveLayout(layout);
     await pad.setDefaultOpacity(70);
     await pad.setButtonSize(52);
     pad.load();
@@ -23,7 +25,8 @@ void main() {
     expect(pad.movable(0), false);
     expect(pad.diameter(0), 36);
     expect(pad.diameter(1), 52);
-    await pad.updateStyle('0', null);
+    layout.key(0).style = {};
+    await pad.saveLayout(layout);
     expect(pad.movable(0), true);
     expect(pad.diameter(0), 52);
   });
@@ -33,6 +36,7 @@ void main() {
     final pad = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
+    await pad.saveLayout(ControlLayout()..addMouse());
     await pad.setLocked(false);
     await pad.setButtonPosition(0, .2, .3);
     await pad.setButtonPosition(0, .7, .8, landscape: true);
@@ -74,98 +78,28 @@ void main() {
     expect(restored.panMode, isFalse);
     expect(restored.keyboardMargin, 32);
   });
-  test('custom actions survive reload and reset by orientation', () async {
-    final data = <String, String>{};
-    ControlPadSettings load() => ControlPadSettings()
-      ..configureStorage(
-          reader: (k) => data[k] ?? '',
-          writer: (k, v) async {
-            data[k] = v;
-          })
-      ..load();
-    final pad = load();
-    await pad.editButton(null, 'Ctrl+Shift+Z');
-    await pad.setButtonPosition(6, 0.3, 0.5);
-    await pad.setButtonPosition(6, 0.8, 0.7, landscape: true);
-    await pad.setKeys(['F3', 'Alt+Tab']);
-    await pad.setLocked(false);
-    final restored = load();
-    expect(restored.locked, isFalse);
-    expect(restored.commandAt(6), 'Ctrl+Shift+Z');
-    expect(restored.keys, ['F3', 'Alt+Tab']);
-    await restored.resetPositions(true);
-    expect(load().savedPosition(6, true), isNull);
-    expect(load().savedPosition(6, false)?.dx, 0.3);
-    await restored.editButton(6, null);
-    expect(load().custom, isEmpty);
-  });
-
-  test('control pad defaults are opt-in with all actions visible', () {
-    final settings = ControlPadSettings();
-    settings.load();
-    expect(settings.enabled, isFalse);
-    expect(settings.showLeft, isTrue);
-    expect(settings.showRight, isTrue);
-    expect(settings.showMiddle, isTrue);
-    expect(settings.showScroll, isTrue);
-    expect(settings.showDrag, isTrue);
-    expect(settings.xFraction, 1);
-    expect(settings.yFraction, closeTo(0.52, 0.0001));
-  });
-
-  test('control pad visibility and snapped position persist', () async {
+  test('empty layouts persist and deleted references are removed', () async {
     final store = _Store();
-    final settings = ControlPadSettings()
-      ..configureStorage(reader: store.read, writer: store.write);
-    await settings.setEnabled(true);
-    await settings.setShowLeft(false);
-    await settings.setShowMiddle(false);
-    await settings.setPosition(0, 0.35);
-
-    final reloaded = ControlPadSettings()
+    final pad = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write)
       ..load();
-    expect(reloaded.enabled, isTrue);
-    expect(reloaded.showLeft, isFalse);
-    expect(reloaded.showRight, isTrue);
-    expect(reloaded.showMiddle, isFalse);
-    expect(reloaded.showScroll, isTrue);
-    expect(reloaded.showDrag, isTrue);
-    expect(reloaded.xFraction, 0);
-    expect(reloaded.yFraction, closeTo(0.35, 0.0001));
-
-    await reloaded.restoreDefaults();
-    expect(reloaded.enabled, isFalse);
-    expect(reloaded.showLeft, isTrue);
-    expect(reloaded.showMiddle, isTrue);
-    expect(reloaded.xFraction, 1);
-    expect(reloaded.yFraction, closeTo(0.52, 0.0001));
+    final layout = pad.layout.copy();
+    final panel = layout.panels.single;
+    panel.name = '工具';
+    expect(ControlLayout.target(layout.keys.single.command), panel.id);
+    layout.removePanel(panel.id);
+    await pad.saveLayout(layout);
+    pad.load();
+    expect(pad.layout.allKeys, isEmpty);
+    expect(pad.layout.panels, isEmpty);
+    await pad.saveLayout(ControlLayout.standard(), reset: true);
+    pad.load();
+    expect(pad.layout.panels.single.name, '工具栏');
   });
-
-  test('control pad snaps to the nearest side and stays inside the viewport',
-      () {
-    const viewport = Size(400, 800);
-    const pad = Size(108, 150);
-    expect(
-        snapControlPad(
-                position: const Offset(80, 200),
-                padSize: pad,
-                viewport: viewport)
-            .dx,
-        10);
-    expect(
-        snapControlPad(
-                position: const Offset(260, 200),
-                padSize: pad,
-                viewport: viewport)
-            .dx,
-        282);
-    expect(
-        snapControlPad(
-                position: const Offset(260, 790),
-                padSize: pad,
-                viewport: viewport)
-            .dy,
-        640);
+  test('invalid targets are rejected before saving', () async {
+    final pad = ControlPadSettings();
+    final next = ControlLayout(keys: [ControlKey(0, 'show:4')]);
+    await expectLater(pad.saveLayout(next), throwsFormatException);
+    expect(pad.layout.panels, isNotEmpty);
   });
 }

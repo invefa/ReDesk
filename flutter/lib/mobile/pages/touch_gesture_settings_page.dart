@@ -1,7 +1,4 @@
-import '../ui/menu.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
-import '../ui/toolbar_actions.dart';
-import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import 'package:flutter/material.dart';
@@ -9,7 +6,6 @@ import 'package:flutter_hbb/common/gesture_labels.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/gesture_model.dart';
 import 'package:flutter_hbb/models/pointer_follow_settings.dart';
-import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:settings_ui/settings_ui.dart';
 
 class TouchGestureSettingsPage extends StatefulWidget {
@@ -17,14 +13,12 @@ class TouchGestureSettingsPage extends StatefulWidget {
       {Key? key,
       this.section,
       this.settings,
-      this.toolbarSettings,
       this.controlPadSettings,
       this.pointerFollowSettings})
       : super(key: key);
 
   final String? section;
   final TouchGestureSettings? settings;
-  final ToolbarSettings? toolbarSettings;
   final ControlPadSettings? controlPadSettings;
   final PointerFollowSettings? pointerFollowSettings;
 
@@ -36,8 +30,6 @@ class TouchGestureSettingsPage extends StatefulWidget {
 class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
   TouchGestureSettings get _settings =>
       widget.settings ?? TouchGestureSettings.instance;
-  ToolbarSettings get _toolbar =>
-      widget.toolbarSettings ?? ToolbarSettings.instance;
   ControlPadSettings get _controlPad =>
       widget.controlPadSettings ?? ControlPadSettings.instance;
   PointerFollowSettings get _pointerFollow =>
@@ -104,37 +96,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     return text;
   }
 
-  Future<void> _orderToolbar(ControlPadSettings pad) async {
-    final items = toolbarOrder(pad.appearance['order']);
-    final save = await rdSheet<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-            builder: (ctx, refresh) =>
-                Column(mainAxisSize: MainAxisSize.min, children: [
-                  ListTile(
-                      title: const Text('工具栏按钮排序'),
-                      trailing: TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('保存'))),
-                  Flexible(
-                      child: ReorderableListView(
-                          shrinkWrap: true,
-                          buildDefaultDragHandles: false,
-                          onReorder: (a, b) => refresh(() => items.insert(
-                              b > a ? b - 1 : b, items.removeAt(a))),
-                          children: [
-                        for (final name in items)
-                          ListTile(
-                              key: ValueKey(name),
-                              title: Text(toolbarActions[name]!),
-                              trailing: ReorderableDragStartListener(
-                                  index: items.indexOf(name),
-                                  child: const Icon(Icons.drag_handle)))
-                      ]))
-                ])));
-    if (save == true) await pad.updateStyle('order', items);
-  }
-
   Future<void> _choose<T>({
     required String title,
     required T current,
@@ -195,46 +156,9 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     );
   }
 
-  String _toolbarBackgroundLabel(String value) {
-    const labels = {
-      'theme': '跟随界面',
-      'ink': 'Ink',
-      'ocean': 'Ocean',
-      'forest': 'Forest',
-      'plum': 'Plum',
-      'graphite': 'Graphite',
-      'custom': 'Custom color',
-    };
-    return translateGesture(labels[value] ?? 'Theme blue');
-  }
-
-  String _toolbarIconLabel(String value) {
-    const labels = {
-      'white': 'White',
-      'warm': 'Warm white',
-      'cyan': 'Cyan',
-      'gold': 'Gold',
-      'dark': 'Dark',
-      'custom': 'Custom color',
-    };
-    return translateGesture(labels[value] ?? 'White');
-  }
-
-  Future<void> _pickCustomColor({required bool background}) async {
-    final toolbar = _toolbar;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _ToolbarColorPage(
-        toolbar: toolbar,
-        background: background,
-      ),
-    ));
-    if (mounted) setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
-    final toolbar = _toolbar;
     final controlPad = _controlPad;
     final pointerFollow = _pointerFollow;
     final scrollEnabled = settings.scrollFingerCount != 0;
@@ -247,6 +171,13 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
         sections: [
           if (widget.section == '画面与显示')
             SettingsSection(tiles: [
+              SettingsTile.switchTile(
+                  title: const Text('展开键盘时跟随指针'),
+                  initialValue: controlPad.focusInput,
+                  onToggle: (v) async {
+                    await controlPad.setFocusInput(v);
+                    if (mounted) setState(() {});
+                  }),
               SettingsTile(
                   title: const Text('键盘避让余量'),
                   trailing: RdSlider(
@@ -275,16 +206,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         _GestureChoice('off', '关闭')
                       ],
                       onSelected: controlPad.setFreePan))
-            ]),
-          if (widget.section == '工具栏')
-            SettingsSection(tiles: [
-              SettingsTile.switchTile(
-                  title: const Text('紧凑布局'),
-                  initialValue: controlPad.compact,
-                  onToggle: (v) async {
-                    await controlPad.setCompact(v);
-                    if (mounted) setState(() {});
-                  })
             ]),
           if (widget.section == '鼠标与触控')
             SettingsSection(tiles: [
@@ -425,200 +346,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 ),
               ],
             ),
-          if (widget.section == null || widget.section == '工具栏')
-            SettingsSection(
-              title: Text(translateGesture('Remote toolbar')),
-              tiles: [
-                SettingsTile.switchTile(
-                  initialValue: toolbar.showDisplaySettings,
-                  title: Text(translateGesture('Display and quality')),
-                  onToggle: (value) async {
-                    await toolbar.setShowDisplaySettings(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.showKeyboard,
-                  title: Text(translateGesture('Keyboard button')),
-                  onToggle: (value) async {
-                    await toolbar.setShowKeyboard(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.showInputMode,
-                  title: Text(translateGesture('Input mode button')),
-                  onToggle: (value) async {
-                    await toolbar.setShowInputMode(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.showOrientation,
-                  title: Text(translateGesture('Orientation button')),
-                  onToggle: (value) async {
-                    await toolbar.setShowOrientation(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.showChat,
-                  title: Text(translateGesture('Chat button')),
-                  onToggle: (value) async {
-                    await toolbar.setShowChat(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.floatingToolbar,
-                  title: Text(translateGesture('Floating toolbar')),
-                  description: const Text('在远程画面上拖动工具栏调整位置'),
-                  onToggle: (value) async {
-                    await toolbar.setFloatingToolbar(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile.switchTile(
-                  initialValue: toolbar.snapToEdge,
-                  title: const Text('自动靠边'),
-                  description: const Text('松手后，悬浮工具栏和工具球贴近最近的屏幕边缘'),
-                  onToggle: (value) async {
-                    await toolbar.setSnapToEdge(value);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                SettingsTile(
-                    title: const Text('工具栏按钮排序'),
-                    onPressed: (_) => _orderToolbar(controlPad)),
-                if (toolbar.floatingToolbar)
-                  SettingsTile(
-                      title: const Text('排列方向'),
-                      trailing: RdSelect(
-                          value: controlPad.appearance['axis'] ?? 'horizontal',
-                          options: const {
-                            'horizontal': '横向',
-                            'vertical': '纵向',
-                            'auto': '自动'
-                          },
-                          onChanged: (v) async {
-                            await controlPad.updateStyle('axis', v);
-                            if (mounted) setState(() {});
-                          })),
-                for (final entry in {
-                  if (toolbar.floatingToolbar)
-                    'float': '悬浮工具栏边框'
-                  else
-                    'fixed': '固定工具栏边框',
-                  'ball': '工具球边框'
-                }.entries)
-                  SettingsTile(
-                      title: Text(entry.value),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(const {'auto': '跟随全局', 'on': '开启', 'off': '关闭'}[
-                            controlPad.appearance['border'] == false &&
-                                    rdEffects.mode(entry.key) == 'auto'
-                                ? 'off'
-                                : rdEffects.mode(entry.key)]!),
-                        const Icon(Icons.expand_more, size: 18)
-                      ]),
-                      onPressed: (ctx) async {
-                        final v = await rdAnchoredChoice(ctx,
-                            const {'auto': '跟随全局', 'on': '开启', 'off': '关闭'},
-                            selected: rdEffects.mode(entry.key));
-                        if (v == null || !mounted) return;
-                        rdEffects.set(
-                            entry.key, v == 'auto' ? null : v == 'on');
-                        setState(() {});
-                        if (controlPad.appearance['border'] == false) {
-                          for (final other in ['fixed', 'float', 'ball']) {
-                            if (other != entry.key &&
-                                rdEffects.mode(other) == 'auto')
-                              rdEffects.set(other, false);
-                          }
-                          await controlPad.updateStyle('border', null);
-                          if (mounted) setState(() {});
-                        }
-                      }),
-                for (final e in const {'fade': '指针经过时淡化'}.entries)
-                  SettingsTile.switchTile(
-                      title: Text(e.value),
-                      initialValue: controlPad.appearance[e.key] != false,
-                      onToggle: (v) async {
-                        await controlPad.updateStyle(e.key, v);
-                        if (mounted) setState(() {});
-                      }),
-                for (final setting in const [
-                  ('alpha', '淡化后不透明度', 10.0, 100.0, '%'),
-                  ('fadeRadius', '淡化感应距离', 0.0, 64.0, 'dp')
-                ])
-                  SettingsTile(
-                      title: Text(setting.$2),
-                      trailing: RdSlider(
-                          title: setting.$2,
-                          min: setting.$3,
-                          max: setting.$4,
-                          unit: setting.$5,
-                          value: setting.$1 == 'alpha'
-                              ? controlPad.fadeOpacity * 100
-                              : controlPad.fadeRadius,
-                          onChanged: (v) async {
-                            await controlPad.updateStyle(setting.$1, v.round());
-                            if (mounted) setState(() {});
-                          })),
-                _choiceTile<String>(
-                  context,
-                  title: translateGesture('Toolbar background'),
-                  value: _toolbarBackgroundLabel(toolbar.backgroundStyle),
-                  onPressed: () => _choose<String>(
-                    title: translateGesture('Toolbar background'),
-                    current: toolbar.backgroundStyle,
-                    choices: [
-                      for (final entry in kToolbarBackgroundColors.keys)
-                        _GestureChoice(entry, _toolbarBackgroundLabel(entry)),
-                      _GestureChoice('custom',
-                          translateGesture(_toolbarBackgroundLabel('custom'))),
-                    ],
-                    onSelected: (value) => value == 'custom'
-                        ? _pickCustomColor(background: true)
-                        : toolbar.setBackgroundStyle(value),
-                  ),
-                ),
-                _choiceTile<String>(
-                  context,
-                  title: translateGesture('Icon tint'),
-                  value: _toolbarIconLabel(toolbar.iconStyle),
-                  onPressed: () => _choose<String>(
-                    title: translateGesture('Icon tint'),
-                    current: toolbar.iconStyle,
-                    choices: [
-                      for (final entry in kToolbarIconColors.keys)
-                        _GestureChoice(entry, _toolbarIconLabel(entry)),
-                      _GestureChoice('custom',
-                          translateGesture(_toolbarIconLabel('custom'))),
-                    ],
-                    onSelected: (value) => value == 'custom'
-                        ? _pickCustomColor(background: false)
-                        : toolbar.setIconStyle(value),
-                  ),
-                ),
-                SettingsTile(
-                    title: Text(translateGesture('Background opacity')),
-                    trailing: RdSlider(
-                        title: translateGesture('Background opacity'),
-                        min: 30,
-                        max: 100,
-                        unit: '%',
-                        value: toolbar.opacity.toDouble(),
-                        onChanged: (v) async {
-                          await toolbar.setOpacity(v.round());
-                          if (mounted) setState(() {});
-                        })),
-              ],
-            ),
-          if (widget.section == null || widget.section == '控制键')
+          if (widget.section == null || widget.section == '控制布局')
             SettingsSection(tiles: [
               SettingsTile(
-                  title: const Text('管理控制键'),
+                  title: const Text('编辑控制布局'),
                   value: Text('共 ${controlPad.slots.length} 个绑定'),
                   onPressed: (_) => showSessionControls(context, null))
             ]),
@@ -698,7 +429,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   leading: const Icon(Icons.restore),
                   onPressed: (_) async {
                     await settings.restoreDefaults();
-                    await toolbar.restoreDefaults();
                     await controlPad.restoreDefaults();
                     await pointerFollow.restoreDefaults();
                     if (mounted) setState(() {});
@@ -719,106 +449,6 @@ class _GestureChoice<T> {
   const _GestureChoice(this.value, this.label);
 }
 
-class _ToolbarColorPage extends StatefulWidget {
-  const _ToolbarColorPage({required this.toolbar, required this.background});
-
-  final ToolbarSettings toolbar;
-  final bool background;
-
-  @override
-  State<_ToolbarColorPage> createState() => _ToolbarColorPageState();
-}
-
-class _ToolbarColorPageState extends State<_ToolbarColorPage> {
-  late Color color;
-
-  @override
-  void initState() {
-    super.initState();
-    color = widget.background
-        ? (widget.toolbar.backgroundOverride ?? const Color(0xFF2196F3))
-        : widget.toolbar.iconColor;
-  }
-
-  Future<void> apply(Color value) async {
-    setState(() => color = value);
-    if (widget.background) {
-      await widget.toolbar.setCustomBackground(value);
-    } else {
-      await widget.toolbar.setCustomIcon(value);
-    }
-  }
-
-  Widget channel(String label, int value, Color Function(int) build) {
-    return Row(children: [
-      SizedBox(width: 22, child: Text(label)),
-      Expanded(
-        child: RdSlider(
-          title: label,
-          min: 0,
-          max: 255,
-          value: value.toDouble(),
-          onChanged: (next) => apply(build(next.round())),
-        ),
-      ),
-    ]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(translateGesture(widget.background
-            ? 'Customize background color'
-            : 'Customize icon color')),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-        children: [
-          const SizedBox(height: 12),
-          Container(
-            height: 58,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: widget.background
-                  ? color.withOpacity(widget.toolbar.opacityFactor)
-                  : (widget.toolbar.backgroundOverride ??
-                          const Color(0xFF2196F3))
-                      .withOpacity(widget.toolbar.opacityFactor),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: widget.background
-                ? null
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.mouse, color: color, size: 24),
-                      const SizedBox(width: 18),
-                      Icon(Icons.keyboard, color: color, size: 24),
-                      const SizedBox(width: 18),
-                      Icon(Icons.expand_more, color: color, size: 24),
-                    ],
-                  ),
-          ),
-          const SizedBox(height: 18),
-          Text(translateGesture(
-              'Changes apply to the active remote toolbar immediately.')),
-          const SizedBox(height: 10),
-          channel('R', color.red,
-              (v) => Color.fromARGB(255, v, color.green, color.blue)),
-          channel('G', color.green,
-              (v) => Color.fromARGB(255, color.red, v, color.blue)),
-          channel('B', color.blue,
-              (v) => Color.fromARGB(255, color.red, color.green, v)),
-          const SizedBox(height: 8),
-          Text('RGB(${color.red}, ${color.green}, ${color.blue})',
-              style: Theme.of(context).textTheme.bodySmall),
-        ],
-      ),
-    );
-  }
-}
-
 class RemotePreferencesPage extends StatelessWidget {
   const RemotePreferencesPage({super.key});
   @override
@@ -837,8 +467,7 @@ class RemotePreferencesPage extends StatelessWidget {
                           ('画面与显示', Icons.desktop_windows_outlined),
                           ('鼠标与触控', Icons.mouse_outlined),
                           ('键盘与输入', Icons.keyboard_outlined),
-                          ('控制键', Icons.gamepad_outlined),
-                          ('工具栏', Icons.view_week_outlined)
+                          ('控制布局', Icons.gamepad_outlined),
                         ],
                         [('进阶手势', Icons.tune), ('恢复默认', Icons.restore)]
                       ])
@@ -863,12 +492,6 @@ class RemotePreferencesPage extends StatelessWidget {
                                                 children: [
                                                   Text(
                                                       switch (entry.$1) {
-                                                        '工具栏' => pad.compact
-                                                            ? '紧凑'
-                                                            : '标准',
-                                                        '控制键' => pad.enabled
-                                                            ? '开启'
-                                                            : '关闭',
                                                         '画面与显示' =>
                                                           '留边 ${pad.keyboardMargin} dp',
                                                         _ => ''
@@ -881,7 +504,9 @@ class RemotePreferencesPage extends StatelessWidget {
                                                       size: 18)
                                                 ]),
                                             onTap: () {
-                                              if (entry.$1 == '键盘与输入') {
+                                              if (entry.$1 == '控制布局') {
+                                                showSessionControls(row, null);
+                                              } else if (entry.$1 == '键盘与输入') {
                                                 showKeyboardInputSettings(row);
                                               } else {
                                                 Navigator.push(

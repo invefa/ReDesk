@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'control_pad_settings.dart';
 import 'gesture_model.dart';
-import 'toolbar_settings.dart';
 import 'pointer_follow_settings.dart';
 
 class OperationPreferences {
@@ -16,7 +15,6 @@ class OperationPreferences {
     _read = read;
     _write = write;
     ControlPadSettings.instance.configureStorage(reader: value, writer: save);
-    ToolbarSettings.instance.configureStorage(reader: value, writer: save);
     TouchGestureSettings.instance.configureStorage(reader: value, writer: save);
     PointerFollowSettings.instance
         .configureStorage(reader: value, writer: save);
@@ -25,7 +23,6 @@ class OperationPreferences {
 
   void reload() {
     ControlPadSettings.instance.reloadPreferences();
-    ToolbarSettings.instance.load();
     TouchGestureSettings.instance.load();
     PointerFollowSettings.instance.load();
   }
@@ -85,9 +82,6 @@ class OperationPreferences {
     ControlPadSettings()
       ..configureStorage(reader: capture, writer: ignore)
       ..load();
-    ToolbarSettings()
-      ..configureStorage(reader: capture, writer: ignore)
-      ..load();
     TouchGestureSettings()
       ..configureStorage(reader: capture, writer: ignore)
       ..load();
@@ -116,37 +110,11 @@ class OperationPreferences {
       throw const FormatException();
     final next = Map<String, String>.from(data['options']);
     final old = snapshot();
-    final custom = jsonDecode(
-            next['pad-custom']?.isNotEmpty == true ? next['pad-custom']! : '{}')
-        as Map;
-    if (custom.length > 128 || next.isEmpty) throw const FormatException();
-    for (final id in custom.keys) {
-      if ((int.tryParse(id) ?? 0) < 6 ||
-          !ControlPadSettings.validCommand(custom[id]))
-        throw const FormatException();
-      for (final prefix in [
-        'pad-button-position-',
-        'pad-landscape-position-'
-      ]) {
-        old.putIfAbsent(prefix + id, () => _read(prefix + id));
-      }
-    }
+    if (next.isEmpty) throw const FormatException();
     for (final e in next.entries) {
       if (!old.containsKey(e.key)) throw const FormatException();
       if (e.value.isEmpty) continue;
-      if (e.key.startsWith('pad-command-') &&
-          !ControlPadSettings.validCommand(e.value))
-        throw const FormatException();
-      if (e.key.startsWith('pad-button-position-') ||
-          e.key.startsWith('pad-landscape-position-') ||
-          e.key.startsWith('toolbar-point-')) {
-        final parts = e.value.split(',');
-        if (parts.length != 2 ||
-            parts.any((v) {
-              final n = double.tryParse(v);
-              return n == null || !n.isFinite || n < 0 || n > 1;
-            })) throw const FormatException();
-      }
+      if (e.key == 'control-layout') ControlLayout.decode(e.value);
       if (e.key == 'pad-keys') {
         final keys = jsonDecode(e.value);
         if (keys is! List ||

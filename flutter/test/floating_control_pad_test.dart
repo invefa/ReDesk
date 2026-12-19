@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:ui' as ui;
@@ -75,11 +76,81 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('preset can collapse, reopen and dispatch from a panel',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    final actions = <String>[];
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(
+          ffi: ffi,
+          settings: settings,
+          available: (k) => k != 'android',
+          onAction: (k, _) => actions.add(k))
+    ]))));
+    await tester.pumpAndSettle();
+    for (final size in [const Size(390, 800), const Size(800, 390)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.logout_rounded), findsNothing);
+      await tester.tap(find.byIcon(Icons.widgets_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.desktop_windows_outlined));
+      await tester.pumpAndSettle();
+      expect(actions.last, 'display');
+    }
+    await settings.saveLayout(ControlLayout());
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.logout_rounded), findsNothing);
+    expect((ffi.cursorModel as _Cursor).rects, isEmpty);
+  });
+  testWidgets('layout editor clears, restores and opens panel settings',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => showSessionControls(ctx, null),
+                    child: const Text('open'))))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('open');
+    await tap('预设');
+    await tap('清空布局');
+    await tap('确认');
+    expect(pad.layout.keys, isEmpty);
+    await tap('恢复默认布局');
+    await tap('确认');
+    await tap('布局');
+    await tap('工具栏');
+    await tap('排列与行为');
+    expect(find.text('方向'), findsOneWidget);
+    await tap('外观');
+    expect(find.text('按键大小'), findsOneWidget);
+    tester.view.physicalSize = const Size(740, 320);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write);
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     await settings.setButtonSize(53);
     settings.load();
     expect(settings.buttonSize, 53);
@@ -105,13 +176,15 @@ void main() {
         }
       }
     }
-    await settings.updateStyle('0', {'size': 47, 'label': '保存'});
+    final layout = settings.layout.copy();
+    layout.key(0).style = {'size': 47, 'label': '保存'};
+    await settings.saveLayout(layout);
     settings.load();
     await tester.pumpAndSettle();
     expect(settings.diameter(0), 47);
     expect(find.text('保存'), findsOneWidget);
     await settings.restoreDefaults();
-    expect(settings.diameter(0), 40);
+    expect(settings.layout.panels.single.name, '工具栏');
     expect(settings.buttonSize, 40);
   });
   testWidgets('control pad buttons send clicks, wheel and drag lock',
@@ -119,9 +192,9 @@ void main() {
     final store = _Store();
     final settings = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write);
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     await settings.restoreDefaults();
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     final ffi = _Ffi();
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
@@ -175,7 +248,7 @@ void main() {
     final store = _Store();
     final settings = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write);
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     final ffi = _Ffi();
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
@@ -191,7 +264,7 @@ void main() {
     expect(find.byKey(const ValueKey('mouse-left')), findsOneWidget);
     await settings.setLocked(false);
     await tester.pump();
-    final otherBefore = settings.buttonPositionAt(1);
+    final otherBefore = settings.savedPosition(1, false);
     final before = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
     await tester.dragFrom(
         tester.getCenter(find.byKey(const ValueKey('mouse-left'))),
@@ -200,9 +273,9 @@ void main() {
     final after = tester.getTopLeft(find.byKey(const ValueKey('mouse-left')));
     expect(after.dx, lessThan(before.dx));
     expect(after.dy, greaterThan(before.dy));
-    expect(settings.buttonPositionAt(0).dx, lessThan(1));
-    expect(settings.buttonPositionAt(1), otherBefore);
-    expect(store.values.containsKey('pad-button-position-0'), isTrue);
+    expect(settings.savedPosition(0, false)!.dx, lessThan(1));
+    expect(settings.savedPosition(1, false), otherBefore);
+    expect(store.values.containsKey('control-layout'), isTrue);
     await settings.restoreDefaults();
     await tester.pumpWidget(const SizedBox());
   });
@@ -210,7 +283,7 @@ void main() {
   testWidgets('control pad button does not leak taps to the canvas below',
       (tester) async {
     final settings = ControlPadSettings();
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     final ffi = _Ffi();
     var canvasPointerDown = 0;
     tester.view.physicalSize = const Size(400, 800);
@@ -246,7 +319,7 @@ void main() {
     final store = _Store();
     final settings = ControlPadSettings()
       ..configureStorage(reader: store.read, writer: store.write);
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     await settings.setButtonPosition(0, 0.8, 0.45);
     await settings.setButtonPosition(1, 0.8, 0.45);
     final ffi = _Ffi();
@@ -292,7 +365,7 @@ void main() {
     await tester.pump();
     await tester.dragFrom(tester.getCenter(left), const Offset(-140, 0));
     await tester.pumpAndSettle();
-    expect(store.values.containsKey('pad-landscape-position-0'), isTrue);
+    expect(store.values.containsKey('control-layout'), isTrue);
     tester.view.physicalSize = const Size(360, 780);
     await tester.pumpAndSettle();
     expect(tester.getCenter(left), initial);
@@ -302,7 +375,7 @@ void main() {
   testWidgets('independent floating buttons leave the canvas pixels unchanged',
       (tester) async {
     final settings = ControlPadSettings();
-    await settings.setEnabled(true);
+    await settings.saveLayout(ControlLayout()..addMouse());
     final ffi = _Ffi();
     final boundaryKey = GlobalKey();
     tester.view.physicalSize = const Size(400, 800);
