@@ -4,6 +4,24 @@ import '../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 // Preserve the command names already stored in keyboard and control layouts.
 const sessionActions =
     <String, ({String id, String label, IconData icon, String group})>{
+  'session:keyboard': (
+    id: 'mobile_keyboard',
+    label: '切换键盘',
+    icon: Icons.keyboard_outlined,
+    group: '工具栏'
+  ),
+  'session:panel': (
+    id: 'mobile_panel',
+    label: '切换扩展键盘',
+    icon: Icons.keyboard_alt_outlined,
+    group: '工具栏'
+  ),
+  'session:nextLayout': (
+    id: 'mobile_layout',
+    label: '切换键盘布局',
+    icon: Icons.swap_horiz,
+    group: '工具栏'
+  ),
   'chat': (
     id: kShortcutActionToggleChat,
     label: '聊天',

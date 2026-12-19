@@ -1,3 +1,4 @@
+import '../ui/menu.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import '../ui/toolbar_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
@@ -285,6 +286,17 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                     if (mounted) setState(() {});
                   })
             ]),
+          if (widget.section == '鼠标与触控')
+            SettingsSection(tiles: [
+              SettingsTile(
+                  title: const Text('进阶手势'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onPressed: (ctx) => Navigator.push(
+                      ctx,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              const TouchGestureSettingsPage(section: '进阶手势'))))
+            ]),
           if (widget.section == null || widget.section == '鼠标与触控')
             SettingsSection(
               title: Text(translateGesture('Scrolling')),
@@ -492,16 +504,31 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                             await controlPad.updateStyle('axis', v);
                             if (mounted) setState(() {});
                           })),
-                for (final entry in const {
-                  'fixed': '固定工具栏边框',
-                  'float': '悬浮工具栏边框',
+                for (final entry in {
+                  if (toolbar.floatingToolbar)
+                    'float': '悬浮工具栏边框'
+                  else
+                    'fixed': '固定工具栏边框',
                   'ball': '工具球边框'
                 }.entries)
                   SettingsTile(
                       title: Text(entry.value),
-                      trailing: RdFrameChoice(entry.key,
-                          legacy: controlPad.appearance['border'] != false,
-                          onChanged: () async {
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(const {'auto': '跟随全局', 'on': '开启', 'off': '关闭'}[
+                            controlPad.appearance['border'] == false &&
+                                    rdEffects.mode(entry.key) == 'auto'
+                                ? 'off'
+                                : rdEffects.mode(entry.key)]!),
+                        const Icon(Icons.expand_more, size: 18)
+                      ]),
+                      onPressed: (ctx) async {
+                        final v = await rdAnchoredChoice(ctx,
+                            const {'auto': '跟随全局', 'on': '开启', 'off': '关闭'},
+                            selected: rdEffects.mode(entry.key));
+                        if (v == null || !mounted) return;
+                        rdEffects.set(
+                            entry.key, v == 'auto' ? null : v == 'on');
+                        setState(() {});
                         if (controlPad.appearance['border'] == false) {
                           for (final other in ['fixed', 'float', 'ball']) {
                             if (other != entry.key &&
@@ -511,7 +538,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                           await controlPad.updateStyle('border', null);
                           if (mounted) setState(() {});
                         }
-                      })),
+                      }),
                 for (final e in const {'fade': '指针经过时淡化'}.entries)
                   SettingsTile.switchTile(
                       title: Text(e.value),

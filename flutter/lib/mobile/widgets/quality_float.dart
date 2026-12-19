@@ -31,7 +31,7 @@ mixin class MonitorOptions {
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
-  void settings(BuildContext context) {
+  void settings(BuildContext context, {Widget? defaults}) {
     rdSheet<void>(
         context: context,
         builder: (ctx) => SafeArea(
@@ -47,6 +47,7 @@ mixin class MonitorOptions {
                                 child: Text('连接监测', style: RdStyle.panelTitle)),
                             CloseButton()
                           ]),
+                          if (defaults != null) defaults,
                           ListTile(
                               title: const Text('窗口边框'),
                               trailing: RdFrameChoice('quality')),
@@ -122,17 +123,10 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           }
           if (size.width < 48 || size.height < 48)
             return const SizedBox.shrink();
-          final columns = compact
-              ? ((size.width - 16) / 104)
-                  .floor()
-                  .clamp(1, rows.length.clamp(1, 3))
-              : 1;
-          final width =
-              (size.width - 16).clamp(32.0, compact ? columns * 104.0 : 184.0);
-          final height = (compact
-                  ? 8.0 + 24 * (rows.length / columns).ceil()
-                  : 34.0 + rows.length * 21)
-              .clamp(32.0, size.height - 16);
+          final width = (size.width - 16).clamp(32.0, compact ? 126.0 : 164.0);
+          final height =
+              (compact ? 8.0 + rows.length * 15 : 34.0 + rows.length * 21)
+                  .clamp(32.0, size.height - 16);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
           double fraction(int i, double fallback) =>
@@ -181,14 +175,14 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                     ? Colors.white24
                                     : Colors.transparent)),
                         child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 9),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 6 : 9),
                             child: compact
-                                ? GridView(
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                            crossAxisCount: columns,
-                                            mainAxisExtent: 24),
-                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                ? ListView(
+                                    primary: false,
+                                    itemExtent: 15,
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 4),
                                     children: [
                                         for (final i in rows)
                                           metric(i, values[i])
@@ -254,45 +248,55 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                 ? 'ms'
                 : '');
     final number = match?.group(1)?.trim() ?? value;
-    const digits = TextStyle(
-        fontSize: 12,
-        color: Colors.white,
-        fontFeatures: [FontFeature.tabularFigures()]);
-    const muted = TextStyle(fontSize: 11, color: Colors.white70);
-    if (compact)
-      return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                  unit.isEmpty ? labels[i] + ' ' + number : '$number $unit',
-                  style: digits)));
+    final n = double.tryParse(number);
+    Color color = Colors.white;
+    if (n != null && i == 0) {
+      color = n < 60
+          ? const Color(0xff79dfb6)
+          : n < 130
+              ? const Color(0xffffcb70)
+              : const Color(0xffff918b);
+    }
+    if (n != null && i == 1) {
+      color = n >= 30
+          ? const Color(0xff79dfb6)
+          : n >= 15
+              ? const Color(0xffffcb70)
+              : const Color(0xffff918b);
+    }
+    if (i == 2 || i == 4) color = const Color(0xff98ccff);
+    final digits = TextStyle(
+        fontSize: compact ? 10 : 12,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()]);
+    final muted = TextStyle(fontSize: compact ? 10 : 11, color: Colors.white70);
+    final numeric = [0, 1, 2, 4].contains(i);
     return SizedBox(
-        height: 21,
+        height: compact ? 15 : 21,
         child: Row(children: [
-          Flexible(
-              flex: 4,
-              child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(labels[i],
-                      style: muted,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis))),
           Expanded(
-              flex: unit.isEmpty ? 8 : 5,
+              flex: 4,
               child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
+                  alignment: Alignment.centerLeft,
+                  child: Text(labels[i], style: muted))),
+          Expanded(
+              flex: numeric ? 3 : 6,
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment:
+                      numeric ? Alignment.centerRight : Alignment.centerLeft,
                   child: Text(number, style: digits))),
-          if (unit.isNotEmpty)
+          if (numeric)
             Expanded(
                 flex: 3,
                 child: Padding(
-                    padding: const EdgeInsets.only(left: 5),
+                    padding: const EdgeInsets.only(left: 3),
                     child: FittedBox(
-                        alignment: Alignment.centerLeft,
                         fit: BoxFit.scaleDown,
-                        child: Text(unit, style: muted))))
+                        alignment: Alignment.centerLeft,
+                        child: Text(i == 4 && unit.isEmpty ? 'kb' : unit,
+                            style: muted))))
         ]));
   }
 }

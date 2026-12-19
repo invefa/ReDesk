@@ -181,6 +181,20 @@ void runMainApp(bool startService) async {
 
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
+  if (isAndroid && !isOptionFixed(kOptionVideoSaveDirectory) &&
+      bind.mainGetLocalOption(key: kOptionVideoSaveDirectory).isEmpty) {
+    final previous = bind.mainVideoSaveDirectory(root: false);
+    const suffix = '/RustDesk/ScreenRecord';
+    if (previous.endsWith(suffix)) {
+      final path = previous.substring(0, previous.length - suffix.length) + '/ReDesk/ScreenRecord';
+      try {
+        await Directory(path).create(recursive: true);
+        await bind.mainSetLocalOption(key: kOptionVideoSaveDirectory, value: path);
+      } on FileSystemException catch (error) {
+        debugPrint('Recording directory unavailable: '+error.message);
+      }
+    }
+  }
   if(isMobile) rdEffects.configure(bind.mainGetLocalOption(key:'redesk-ui-effects'),(v)=>bind.mainSetLocalOption(key:'redesk-ui-effects',value:v));
   OperationPreferences.instance.configure((key)=>bind.mainGetLocalOption(key:key),(key,value)=>bind.mainSetLocalOption(key:key,value:value));
   checkUpdate();

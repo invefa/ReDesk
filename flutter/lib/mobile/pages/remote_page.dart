@@ -124,6 +124,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   final _chatKey = GlobalKey();
   final _pad = ControlPadSettings.instance;
+  final _panelKey = GlobalKey<_KeyHelpToolsState>();
   final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
   void _panelChanged(EdgeInsets height) {
     if (mounted) _panelHeight.value = height;
@@ -273,6 +274,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         // Mobile has no DesktopTabController, so tab-switch shortcuts will
         // log a no-handler debug line if a user binds one.
         registerSessionShortcutActions(gFFI);
+        gFFI.shortcutModel.register('mobile_keyboard', () {
+          if (mounted) openKeyboard();
+        });
+        gFFI.shortcutModel.register('mobile_panel', () {
+          if (mounted) openKeyboard(panelOnly: true);
+        });
+        gFFI.shortcutModel.register('mobile_layout', () {
+          if (!mounted) return;
+          final data = panelData(_pad);
+          final slot = panelSlot(
+              data, MediaQuery.orientationOf(context) == Orientation.landscape);
+          data[slot] = (data[slot] + 1) % data['profiles'].length;
+          _pad.saveLayouts(data);
+          showToast(data['profiles'][data[slot]]['name']);
+        });
         gFFI.shortcutModel.register(kShortcutActionToggleToolbar, () {
           if (!mounted) return;
           _updateToolbar(() {
@@ -573,7 +589,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     inputModel.inputKey(char);
   }
 
-  void openKeyboard() {
+  void openKeyboard({bool panelOnly = false}) {
+    if (!panelOnly && keyboardVisibilityController.isVisible && _showEdit) {
+      _timer?.cancel();
+      _mobileFocusNode.unfocus();
+      _updateToolbar(() => _showEdit = false);
+      return;
+    }
     final allowWaylandKeyboard =
         mainGetPeerBoolOptionSync(widget.id, kPeerOptionAllowWaylandKeyboard);
     if (shouldShowWaylandKeyboardPrompt(
@@ -587,17 +609,25 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         connectionId: sessionId.toString(),
         ffi: gFFI,
         onEnable: () async {
-          _openKeyboardUnlocked();
+          _openKeyboardUnlocked(panelOnly: panelOnly);
         },
       );
       return;
     }
-    _openKeyboardUnlocked();
+    _openKeyboardUnlocked(panelOnly: panelOnly);
   }
 
-  void _openKeyboardUnlocked({bool forceIme = false}) {
+  void _openKeyboardUnlocked({bool forceIme = false, bool panelOnly = false}) {
     inputModel.keyboardInputAllowed = true;
-    if (!forceIme && _pad.keyboardMode == 'panel') {
+    if (panelOnly && _panelKey.currentState != null) {
+      final state = _panelKey.currentState!;
+      if (state.visible) {
+        state.toggleCollapsed();
+        return;
+      }
+      state.collapsed = false;
+    }
+    if (panelOnly || (!forceIme && _pad.keyboardMode == 'panel')) {
       _updateToolbar(() => _showGestureHelp = !_showGestureHelp);
       return;
     }
@@ -1307,6 +1337,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   final chatKeyboardRequested =
                       gFFI.chatModel.softKeyboardRequested.value;
                   return KeyHelpTools(
+                      key: _panelKey,
                       onHeight: _panelChanged,
                       onIme: () => _openKeyboardUnlocked(forceIme: true),
                       keyboardIsVisible:
@@ -1768,7 +1799,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
 class KeyHelpTools extends StatefulWidget {
   const KeyHelpTools(
-      {required this.keyboardIsVisible,
+      {super.key,
+      required this.keyboardIsVisible,
       required this.showGestureHelp,
       required this.onHeight,
       required this.onIme});
@@ -1792,6 +1824,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
   final locked = <String>{};
   final last = <String, DateTime>{};
   bool collapsed = false, pinned = false;
+  void toggleCollapsed() => setState(() => collapsed = !collapsed);
   Offset position = const Offset(12, 12);
   InputModel get input => gFFI.inputModel;
   @override

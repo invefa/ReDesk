@@ -1,4 +1,4 @@
-import '../ui/menu.dart';
+import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
 import '../../models/platform_model.dart';
@@ -99,14 +99,44 @@ class _PhysicalKeyboardHintBanner extends StatelessWidget {
 }
 
 Future<void> showKeyboardInputSettings(BuildContext context) async {
-  final choice = await rdAnchoredChoice(context, {
-    'panel': '扩展键盘与输入方式',
-    if (!bind.isDisableSettings()) 'external': '外接键盘快捷键'
-  });
-  if (!context.mounted) return;
-  if (choice == 'panel')
-    await showKeyboardEditor(context, ControlPadSettings.instance);
-  if (choice == 'external')
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => const MobileKeyboardShortcutsPage()));
+  final pad = ControlPadSettings.instance;
+  await Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (ctx) => Scaffold(
+              appBar: AppBar(title: const Text('键盘与输入')),
+              body: ListenableBuilder(
+                  listenable: pad,
+                  builder: (_, __) => ListView(children: [
+                        RdSection('输入方式', [
+                          ListTile(
+                              title: const Text('默认键盘'),
+                              trailing: RdSelect(
+                                  value: pad.keyboardMode,
+                                  options: const {
+                                    'both': '组合输入',
+                                    'ime': '仅系统键盘',
+                                    'panel': '仅扩展键盘'
+                                  },
+                                  onChanged: pad.setKeyboardMode))
+                        ]),
+                        RdSection('扩展键盘', [
+                          RdTile(Icons.keyboard_outlined, '扩展键盘布局',
+                              () => showKeyboardEditor(ctx, pad)),
+                          const ListTile(
+                              title: Text('面板边框'),
+                              trailing: RdFrameChoice('keyboard'))
+                        ]),
+                        if (!bind.isDisableSettings())
+                          RdSection('外接键盘', [
+                            RdTile(
+                                Icons.keyboard_command_key,
+                                '外接键盘快捷键',
+                                () => Navigator.push(
+                                    ctx,
+                                    MaterialPageRoute(
+                                        builder: (_) =>
+                                            const MobileKeyboardShortcutsPage())))
+                          ])
+                      ])))));
 }

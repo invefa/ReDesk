@@ -330,20 +330,53 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         () => remote('画面与显示')),
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
-                    Builder(builder:(row)=>RdTile(Icons.keyboard_outlined, '键盘与输入',
-                        () => showKeyboardInputSettings(row))),
+                    Builder(
+                        builder: (row) => RdTile(Icons.keyboard_outlined,
+                            '键盘与输入', () => showKeyboardInputSettings(row))),
                     RdTile(Icons.gamepad_outlined, '控制键',
                         () => showSessionControls(context, null),
                         value: pad.enabled ? '开启' : '关闭'),
                     RdTile(Icons.view_week_outlined, '工具栏', () => remote('工具栏'),
                         value: pad.compact ? '紧凑' : '标准'),
-                    RdTile(Icons.monitor_heart_outlined,'连接监测',()=>MonitorOptions().settings(context)),
-                    RdTile(Icons.tune, '进阶手势', () => remote('进阶手势'))
+                    RdTile(Icons.display_settings, '新连接默认设置',
+                        () => open('新连接默认设置'))
                   ]),
+                RdSection('会话', [
+                  if (!incomingOnly)
+                    RdTile(
+                        Icons.monitor_heart_outlined,
+                        '连接监测',
+                        () => MonitorOptions().settings(context,
+                            defaults: StatefulBuilder(
+                                builder: (ctx, update) => RdSwitchTile(
+                                    title: const Text('新连接默认显示'),
+                                    value: getOtherDefaultSettingOption(
+                                            kOptionShowQualityMonitor) ==
+                                        'Y',
+                                    onChanged: isOtherDefaultSettingReadOnly(
+                                            kOptionShowQualityMonitor)
+                                        ? null
+                                        : (v) async {
+                                            await setOtherDefaultSettingOption(
+                                                kOptionShowQualityMonitor,
+                                                v ? 'Y' : defaultOptionNo);
+                                            if (ctx.mounted) update(() {});
+                                          })))),
+                  if (isAndroid)
+                    RdTile(Icons.video_settings, '会话录制', () => open('会话录制'))
+                ]),
                 RdSection('应用', [
-                  RdTile(Icons.animation, '外观与动效', () => Navigator.push(context, MaterialPageRoute(builder: (_) => AppearancePage(onTheme:()=>showThemeSettings(gFFI.dialogManager))))),
-                  RdTile(Icons.translate, '语言', () => showLanguageSettings(gFFI.dialogManager)),
-                  RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
+                  RdTile(
+                      Icons.animation,
+                      '外观与动效',
+                      () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => AppearancePage(
+                                  onTheme: () =>
+                                      showThemeSettings(gFFI.dialogManager))))),
+                  RdTile(Icons.translate, '语言',
+                      () => showLanguageSettings(gFFI.dialogManager)),
                   if (kDebugMode)
                     RdTile(
                         Icons.widgets_outlined,
@@ -1051,7 +1084,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 },
               ),
           ]),
-        if (show('显示与录制') && !incomingOnly)
+        if (show('新连接默认设置') && !incomingOnly)
           SettingsSection(tiles: [
             if (!incomingOnly)
               SettingsTile.switchTile(
@@ -1067,7 +1100,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 },
               ),
           ]),
-        if (isAndroid && show('显示与录制'))
+        if (isAndroid && show('新连接默认设置'))
           SettingsSection(title: Text(translate('Hardware Codec')), tiles: [
             SettingsTile.switchTile(
               title: Text(translate('Enable hardware codec')),
@@ -1084,7 +1117,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     },
             ),
           ]),
-        if (isAndroid && show('显示与录制'))
+        if (isAndroid && show('会话录制'))
           SettingsSection(
             title: Text(translate("Recording")),
             tiles: [
@@ -1151,7 +1184,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             title: Text(translate("Share screen")),
             tiles: shareScreenTiles,
           ),
-        if (show('显示与录制') && !bind.isIncomingOnly()) defaultDisplaySection(),
+        if (show('新连接默认设置') && !bind.isIncomingOnly()) defaultDisplaySection(),
         if (show('安全与被控') &&
             isAndroid &&
             !disabledSettings &&
@@ -1446,8 +1479,10 @@ class __DisplayPageState extends State<_DisplayPage> {
         ),
         SettingsSection(
           title: Text(translate('Other Default Options')),
-          tiles:
-              otherDefaultSettings().map((e) => otherRow(e.$1, e.$2)).toList(),
+          tiles: otherDefaultSettings()
+              .where((e) => e.$2 != kOptionShowQualityMonitor)
+              .map((e) => otherRow(e.$1, e.$2))
+              .toList(),
         ),
       ]),
     );

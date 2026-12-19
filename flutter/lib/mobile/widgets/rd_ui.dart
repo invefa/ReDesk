@@ -349,16 +349,22 @@ Future<T?> rdSheet<T>(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
-            child: kind == RdSheetKind.quick
-                ? Builder(builder: builder)
-                : SizedBox(
-                    height: MediaQuery.sizeOf(ctx).height *
-                        (MediaQuery.orientationOf(ctx) == Orientation.landscape
-                            ? .94
-                            : kind == RdSheetKind.editor
-                                ? .83
-                                : .76),
-                    child: Builder(builder: builder))));
+            child: Padding(
+                padding: EdgeInsets.symmetric(
+                    vertical:
+                        MediaQuery.orientationOf(ctx) == Orientation.landscape
+                            ? 4
+                            : 8),
+                child: kind == RdSheetKind.quick
+                    ? Builder(builder: builder)
+                    : SizedBox(
+                        height: MediaQuery.sizeOf(ctx).height *
+                            (MediaQuery.orientationOf(ctx) == Orientation.landscape
+                                ? .94
+                                : kind == RdSheetKind.editor
+                                    ? .83
+                                    : .76),
+                        child: Builder(builder: builder)))));
 
 class RdFrameChoice extends StatelessWidget {
   const RdFrameChoice(this.id, {super.key, this.legacy = true, this.onChanged});
