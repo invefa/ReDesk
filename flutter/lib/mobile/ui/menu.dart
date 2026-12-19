@@ -11,10 +11,18 @@ class RdMenu {
 
   static PopupMenuItem<String> option(
       BuildContext context, String value, String label,
-      {bool? checked, IconData? icon, bool danger = false}) {
+      {bool? checked,
+      IconData? icon,
+      bool danger = false,
+      bool enabled = true}) {
     final colors = Theme.of(context).colorScheme;
-    final color = danger ? colors.error : colors.onSurface;
+    final color = !enabled
+        ? Theme.of(context).disabledColor
+        : danger
+            ? colors.error
+            : colors.onSurface;
     return PopupMenuItem<String>(
+        enabled: enabled,
         value: value,
         height: RdStyle.menuHeight,
         padding: RdStyle.menuPadding,
@@ -37,7 +45,7 @@ class RdMenu {
                     width: 18,
                     child: checked
                         ? Icon(Icons.check,
-                            size: 18, color: colors.primary)
+                            size: 18, color: enabled ? colors.primary : color)
                         : null)
               ]
             ])));

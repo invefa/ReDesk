@@ -110,10 +110,11 @@ class _PeerCardState extends State<_PeerCard>
               style:
                   const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text(info,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: muted, fontSize: 12)),
+          if (info.isNotEmpty)
+            Text(info,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: muted, fontSize: 12)),
           const SizedBox(height: 4),
           Row(children: [
             getOnline(5, peer.online),
@@ -121,7 +122,9 @@ class _PeerCardState extends State<_PeerCard>
                 child: Text(
                     _showNote(peer)
                         ? peer.note
-                        : (Localizations.localeOf(context).languageCode == 'zh' ? (peer.online ? '在线' : '离线') : translate(peer.online ? 'Online' : 'Offline')),
+                        : (Localizations.localeOf(context).languageCode == 'zh'
+                            ? (peer.online ? '在线' : '离线')
+                            : translate(peer.online ? 'Online' : 'Offline')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: muted, fontSize: 12))),
@@ -611,9 +614,7 @@ class _PeerCardState extends State<_PeerCard>
     await mod_menu.showMenu(
       context: context,
       position: _menuPos,
-      shape: isMobile
-          ? Theme.of(context).popupMenuTheme.shape
-          : null,
+      shape: isMobile ? Theme.of(context).popupMenuTheme.shape : null,
       items: await super.widget.popupMenuEntryBuilder(context),
       elevation: isMobile ? 5 : 8,
     );
@@ -644,7 +645,8 @@ abstract class BasePeerCard extends StatelessWidget {
     if (!isMobile) return card;
     // The menu route captures this theme for both the row and its action.
     return TextButtonTheme(
-      data: TextButtonThemeData(style: TextButton.styleFrom(
+      data: TextButtonThemeData(
+          style: TextButton.styleFrom(
         minimumSize: const Size(0, 38),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -673,6 +675,73 @@ abstract class BasePeerCard extends StatelessWidget {
   Future<List<MenuEntryBase<String>>> _buildConnectionMenuItems(
       BuildContext context) async {
     final List<MenuEntryBase<String>> menuItems = [
+      if (isMobile)
+        MenuEntryButton<String>(
+            childBuilder: (style) => Text('设备详情', style: style),
+            padding: menuPadding,
+            proc: () => showModalBottomSheet<void>(
+                context: context,
+                useSafeArea: true,
+                showDragHandle: true,
+                builder: (sheet) => SafeArea(
+                    top: false,
+                    child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                        children: [
+                          Row(children: [
+                            CustomPaint(
+                                size: const Size(54, 44),
+                                painter:
+                                    _DevicePainter(peer.platform, peer.online)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                                child: Text(
+                                    peer.alias.isNotEmpty
+                                        ? peer.alias
+                                        : peer.hostname.isNotEmpty
+                                            ? peer.hostname
+                                            : formatID(peer.id),
+                                    style:
+                                        Theme.of(sheet).textTheme.titleMedium)),
+                            CloseButton()
+                          ]),
+                          ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('设备 ID'),
+                              subtitle: SelectableText(formatID(peer.id)),
+                              trailing: IconButton(
+                                  tooltip: '复制设备 ID',
+                                  icon:
+                                      const Icon(Icons.copy_outlined, size: 19),
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                        ClipboardData(text: peer.id));
+                                    if (sheet.mounted)
+                                      showToast(translate('Copied'));
+                                  })),
+                          for (final field in [
+                            ('操作系统', peer.platform),
+                            ('主机名', peer.hostname),
+                            if (bind.mainGetBuildinOption(
+                                    key: kHideUsernameOnCard) !=
+                                'Y')
+                              ('用户名', peer.username),
+                            ('备注', peer.note)
+                          ])
+                            if (field.$2.isNotEmpty)
+                              ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  title: Text(field.$1),
+                                  subtitle: SelectableText(field.$2)),
+                          FilledButton(
+                              onPressed: () {
+                                Navigator.pop(sheet);
+                                connectInPeerTab(context, peer, tab);
+                              },
+                              child: const Text('连接设备'))
+                        ])))),
       _connectAction(context),
       _transferFileAction(context),
       if (!isViewCameraMenuHidden()) _viewCameraAction(context),

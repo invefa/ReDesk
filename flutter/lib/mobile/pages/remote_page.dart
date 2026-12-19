@@ -1451,8 +1451,72 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     ];
   }
 
+  void _connectionInfo() {
+    final monitor = gFFI.qualityMonitorModel;
+    rdSheet<void>(
+        context: context,
+        builder: (ctx) => SafeArea(
+            top: false,
+            child: ListenableBuilder(
+                listenable: Listenable.merge([monitor, gFFI.ffiModel]),
+                builder: (context, _) {
+                  final data = monitor.data;
+                  final peer = gFFI.ffiModel;
+                  final rect = peer.rect;
+                  return ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                      children: [
+                        Row(children: [
+                          const Expanded(
+                              child: Text('连接信息', style: RdStyle.panelTitle)),
+                          CloseButton()
+                        ]),
+                        for (final row in [
+                          (
+                            '连接方式',
+                            peer.direct == null
+                                ? null
+                                : peer.direct!
+                                    ? '直连'
+                                    : '中继'
+                          ),
+                          ('传输协议', peer.cachedPeerData.streamType),
+                          (
+                            '延迟',
+                            data.delay == null ? null : '${data.delay} ms'
+                          ),
+                          ('帧率', data.fps),
+                          (
+                            '画面分辨率',
+                            rect == null
+                                ? null
+                                : '${rect.width.round()} × ${rect.height.round()}'
+                          ),
+                          ('编码', data.codecFormat),
+                          ('接收速率', data.speed)
+                        ])
+                          Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              child: Row(children: [
+                                Text(row.$1),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: Text(
+                                        row.$2?.isNotEmpty == true
+                                            ? row.$2!
+                                            : '—',
+                                        textAlign: TextAlign.end))
+                              ]))
+                      ]);
+                })));
+  }
+
   void showActions(String id) async {
-    final mobileActionMenus = _getMobileActionMenus();
+    final mobileActionMenus = [
+      TTextMenu(child: const Text('连接信息'), onPressed: _connectionInfo),
+      ..._getMobileActionMenus()
+    ];
     final menus = toolbarControls(context, id, gFFI);
 
     final List<PopupMenuEntry<int>> more = [

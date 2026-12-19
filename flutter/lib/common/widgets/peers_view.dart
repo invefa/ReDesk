@@ -239,6 +239,22 @@ class _PeersViewState extends State<_PeersView>
           if (!isMobile ||
               gFFI.peerTabModel.currentTab == widget.peerTabIndex.index)
             gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+          if (isMobile) {
+            final state = switch (widget.peers.loadEvent) {
+              LoadEvent.favorite => (
+                  Icons.star_border_rounded,
+                  '还没有收藏的设备',
+                  '在设备的更多菜单中添加收藏'
+                ),
+              LoadEvent.lan => (
+                  Icons.radar_rounded,
+                  '尚未发现设备',
+                  '请检查两台设备是否在同一局域网'
+                ),
+              _ => (Icons.devices_outlined, '暂无设备', '点击右上角加号，输入对端 ID 或地址')
+            };
+            return _message(state.$1, state.$2, state.$3);
+          }
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -267,6 +283,25 @@ class _PeersViewState extends State<_PeersView>
     );
   }
 
+  Widget _message(IconData icon, String title, String hint, {Widget? action}) {
+    final theme = Theme.of(context);
+    return Center(
+        child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, color: theme.colorScheme.primary, size: 34),
+              const SizedBox(height: 12),
+              Text(title,
+                  style: theme.textTheme.titleSmall,
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 5),
+              Text(hint,
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center),
+              if (action != null) action
+            ])));
+  }
+
   onVisibilityChanged(VisibilityInfo info) {
     final peerId = _peerId((info.key as ValueKey).value);
     if (info.visibleFraction > 0.00001) {
@@ -290,12 +325,26 @@ class _PeersViewState extends State<_PeersView>
           : filters[1].value;
       return FutureBuilder<List<Peer>>(
         builder: (context, snapshot) {
+          if (isMobile && snapshot.hasError) {
+            return _message(Icons.sync_problem, '设备列表加载失败', '请重新加载设备列表',
+                action: TextButton(
+                    onPressed: () => setState(() {}), child: const Text('重试')));
+          }
           if (snapshot.hasData) {
             var peers = snapshot.data!;
             if (peers.length > 1000) peers = peers.sublist(0, 1000);
             if (!isMobile ||
                 gFFI.peerTabModel.currentTab == widget.peerTabIndex.index)
               gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
+            if (isMobile && peers.isEmpty && peerSearchText.value.isNotEmpty) {
+              return _message(Icons.search_off, '没有匹配的设备', '试试设备名称或 ID 的一部分',
+                  action: TextButton(
+                      onPressed: () {
+                        peerSearchTextController.clear();
+                        peerSearchText.value = '';
+                      },
+                      child: const Text('清除搜索')));
+            }
             buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(
                 key: ValueKey(_cardId(peer.id)),
@@ -372,7 +421,9 @@ class _PeersViewState extends State<_PeersView>
             return child;
           } else {
             return const Center(
-              child: CircularProgressIndicator(),
+              child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
             );
           }
         },

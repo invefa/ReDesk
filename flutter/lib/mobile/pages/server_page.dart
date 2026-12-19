@@ -1,3 +1,4 @@
+import '../ui/menu.dart';
 import '../widgets/rd_ui.dart';
 import 'dart:async';
 
@@ -39,146 +40,93 @@ class ServerPage extends StatefulWidget implements PageShape {
 class _DropDownAction extends StatelessWidget {
   _DropDownAction();
 
-  // should only have one action
-  final actions = [
-    PopupMenuButton<String>(
-        tooltip: "",
-        icon: const Icon(Icons.more_vert),
-        itemBuilder: (context) {
-          listTile(String text, bool checked) {
-            return ListTile(
-                title: Text(translate(text)),
-                trailing: Icon(
-                  Icons.check,
-                  color: checked ? null : Colors.transparent,
-                ));
-          }
-
-          final approveMode = gFFI.serverModel.approveMode;
-          final verificationMethod = gFFI.serverModel.verificationMethod;
-          final showPasswordOption = approveMode != 'click';
-          final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
-          final isNumericOneTimePasswordFixed =
-              isOptionFixed(kOptionAllowNumericOneTimePassword);
-          final isAllowNumericOneTimePassword =
-              gFFI.serverModel.allowNumericOneTimePassword;
-          return [
-            if (!isChangeIdDisabled())
-              PopupMenuItem(
-                enabled: gFFI.serverModel.connectStatus > 0,
-                value: "changeID",
-                child: Text(translate("Change ID")),
-              ),
-            if (!isChangeIdDisabled()) const PopupMenuDivider(),
-            PopupMenuItem(
-              value: 'AcceptSessionsViaPassword',
-              child: listTile(
-                  'Accept sessions via password', approveMode == 'password'),
-              enabled: !isApproveModeFixed,
-            ),
-            PopupMenuItem(
-              value: 'AcceptSessionsViaClick',
-              child:
-                  listTile('Accept sessions via click', approveMode == 'click'),
-              enabled: !isApproveModeFixed,
-            ),
-            PopupMenuItem(
-              value: "AcceptSessionsViaBoth",
-              child: listTile("Accept sessions via both",
-                  approveMode != 'password' && approveMode != 'click'),
-              enabled: !isApproveModeFixed,
-            ),
-            if (showPasswordOption) const PopupMenuDivider(),
-            if (showPasswordOption &&
-                verificationMethod != kUseTemporaryPassword &&
-                !isChangePermanentPasswordDisabled())
-              PopupMenuItem(
-                value: "setPermanentPassword",
-                child: Text(translate("Set permanent password")),
-              ),
-            if (showPasswordOption &&
-                verificationMethod != kUsePermanentPassword)
-              PopupMenuItem(
-                value: "setTemporaryPasswordLength",
-                child: Text(translate("One-time password length")),
-              ),
-            if (showPasswordOption &&
-                verificationMethod != kUsePermanentPassword)
-              PopupMenuItem(
-                value: "allowNumericOneTimePassword",
-                child: listTile(translate("Numeric one-time password"),
-                    isAllowNumericOneTimePassword),
-                enabled: !isNumericOneTimePasswordFixed,
-              ),
-            if (showPasswordOption) const PopupMenuDivider(),
-            if (showPasswordOption)
-              PopupMenuItem(
-                value: kUseTemporaryPassword,
-                child: listTile('Use one-time password',
-                    verificationMethod == kUseTemporaryPassword),
-              ),
-            if (showPasswordOption)
-              PopupMenuItem(
-                value: kUsePermanentPassword,
-                child: listTile('Use permanent password',
-                    verificationMethod == kUsePermanentPassword),
-              ),
-            if (showPasswordOption)
-              PopupMenuItem(
-                value: kUseBothPasswords,
-                child: listTile(
-                    'Use both passwords',
-                    verificationMethod != kUseTemporaryPassword &&
-                        verificationMethod != kUsePermanentPassword),
-              ),
-          ];
-        },
-        onSelected: (value) async {
-          if (value == "changeID") {
-            changeIdDialog();
-          } else if (value == "setPermanentPassword") {
-            setPasswordDialog();
-          } else if (value == "setTemporaryPasswordLength") {
-            setTemporaryPasswordLengthDialog(gFFI.dialogManager);
-          } else if (value == "allowNumericOneTimePassword") {
-            gFFI.serverModel.switchAllowNumericOneTimePassword();
-            gFFI.serverModel.updatePasswordModel();
-          } else if (value == kUsePermanentPassword ||
-              value == kUseTemporaryPassword ||
-              value == kUseBothPasswords) {
-            callback() {
-              bind.mainSetOption(key: kOptionVerificationMethod, value: value);
-              gFFI.serverModel.updatePasswordModel();
-            }
-
-            if (value == kUsePermanentPassword &&
-                (await bind.mainGetCommon(key: "permanent-password-set")) !=
-                    "true") {
-              if (isChangePermanentPasswordDisabled()) {
-                callback();
-                return;
-              }
-              setPasswordDialog(notEmptyCallback: callback);
-            } else {
-              callback();
-            }
-          } else if (value.startsWith("AcceptSessionsVia")) {
-            value = value.substring("AcceptSessionsVia".length);
-            if (value == "Password") {
-              gFFI.serverModel.setApproveMode('password');
-            } else if (value == "Click") {
-              gFFI.serverModel.setApproveMode('click');
-            } else {
-              gFFI.serverModel.setApproveMode(defaultOptionApproveMode);
-            }
-          }
-        })
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    return actions[0];
-  }
+  Widget build(BuildContext context) => RdMenu.button(context,
+          tooltip: '本机连接选项',
+          icon: const Icon(Icons.more_horiz_rounded), itemBuilder: (context) {
+        final server = gFFI.serverModel;
+        final mode = server.approveMode;
+        final method = server.verificationMethod;
+        final editable = !isOptionFixed(kOptionApproveMode);
+        final useTemporary = method != kUsePermanentPassword;
+        final permanent = method != kUseTemporaryPassword &&
+            !isChangePermanentPasswordDisabled();
+        PopupMenuItem<String> item(String value, String title,
+                {bool? checked, bool enabled = true}) =>
+            RdMenu.option(context, value, translate(title),
+                checked: checked, enabled: enabled);
+        return [
+          if (!isChangeIdDisabled()) ...[
+            item('changeID', 'Change ID', enabled: server.connectStatus > 0),
+            const PopupMenuDivider(height: 6)
+          ],
+          item('AcceptSessionsViaPassword', 'Accept sessions via password',
+              checked: mode == 'password', enabled: editable),
+          item('AcceptSessionsViaClick', 'Accept sessions via click',
+              checked: mode == 'click', enabled: editable),
+          item('AcceptSessionsViaBoth', 'Accept sessions via both',
+              checked: mode != 'password' && mode != 'click',
+              enabled: editable),
+          if (mode != 'click') ...[
+            if (permanent || useTemporary) const PopupMenuDivider(height: 6),
+            if (permanent)
+              item('setPermanentPassword', 'Set permanent password'),
+            if (useTemporary) ...[
+              item('setTemporaryPasswordLength', 'One-time password length'),
+              item('allowNumericOneTimePassword', 'Numeric one-time password',
+                  checked: server.allowNumericOneTimePassword,
+                  enabled: !isOptionFixed(kOptionAllowNumericOneTimePassword))
+            ],
+            const PopupMenuDivider(height: 6),
+            item(kUseTemporaryPassword, 'Use one-time password',
+                checked: method == kUseTemporaryPassword),
+            item(kUsePermanentPassword, 'Use permanent password',
+                checked: method == kUsePermanentPassword),
+            item(kUseBothPasswords, 'Use both passwords',
+                checked: method != kUsePermanentPassword &&
+                    method != kUseTemporaryPassword)
+          ]
+        ];
+      }, onSelected: (value) async {
+        if (value == "changeID") {
+          changeIdDialog();
+        } else if (value == "setPermanentPassword") {
+          setPasswordDialog();
+        } else if (value == "setTemporaryPasswordLength") {
+          setTemporaryPasswordLengthDialog(gFFI.dialogManager);
+        } else if (value == "allowNumericOneTimePassword") {
+          gFFI.serverModel.switchAllowNumericOneTimePassword();
+          gFFI.serverModel.updatePasswordModel();
+        } else if (value == kUsePermanentPassword ||
+            value == kUseTemporaryPassword ||
+            value == kUseBothPasswords) {
+          callback() {
+            bind.mainSetOption(key: kOptionVerificationMethod, value: value);
+            gFFI.serverModel.updatePasswordModel();
+          }
+
+          if (value == kUsePermanentPassword &&
+              (await bind.mainGetCommon(key: "permanent-password-set")) !=
+                  "true") {
+            if (isChangePermanentPasswordDisabled()) {
+              callback();
+              return;
+            }
+            setPasswordDialog(notEmptyCallback: callback);
+          } else {
+            callback();
+          }
+        } else if (value.startsWith("AcceptSessionsVia")) {
+          value = value.substring("AcceptSessionsVia".length);
+          if (value == "Password") {
+            gFFI.serverModel.setApproveMode('password');
+          } else if (value == "Click") {
+            gFFI.serverModel.setApproveMode('click');
+          } else {
+            gFFI.serverModel.setApproveMode(defaultOptionApproveMode);
+          }
+        }
+      });
 }
 
 class _ServerPageState extends State<ServerPage> {
@@ -219,12 +167,15 @@ class _ServerPageState extends State<ServerPage> {
                                     width: 58,
                                     height: 66,
                                     decoration: BoxDecoration(
-                                        color: const Color(0xff093eb0),
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primaryContainer,
                                         borderRadius:
                                             BorderRadius.circular(10)),
-                                    child: const Icon(
-                                        Icons.phone_android_outlined,
-                                        color: Color(0xffa8daff),
+                                    child: Icon(Icons.phone_android_outlined,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onPrimaryContainer,
                                         size: 38)),
                                 const SizedBox(width: 16),
                                 Expanded(
@@ -239,7 +190,7 @@ class _ServerPageState extends State<ServerPage> {
                                       const SizedBox(height: 5),
                                       Text(
                                           serverModel.isStart
-                                              ? '被控服务已启动'
+                                              ? '被控服务已启动 · 已授权 ${serverModel.clients.where((c) => c.authorized).length} 台'
                                               : '被控服务已关闭',
                                           style: Theme.of(context)
                                               .textTheme
@@ -762,8 +713,7 @@ class ConnectionManager extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(child: ClientInfo(client)),
-                      Expanded(
-                          flex: -1,
+                      SizedBox(
                           child: client.isFileTransfer || !client.authorized
                               ? const SizedBox.shrink()
                               : IconButton(
