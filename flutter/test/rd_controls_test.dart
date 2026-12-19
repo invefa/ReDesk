@@ -52,54 +52,59 @@ void main() {
     expect(choice, '原始尺寸');
     expect(find.text('适应窗口'), findsNothing);
   });
-  testWidgets('long display settings leave the remote desktop visible',
+  testWidgets('display settings use one sheet and preserve the parent on back',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     for (final size in [const Size(360, 780), const Size(780, 360)]) {
       tester.view.physicalSize = size;
+      String? picked;
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(
-              body: RdPanel(
-                  title: '画面设置',
-                  status: const Text('加密直连 (TCP)'),
-                  close: () {},
-                  children: [
-            for (var i = 0; i < 30; i++) ListTile(title: Text('选项 $i'))
-          ]))));
+              body: Builder(
+                  builder: (ctx) => TextButton(
+                      onPressed: () => rdDisplaySheet(
+                          ctx,
+                          (close, open, back) => RdSheetPage(
+                                  title: '画面设置',
+                                  close: close,
+                                  status: const Text('TCP'),
+                                  children: [
+                                    ListTile(
+                                        title: const Text('分辨率'),
+                                        onTap: () => open(RdSheetPage(
+                                                title: '选择分辨率',
+                                                onBack: back,
+                                                close: close,
+                                                children: [
+                                                  RdChoice<String>(
+                                                      const Text('高清'),
+                                                      '高清',
+                                                      '均衡', (v) {
+                                                    picked = v;
+                                                    back();
+                                                  })
+                                                ]))),
+                                    for (var i = 0; i < 30; i++)
+                                      ListTile(title: Text('选项 $i'))
+                                  ])),
+                      child: const Text('打开'))))));
+      await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
-      final header = tester.getTopLeft(find.text('画面设置'));
-      if (size.height > size.width) {
-        expect(header.dy, greaterThanOrEqualTo(size.height * .4));
-      } else {
-        expect(header.dx, greaterThan(size.width * .55));
-      }
-      expect(tester.takeException(), isNull);
-    }
-  });
-  testWidgets(
-      'display panel adapts to width and keeps checked choices actionable',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    String? picked;
-    for (final size in [const Size(360, 740), const Size(740, 360)]) {
-      tester.view.physicalSize = size;
-      await tester.pumpWidget(MaterialApp(
-          home: Scaffold(
-              body: RdPanel(title: '画面设置', close: () {}, children: [
-        RdSection('图像质量', [
-          for (final label in ['均衡', '高清'])
-            RdChoice(Text(label), label, '均衡', (v) => picked = v)
-        ])
-      ]))));
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.tap(find.text('分辨率'));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-      expect(tester.getTopLeft(find.text('画面设置')).dx,
-          size.width > size.height ? greaterThan(300) : lessThan(60));
       await tester.tap(find.text('高清'));
+      await tester.pumpAndSettle();
       expect(picked, '高清');
-      picked = null;
+      await tester.tap(find.text('分辨率'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('画面设置'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
       expect(tester.takeException(), isNull);
     }
   });

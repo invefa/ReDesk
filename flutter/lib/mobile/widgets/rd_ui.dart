@@ -155,9 +155,10 @@ class _PreviewState extends State<RdPreview> {
                   RdTile(
                       Icons.tune,
                       '画面设置',
-                      () => showDialog<void>(
+                      () => rdSheet<void>(
+                          kind: RdSheetKind.settings,
                           context: context,
-                          builder: (ctx) => RdPanel(
+                          builder: (ctx) => RdSheetPage(
                                   title: '画面设置',
                                   close: () => Navigator.pop(ctx),
                                   children: [
@@ -373,5 +374,33 @@ class RdFrameChoice extends StatelessWidget {
           onChanged: (v) {
             rdEffects.set(id, v == 'auto' ? null : v == 'on');
             onChanged?.call();
+          }));
+}
+
+Future<void> rdDisplaySheet(
+    BuildContext context,
+    Widget Function(
+            VoidCallback close, ValueChanged<Widget> open, VoidCallback back)
+        buildPage) async {
+  Widget? detail;
+  await rdSheet<void>(
+      context: context,
+      kind: RdSheetKind.settings,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+            void back() => refresh(() => detail = null);
+            void close() => Navigator.of(ctx).pop();
+            return PopScope(
+                canPop: detail == null,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (!didPop && detail != null) back();
+                },
+                child: IndexedStack(
+                    index: detail == null ? 0 : 1,
+                    sizing: StackFit.expand,
+                    children: [
+                      buildPage(
+                          close, (page) => refresh(() => detail = page), back),
+                      detail ?? const SizedBox.shrink()
+                    ]));
           }));
 }

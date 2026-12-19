@@ -1,12 +1,11 @@
 import '../ui/input.dart';
-import 'rd_ui.dart';
-import 'display_panel.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
-import 'package:flutter_hbb/common/widgets/toolbar.dart';
+
 import 'package:get/get.dart';
 
 import '../../common.dart';
@@ -281,22 +280,4 @@ TextFormField serverSettingsTextFormField({
     enableIMEPersonalizedLearning: false,
     spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
   );
-}
-
-void setPrivacyModeDialog(
-  OverlayDialogManager dialogManager,
-  List<TToggleMenu> privacyModeList,
-  RxString privacyModeState,
-  VoidCallback closeParent,
-) async {
-  dialogManager.show((setState, close, context) {
-    return RdPanel(
-        title: translate('Privacy mode'),
-        onBack: () => close(),
-        close: () {
-          close();
-          closeParent();
-        },
-        children: [RdDisplayToggles('', privacyModeList)]);
-  }, backDismiss: true, clickMaskDismiss: true);
 }

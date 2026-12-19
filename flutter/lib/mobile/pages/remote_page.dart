@@ -38,7 +38,7 @@ import '../../models/pointer_follow_settings.dart';
 import '../../models/remote_orientation.dart';
 import '../../models/shortcut_model.dart';
 import '../../utils/image.dart';
-import '../widgets/dialog.dart';
+
 import '../widgets/custom_scale_widget.dart';
 
 final initText = '1' * 1024;
@@ -952,13 +952,24 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                 icon: const Icon(Icons.tune),
                                                 onPressed: () =>
                                                     _editControls()),
-                                            IconButton(
-                                                tooltip: '对齐辅助线',
-                                                isSelected: _pad.align,
-                                                icon:
-                                                    const Icon(Icons.grid_4x4),
-                                                onPressed: () =>
-                                                    _pad.setAlign(!_pad.align)),
+                                            GestureDetector(
+                                                onLongPress: () =>
+                                                    showEditAssistance(
+                                                        context, _pad),
+                                                child: IconButton(
+                                                    icon: const Icon(
+                                                        Icons.grid_4x4,
+                                                        semanticLabel: '对齐辅助线'),
+                                                    isSelected: _pad.dragOptions(
+                                                            true)['guides'] ==
+                                                        true,
+                                                    onPressed: () =>
+                                                        _pad.changeDrag(
+                                                            true,
+                                                            'guides',
+                                                            _pad.dragOptions(true)[
+                                                                    'guides'] !=
+                                                                true))),
                                             IconButton(
                                                 tooltip: '批量编辑',
                                                 icon: const Icon(
@@ -1876,6 +1887,7 @@ class CursorPaint extends StatelessWidget {
 
 void showOptions(
     BuildContext context, String id, OverlayDialogManager dialogManager) async {
+  late VoidCallback closeDisplay;
   var displays = <Widget>[];
   final pi = gFFI.ffiModel.pi;
 
@@ -1890,7 +1902,7 @@ void showOptions(
         select: (i) {
           if (i == pi.currentDisplay) return;
           openMonitorInTheSameTab(i, gFFI, pi);
-          dialogManager.dismissAll();
+          closeDisplay();
         }));
   }
   List<TRadioMenu<String>> viewStyleRadios =
@@ -1919,9 +1931,11 @@ void showOptions(
     }
   }
 
-  dialogManager.show((setState, close, context) {
-    final resolution = getResolutionMenu(gFFI, id, () => close());
-    final virtual = getVirtualDisplayMenu(gFFI, id, () => close());
+  if (!context.mounted) return;
+  await rdDisplaySheet(context, (close, open, back) {
+    closeDisplay = close;
+    final resolution = getResolutionMenu(gFFI, id, open, back, close);
+    final virtual = getVirtualDisplayMenu(gFFI, id, open, back, close);
     final links = [
       for (final menu in [resolution, virtual])
         if (menu != null)
@@ -1935,10 +1949,13 @@ void showOptions(
         ListTile(
             title: Text(translate('Privacy mode')),
             trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => setPrivacyModeDialog(dialogManager, privacyModeList,
-                privacyModeState, () => close()))
+            onTap: () => open(RdSheetPage(
+                title: translate('Privacy mode'),
+                onBack: back,
+                close: close,
+                children: [RdDisplayToggles('', privacyModeList)])))
     ];
-    return RdPanel(
+    return RdSheetPage(
         title: '画面设置',
         status: gFFI.ffiModel.getConnectionImageText(compact: true),
         close: () => close(),
@@ -1961,36 +1978,31 @@ void showOptions(
           if (displayToggles.isNotEmpty)
             RdDisplayToggles('显示选项', displayToggles),
         ]);
-  }, clickMaskDismiss: true, backDismiss: true).then((value) {
+  }).whenComplete(() {
     _disableAndroidSoftKeyboard();
   });
 }
 
-TTextMenu? getVirtualDisplayMenu(FFI ffi, String id, VoidCallback closeParent) {
+TTextMenu? getVirtualDisplayMenu(FFI ffi, String id, ValueChanged<Widget> open,
+    VoidCallback back, VoidCallback closeParent) {
   if (!showVirtualDisplayMenu(ffi)) {
     return null;
   }
   return TTextMenu(
     child: Text(translate("Virtual display")),
     onPressed: () {
-      ffi.dialogManager.show((setState, close, context) {
-        final children = getVirtualDisplayMenuChildren(ffi, id, close);
-        return RdPanel(
-            title: translate('Virtual display'),
-            onBack: () => close(),
-            close: () {
-              close();
-              closeParent();
-            },
-            children: [RdSection('', children)]);
-      }, clickMaskDismiss: true, backDismiss: true).then((value) {
-        _disableAndroidSoftKeyboard();
-      });
+      final children = getVirtualDisplayMenuChildren(ffi, id, back);
+      open(RdSheetPage(
+          title: translate('Virtual display'),
+          onBack: back,
+          close: closeParent,
+          children: [RdSection('', children)]));
     },
   );
 }
 
-TTextMenu? getResolutionMenu(FFI ffi, String id, VoidCallback closeParent) {
+TTextMenu? getResolutionMenu(FFI ffi, String id, ValueChanged<Widget> open,
+    VoidCallback back, VoidCallback closeParent) {
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
   final resolutions = pi.resolutions;
@@ -2003,34 +2015,27 @@ TTextMenu? getResolutionMenu(FFI ffi, String id, VoidCallback closeParent) {
   return TTextMenu(
     child: Text(translate("Resolution")),
     onPressed: () {
-      ffi.dialogManager.show((setState, close, context) {
-        final children = resolutions
-            .map((e) => RdChoice<String>(
-                  Text('${e.width}x${e.height}'),
-                  '${e.width}x${e.height}',
-                  '${display.width}x${display.height}',
-                  (value) {
-                    close();
-                    bind.sessionChangeResolution(
-                      sessionId: ffi.sessionId,
-                      display: pi.currentDisplay,
-                      width: e.width,
-                      height: e.height,
-                    );
-                  },
-                ))
-            .toList();
-        return RdPanel(
-            title: translate('Resolution'),
-            onBack: () => close(),
-            close: () {
-              close();
-              closeParent();
-            },
-            children: [RdSection('', children)]);
-      }, clickMaskDismiss: true, backDismiss: true).then((value) {
-        _disableAndroidSoftKeyboard();
-      });
+      final children = resolutions
+          .map((e) => RdChoice<String>(
+                Text('${e.width}x${e.height}'),
+                '${e.width}x${e.height}',
+                '${display.width}x${display.height}',
+                (value) {
+                  back();
+                  bind.sessionChangeResolution(
+                    sessionId: ffi.sessionId,
+                    display: pi.currentDisplay,
+                    width: e.width,
+                    height: e.height,
+                  );
+                },
+              ))
+          .toList();
+      open(RdSheetPage(
+          title: translate('Resolution'),
+          onBack: back,
+          close: closeParent,
+          children: [RdSection('', children)]));
     },
   );
 }

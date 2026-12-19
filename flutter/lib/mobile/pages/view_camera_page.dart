@@ -599,6 +599,7 @@ class ImagePaint extends StatelessWidget {
 
 void showOptions(
     BuildContext context, String id, OverlayDialogManager dialogManager) async {
+  late VoidCallback closeDisplay;
   var displays = <Widget>[];
   final pi = gFFI.ffiModel.pi;
 
@@ -609,7 +610,7 @@ void showOptions(
         select: (i) {
           if (i == pi.currentDisplay) return;
           openMonitorInTheSameTab(i, gFFI, pi);
-          dialogManager.dismissAll();
+          closeDisplay();
         }));
   }
   List<TRadioMenu<String>> viewStyleRadios =
@@ -620,8 +621,10 @@ void showOptions(
   List<TToggleMenu> displayToggles =
       await toolbarDisplayToggle(context, id, gFFI);
 
-  dialogManager.show((setState, close, context) {
-    return RdPanel(
+  if (!context.mounted) return;
+  await rdDisplaySheet(context, (close, open, back) {
+    closeDisplay = close;
+    return RdSheetPage(
         title: '画面设置',
         status: gFFI.ffiModel.getConnectionImageText(compact: true),
         close: () => close(),
@@ -638,7 +641,7 @@ void showOptions(
           if (displayToggles.isNotEmpty)
             RdDisplayToggles('显示选项', displayToggles),
         ]);
-  }, clickMaskDismiss: true, backDismiss: true).then((value) {
+  }).whenComplete(() {
     _disableAndroidSoftKeyboard();
   });
 }

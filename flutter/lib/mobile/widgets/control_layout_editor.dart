@@ -847,100 +847,142 @@ Future<void> _layoutEditor(
               })));
 }
 
+Future<void> showEditAssistance(BuildContext context, ControlPadSettings pad) =>
+    _layoutOptions(context, pad, false);
 Future<void> _layoutOptions(
     BuildContext context, ControlPadSettings pad, bool feedback) async {
+  var edit = !pad.locked;
   await rdSheet<void>(
+      kind: feedback ? RdSheetKind.quick : RdSheetKind.settings,
       context: context,
-      builder: (ctx) => ListenableBuilder(
-          listenable: pad,
-          builder: (ctx, _) {
-            Widget toggle(String key, String label, bool fallback) =>
-                RdSwitchTile(
-                    title: Text(label),
-                    value: pad.appearance[key] ?? fallback,
-                    onChanged: (v) => pad.updateStyle(key, v));
-            Widget distance(String key, String label, int fallback) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: RdSlider(
-                    stacked: true,
-                    title: label,
-                    min: 0,
-                    max: 20,
-                    unit: 'dp',
-                    value: (pad.appearance[key] ?? fallback).toDouble(),
-                    onChanged: (v) => pad.updateStyle(key, v.round())));
-            return SafeArea(
-                top: false,
-                child: ListView(shrinkWrap: true, children: [
-                  ListTile(
-                      title: Text(feedback ? '操作反馈' : '对齐与吸附',
-                          style: RdStyle.panelTitle),
-                      trailing: const CloseButton()),
-                  if (feedback) ...[
-                    toggle('pressFeedback', '按下反馈', true),
-                    toggle('dragHaptics', '拖动触觉反馈', false),
-                    toggle('holdFeedback', '长按状态反馈', true),
-                    toggle('holdLabels', '长按显示名称', false)
-                  ] else ...[
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, refresh) => ListenableBuilder(
+              listenable: pad,
+              builder: (ctx, _) {
+                final style = feedback ? pad.appearance : pad.dragOptions(edit);
+                void update(String key, dynamic value) {
+                  if (feedback) {
+                    pad.updateStyle(key, value);
+                  } else {
+                    pad.changeDrag(edit, key, value);
+                  }
+                }
+
+                Widget toggle(String key, String label, bool fallback) =>
                     RdSwitchTile(
-                        title: const Text('显示对齐辅助线'),
-                        value: pad.align,
-                        onChanged: pad.setAlign),
-                    toggle('magnet', '自动吸附', true),
-                    toggle('speedSnap', '快速拖动时减弱吸附', true),
-                    toggle('equalSpacing', '等间距对齐', true),
-                    toggle('showGaps', '编辑时显示间距数值', true),
-                    toggle('edges', '屏幕边缘吸附', true),
-                    distance('snapDistance', '吸附距离', 6),
-                    distance('spacing', '最小组件间距', 4),
-                    for (final edit in [false, true])
+                        title: Text(label),
+                        value: style[key] ?? fallback,
+                        onChanged: (v) => update(key, v));
+                Widget distance(String key, String label, int fallback) =>
+                    Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: RdSlider(
+                            stacked: true,
+                            title: label,
+                            min: 0,
+                            max: 20,
+                            unit: 'dp',
+                            value: (style[key] ?? fallback).toDouble(),
+                            onChanged: (v) => update(key, v.round())));
+                return SafeArea(
+                    top: false,
+                    child: ListView(shrinkWrap: true, children: [
                       ListTile(
-                          title: Text(edit ? '编辑时边框' : '拖动边框'),
-                          trailing: RdSelect(
-                              value: pad.appearance[
-                                      edit ? 'editOutline' : 'dragOutline'] ??
-                                  (edit ? 'always' : 'contact'),
-                              options: const {
-                                'off': '关闭',
-                                'contact': '仅碰撞时',
-                                'snap': '吸附及碰撞时',
-                                'always': '始终显示'
-                              },
-                              onChanged: (v) => pad.updateStyle(
-                                  edit ? 'editOutline' : 'dragOutline', v))),
-                    for (final edit in [false, true])
-                      ListTile(
-                          title: Text(edit ? '编辑时落点' : '落点预览'),
-                          trailing: RdSelect(
-                              value: pad.appearance[
-                                      edit ? 'editLanding' : 'landing'] ??
-                                  (edit ? 'shift' : 'off'),
-                              options: const {
-                                'off': '关闭',
-                                'shift': '位置偏移时',
-                                'blocked': '碰撞避让时',
-                                'always': '始终显示'
-                              },
-                              onChanged: (v) => pad.updateStyle(
-                                  edit ? 'editLanding' : 'landing', v))),
-                    RdTile(Icons.line_style_rounded, '碰撞高亮',
-                        () => _outlineStyle(ctx, pad)),
-                    RdTile(Icons.layers_outlined, '落点样式',
-                        () => _outlineStyle(ctx, pad, landing: true))
-                  ]
-                ]));
-          }));
+                          title: Text(feedback ? '操作反馈' : '对齐与吸附',
+                              style: RdStyle.panelTitle),
+                          trailing: const CloseButton()),
+                      if (feedback) ...[
+                        toggle('pressFeedback', '按下反馈', true),
+                        toggle('holdFeedback', '长按状态反馈', true),
+                        toggle('holdLabels', '长按显示名称', false)
+                      ] else ...[
+                        Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            child: RdSegments(
+                                options: const ['日常操作', '布局编辑'],
+                                index: edit ? 1 : 0,
+                                select: (v) => refresh(() => edit = v == 1))),
+                        toggle('guides', '显示对齐辅助线', edit),
+                        toggle('dragHaptics', '拖动触觉反馈', false),
+                        toggle('magnet', '自动吸附', true),
+                        toggle('speedSnap', '快速拖动时减弱吸附', true),
+                        toggle('equalSpacing', '等间距对齐', true),
+                        toggle('showGaps', '显示间距数值', true),
+                        toggle('edges', '屏幕边缘吸附', true),
+                        distance('snapDistance', '吸附距离', 6),
+                        distance('spacing', '最小组件间距', 4),
+                        ListTile(
+                            title: Text('拖动边框'),
+                            trailing: RdSelect(
+                                value: style['dragOutline'] ??
+                                    (edit ? 'always' : 'contact'),
+                                options: const {
+                                  'off': '关闭',
+                                  'contact': '仅碰撞时',
+                                  'snap': '吸附及碰撞时',
+                                  'always': '始终显示'
+                                },
+                                onChanged: (v) => update('dragOutline', v))),
+                        ListTile(
+                            title: Text('落点预览'),
+                            trailing: RdSelect(
+                                value: style['landing'] ??
+                                    (edit ? 'shift' : 'off'),
+                                options: const {
+                                  'off': '关闭',
+                                  'shift': '位置偏移时',
+                                  'blocked': '碰撞避让时',
+                                  'always': '始终显示'
+                                },
+                                onChanged: (v) => update('landing', v))),
+                        RdTile(Icons.line_style_rounded, '碰撞高亮',
+                            () => _outlineStyle(ctx, pad, edit: edit)),
+                        RdTile(
+                            Icons.layers_outlined,
+                            '落点样式',
+                            () => _outlineStyle(ctx, pad,
+                                edit: edit, landing: true)),
+                        if (edit)
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: RdSlider(
+                                  title: '画面压暗程度',
+                                  stacked: true,
+                                  min: 0,
+                                  max: 60,
+                                  unit: '%',
+                                  value: (pad.appearance['editShade'] ?? 15)
+                                      .toDouble(),
+                                  onChanged: (v) =>
+                                      pad.updateStyle('editShade', v))),
+                        RdTile(
+                            Icons.copy_outlined, edit ? '从日常操作复制' : '从布局编辑复制',
+                            () async {
+                          if (await _confirmLayout(
+                              ctx, '复制辅助设置？', '将覆盖当前模式的辅助设置。'))
+                            await pad.saveDrag(edit, pad.dragOptions(!edit));
+                        }),
+                        RdTile(Icons.restore, '恢复当前模式默认值', () async {
+                          if (await _confirmLayout(ctx, '恢复辅助设置？', '仅恢复当前模式。'))
+                            await pad.saveDrag(
+                                edit, pad.dragOptions(edit, defaults: true));
+                        })
+                      ]
+                    ]));
+              })));
 }
 
 Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
-    {bool landing = false}) async {
+    {required bool edit, bool landing = false}) async {
   final prefix = landing ? "landing" : "outline";
   await rdSheet<void>(
       context: context,
       builder: (ctx) => ListenableBuilder(
           listenable: pad,
           builder: (ctx, _) {
-            final style = pad.appearance;
+            final style = pad.dragOptions(edit);
             return SafeArea(
                 top: false,
                 child: ListView(
@@ -959,7 +1001,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                         RdSwitchTile(
                             title: const Text('虚线'),
                             value: style['dashed'] != false,
-                            onChanged: (v) => pad.updateStyle('dashed', v))
+                            onChanged: (v) => pad.changeDrag(edit, 'dashed', v))
                       else ...[
                         ListTile(
                             title: const Text('高亮样式'),
@@ -971,7 +1013,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                                   'full': '完整轮廓'
                                 },
                                 onChanged: (v) =>
-                                    pad.updateStyle('highlightShape', v))),
+                                    pad.changeDrag(edit, 'highlightShape', v))),
                         if ((style['highlightShape'] ?? 'follow') ==
                             'follow') ...[
                           RdSlider(
@@ -982,11 +1024,12 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                               value: (style['arcLength'] ?? 35).toDouble(),
                               unit: '%',
                               onChanged: (v) =>
-                                  pad.updateStyle('arcLength', v)),
+                                  pad.changeDrag(edit, 'arcLength', v)),
                           RdSwitchTile(
                               title: const Text('两端渐隐'),
                               value: style['gradient'] != false,
-                              onChanged: (v) => pad.updateStyle('gradient', v))
+                              onChanged: (v) =>
+                                  pad.changeDrag(edit, 'gradient', v))
                         ]
                       ],
                       ListTile(
@@ -1001,8 +1044,8 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                                 '4285127866': '薄荷',
                                 '4294967295': '白色'
                               },
-                              onChanged: (v) => pad.updateStyle(
-                                  prefix + 'Color', int.tryParse(v)))),
+                              onChanged: (v) => pad.changeDrag(
+                                  edit, prefix + 'Color', int.tryParse(v)))),
                       RdSlider(
                           stacked: true,
                           title: '不透明度',
@@ -1013,7 +1056,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                               (style[prefix + 'Alpha'] ?? (landing ? 55 : 65))
                                   .toDouble(),
                           onChanged: (v) =>
-                              pad.updateStyle(prefix + 'Alpha', v)),
+                              pad.changeDrag(edit, prefix + 'Alpha', v)),
                       RdSlider(
                           stacked: true,
                           title: '宽度',
@@ -1023,7 +1066,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                           unit: 'dp',
                           value: (style[prefix + 'Width'] ?? 1.5).toDouble(),
                           onChanged: (v) =>
-                              pad.updateStyle(prefix + 'Width', v)),
+                              pad.changeDrag(edit, prefix + 'Width', v)),
                     ]));
           }));
 }

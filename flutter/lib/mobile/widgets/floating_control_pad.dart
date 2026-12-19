@@ -117,21 +117,23 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _fixedGroups.clear();
   }
 
+  Map<String, dynamic> get _dragStyle =>
+      _settings.dragOptions(!_settings.locked);
   double _option(String name, double fallback) {
-    final value = _settings.appearance[name];
+    final value = _dragStyle[name];
     return value is num ? value.toDouble().clamp(0, 32) : fallback;
   }
 
   double? _alignAxis(double position, double length, double edge,
       bool horizontal, double? previous) {
-    final scale = _settings.appearance['speedSnap'] == false
+    final scale = _dragStyle['speedSnap'] == false
         ? 1.0
         : 1.0 - .85 * ((_speed - 100) / 800).clamp(0.0, 1.0);
     final threshold = _option('snapDistance', 6) * scale;
     if (previous != null && (previous - position).abs() <= threshold + 4)
       return previous;
     final candidates = <double>{};
-    if (_settings.appearance['edges'] != false)
+    if (_dragStyle['edges'] != false)
       candidates.addAll([
         edge,
         (horizontal ? _viewport!.width : _viewport!.height) - length - edge
@@ -143,7 +145,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       candidates.addAll([start, end - length, (start + end - length) / 2]);
       intervals.add((start, end));
     }
-    if (_settings.appearance['equalSpacing'] != false) {
+    if (_dragStyle['equalSpacing'] != false) {
       intervals.sort((a, b) => a.$1.compareTo(b.$1));
       for (var i = 1; i < intervals.length; i++) {
         final a = intervals[i - 1], b = intervals[i];
@@ -176,7 +178,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   void _notifyDrag() {
     final rect = _requested;
-    if (rect == null || _settings.appearance['dragHaptics'] != true) return;
+    if (rect == null || _dragStyle['dragHaptics'] != true) return;
     final margin = _moving == null ? 4.0 : _padMargin;
     final gap = _option('spacing', 4);
     final contact =
@@ -200,7 +202,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _guideX = _alignAxis(rect.left, size.width, margin, true, _guideX);
     _guideY = _alignAxis(rect.top, size.height, margin, false, _guideY);
     var target = rect.topLeft;
-    if (_settings.appearance['magnet'] != false)
+    if (_dragStyle['magnet'] != false)
       target = Offset(_guideX ?? rect.left, _guideY ?? rect.top);
     if (edgeSnap)
       target = area.topLeft +
@@ -208,8 +210,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               Offset(area.width - size.width, area.height - size.height));
 
     _snapped = edgeSnap ||
-        (_settings.appearance['magnet'] != false &&
-            (_guideX != null || _guideY != null));
+        (_dragStyle['magnet'] != false && (_guideX != null || _guideY != null));
     final occupied = _obstacles.map((r) => r.inflate(threshold)).toList();
     final free = stableControlDrop(target, size, area, occupied, _lastDrop);
     return _lastDrop = free ?? _dragOrigin;
@@ -794,6 +795,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final moving = _moving;
       final landing = moving == null ? null : _lastDrop;
       return Stack(key: ValueKey(viewport), children: [
+        if (!_settings.locked)
+          Positioned.fill(
+              child: IgnorePointer(
+                  child: ColoredBox(
+                      color: Colors.black.withOpacity(
+                          ((_settings.appearance['editShade'] ?? 15) as num)
+                                  .clamp(0, 60) /
+                              100)))),
         for (final slot in _positions.keys)
           Positioned(
               key: ValueKey(slot),
@@ -845,9 +854,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   Widget _feedback(Rect? landing, double margin) {
     final edit = !_settings.locked;
-    final style = _settings.appearance;
-    final mode = style[edit ? 'editOutline' : 'dragOutline'] ??
-        (edit ? 'always' : 'contact');
+    final style = _dragStyle;
+    final mode = style['dragOutline'] ?? (edit ? 'always' : 'contact');
     final requested = _requested;
     final primary = Theme.of(context).colorScheme.primary;
     final spacing = _option('spacing', 4);
@@ -876,7 +884,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             ? _padActiveColor
             : primary;
     final alpha = (style['outlineAlpha'] ?? 65) / 100;
-    final guides = _settings.align && (_guideX != null || _guideY != null);
+    final guides =
+        style['guides'] == true && (_guideX != null || _guideY != null);
     final duration = rdEffects.time(120);
     return AnimatedSwitcher(
         duration: Duration.zero,
@@ -1894,8 +1903,7 @@ class ControlLanding extends StatelessWidget {
   final Map<String, dynamic> style;
   @override
   Widget build(BuildContext context) {
-    final mode =
-        style[edit ? 'editLanding' : 'landing'] ?? (edit ? 'shift' : 'off');
+    final mode = style['landing'] ?? (edit ? 'shift' : 'off');
     final moved = (landing.topLeft - requested.topLeft).distance > 1;
     if (mode == 'off' ||
         mode == 'shift' && !moved ||

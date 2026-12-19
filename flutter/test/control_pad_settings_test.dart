@@ -96,6 +96,21 @@ void main() {
     expect(pad.movable(0), true);
     expect(pad.diameter(0), 52);
   });
+  test('editing and daily guides survive independent changes and copying',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    expect(pad.dragOptions(false)['guides'], false);
+    expect(pad.dragOptions(true)['guides'], true);
+    await pad.changeDrag(true, 'spacing', 12);
+    await pad.saveDrag(false, pad.dragOptions(true));
+    await pad.changeDrag(true, 'spacing', 8);
+    pad.load();
+    expect(pad.dragOptions(true)['spacing'], 8);
+    expect(pad.dragOptions(false)['spacing'], 12);
+  });
   test('layout drafts undo, redo, cancel and commit full replacements',
       () async {
     final store = _Store();

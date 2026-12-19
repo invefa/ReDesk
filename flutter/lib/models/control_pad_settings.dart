@@ -516,7 +516,57 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> saveLayouts(Map<String, dynamic> data) =>
       _apply('keyboard-layouts', jsonEncode(data), () => layouts = data);
   bool locked = true;
-  bool align = true;
+  bool align = false;
+  static const _dragFields = {
+    'magnet',
+    'speedSnap',
+    'equalSpacing',
+    'showGaps',
+    'edges',
+    'snapDistance',
+    'spacing',
+    'dragHaptics',
+    'outlineColor',
+    'outlineAlpha',
+    'outlineWidth',
+    'landingColor',
+    'landingAlpha',
+    'landingWidth',
+    'dashed',
+    'highlightShape',
+    'arcLength',
+    'gradient'
+  };
+  Map<String, dynamic> dragOptions(bool edit, {bool defaults = false}) {
+    final base = <String, dynamic>{
+      'guides': edit,
+      'speedSnap': !edit,
+      'snapDistance': edit ? 8 : 4,
+      'showGaps': edit,
+      'dragOutline': edit ? 'always' : 'contact',
+      'landing': edit ? 'shift' : 'off'
+    };
+    if (defaults) return base;
+    final saved = appearance[edit ? 'editorDrag' : 'dailyDrag'];
+    if (saved is Map<String, dynamic>) return {...base, ...saved};
+    return {
+      ...base,
+      if (!edit || _storedAlign) 'guides': align,
+      for (final k in _dragFields)
+        if (appearance.containsKey(k) && (edit || k != 'showGaps'))
+          k: appearance[k],
+      if (appearance[edit ? 'editOutline' : 'dragOutline'] != null)
+        'dragOutline': appearance[edit ? 'editOutline' : 'dragOutline'],
+      if (appearance[edit ? 'editLanding' : 'landing'] != null)
+        'landing': appearance[edit ? 'editLanding' : 'landing']
+    };
+  }
+
+  bool _storedAlign = false;
+  Future<void> saveDrag(bool edit, Map<String, dynamic> options) =>
+      updateStyle(edit ? 'editorDrag' : 'dailyDrag', options);
+  Future<void> changeDrag(bool edit, String key, dynamic value) =>
+      saveDrag(edit, {...dragOptions(edit), key: value});
   Map<String, dynamic> appearance = {};
   ControlLayout layout = ControlLayout.standard();
   final editBounds = <int, Rect>{};
@@ -819,7 +869,8 @@ class ControlPadSettings extends ChangeNotifier {
     } on FormatException {
       layout = ControlLayout.standard();
     }
-    align = read('pad-align') != 'N';
+    _storedAlign = read('pad-align').isNotEmpty;
+    align = read('pad-align') == 'Y';
     final mode = read('pad-keyboard');
     keyboardMode = ['panel', 'ime'].contains(mode) ? mode : 'both';
     keys = List.of(defaultKeys);
