@@ -230,6 +230,7 @@ Future<void> _layoutEditor(
                     ..buttonSize = pad.buttonSize
                     ..defaultOpacity = pad.defaultOpacity;
                   final height = switch (group.axis) {
+                    'stack' => 146.0,
                     'ring' || 'fan' => 260.0,
                     'cross' || 'grid' || 'vertical' => 196.0,
                     _ => 88.0
@@ -485,6 +486,77 @@ Future<void> _layoutEditor(
                                               null) p.style.remove('movable');
                                           p.style.remove('barMask');
                                         })),
+                                if (panel.axis == 'stack') ...[
+                                  choice(
+                                      '切换动效',
+                                      style['stackEffect'] ?? 'draw',
+                                      const {
+                                        'draw': '抽叠',
+                                        'shift': '平移',
+                                        'flip': '翻转',
+                                        'fade': '淡切'
+                                      },
+                                      (v) => property('stackEffect', v)),
+                                  choice(
+                                      '堆叠方向',
+                                      style['stackCorner'] ?? 'auto',
+                                      const {
+                                        'auto': '自动',
+                                        'tr': '右上',
+                                        'tl': '左上',
+                                        'br': '右下',
+                                        'bl': '左下'
+                                      },
+                                      (v) => property('stackCorner', v)),
+                                  choice(
+                                      '切换方向',
+                                      style['stackVertical'] == true
+                                          ? 'y'
+                                          : 'x',
+                                      const {'x': '水平', 'y': '垂直'},
+                                      (v) =>
+                                          property('stackVertical', v == 'y')),
+                                  choice(
+                                      '长按浏览',
+                                      style['stackBrowse'] ?? 'off',
+                                      const {
+                                        'off': '关闭',
+                                        'pick': '仅切换',
+                                        'both': '切换并执行',
+                                        'run': '仅执行'
+                                      },
+                                      (v) => property('stackBrowse', v)),
+                                  for (final field in const [
+                                    ('stackDepth', '可见层数', 1, 3, 3, ''),
+                                    ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
+                                    ('stackScale', '后层缩放', 80, 100, 94, '%')
+                                  ])
+                                    Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 16),
+                                        child: RdSlider(
+                                            stacked: true,
+                                            title: field.$2,
+                                            min: field.$3.toDouble(),
+                                            max: field.$4.toDouble(),
+                                            value: (style[field.$1] ?? field.$5)
+                                                .toDouble(),
+                                            unit: field.$6,
+                                            onChanged: (v) =>
+                                                property(field.$1, v.round()))),
+                                  for (final field in const {
+                                    'stackLoop': '循环切换',
+                                    'stackReverse': '反转滑动方向',
+                                    'stackMark': '位置指示器',
+                                    'stackTick': '切换触觉反馈'
+                                  }.entries)
+                                    RdSwitchTile(
+                                        title: Text(field.value),
+                                        value: style[field.key] ??
+                                            (field.key == 'stackLoop'),
+                                        onChanged: (v) =>
+                                            property(field.key, v)),
+                                ],
                                 if (panel.foldable &&
                                     const {'auto', 'horizontal', 'vertical'}
                                         .contains(panel.axis)) ...[

@@ -374,6 +374,21 @@ class ControlLayout {
         final values = item['style'] as Map<String, dynamic>;
         for (final e in values.entries) {
           final valid = switch (e.key) {
+            'stackEffect' =>
+              const ['draw', 'shift', 'flip', 'fade'].contains(e.value),
+            'stackCorner' =>
+              const ['auto', 'tr', 'tl', 'br', 'bl'].contains(e.value),
+            'stackBrowse' =>
+              const ['off', 'pick', 'run', 'both'].contains(e.value),
+            'stackDepth' => e.value is int && e.value >= 1 && e.value <= 3,
+            'stackGap' => e.value is int && e.value >= 0 && e.value <= 8,
+            'stackScale' => e.value is int && e.value >= 80 && e.value <= 100,
+            'stackVertical' ||
+            'stackReverse' ||
+            'stackLoop' ||
+            'stackTick' ||
+            'stackMark' =>
+              e.value is bool,
             'heading' => e.value is int && e.value >= -1 && e.value < 360,
             'barMask' =>
               e.value is int && e.value > 0 && (e.value & 85) == e.value,

@@ -6,6 +6,7 @@ import '../ui/cursor_fade.dart';
 import '../ui/pad_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -1225,65 +1226,21 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             group: group, regions: bounds.sublist(firstBound)));
   }
 
-  double _stackTravel = 0;
-  final _stackIndex = <int, int>{};
-  Widget _stackFace(ControlPanel group, ControlKey key, int count, double side,
-      BuildContext ctx) {
-    final index = (_stackIndex[group.id] ?? 0) % count;
-    void cycle(int direction) {
-      setState(() => _stackIndex[group.id] = (index + direction) % count);
+  final _deckSelection = <int, int>{};
+  void _stackAction(ControlKey key, BuildContext ctx) {
+    if (widget.ffi == null || !_settings.locked) {
+      widget.onEdit?.call(key.id);
+      return;
     }
-
-    void tap() {
-      if (widget.ffi == null || !_settings.locked) {
-        widget.onEdit?.call(key.id);
-        return;
-      }
-      final action = _actionFor(key.command, ctx, key.id);
-      final scroll = action.scrollDirection;
-      if (scroll == null) {
-        action.onTap?.call();
-      } else if (action.scrollHorizontal) {
-        _input.scroll(0, x: scroll);
-      } else {
-        _input.scroll(scroll);
-      }
+    final action = _actionFor(key.command, ctx, key.id);
+    final scroll = action.scrollDirection;
+    if (scroll == null) {
+      action.onTap?.call();
+    } else if (action.scrollHorizontal) {
+      _input.scroll(0, x: scroll);
+    } else {
+      _input.scroll(scroll);
     }
-
-    return Semantics(
-        label: '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
-        onIncrease: () => cycle(1),
-        onDecrease: () => cycle(-1),
-        child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: tap,
-            onHorizontalDragStart: (_) => _stackTravel = 0,
-            onHorizontalDragUpdate: (d) => _stackTravel += d.delta.dx,
-            onHorizontalDragEnd: (d) {
-              if (_stackTravel.abs() > 10) {
-                cycle(_stackTravel < 0 ? 1 : -1);
-                return;
-              }
-              if ((d.primaryVelocity ?? 0) != 0)
-                cycle(d.primaryVelocity! < 0 ? 1 : -1);
-            },
-            child: Stack(alignment: Alignment.center, children: [
-              IgnorePointer(child: _buildButton(key.id, ctx, grouped: true)),
-              Positioned(
-                  bottom: 1,
-                  child: Container(
-                      width: side * .62,
-                      height: 2,
-                      color: Colors.white24,
-                      child: Align(
-                          alignment: Alignment(
-                              count == 1 ? 0 : 2 * index / (count - 1) - 1, 0),
-                          child: FractionallySizedBox(
-                              widthFactor: 1 / count,
-                              child: const ColoredBox(
-                                  color: Colors.white,
-                                  child: SizedBox.expand())))))
-            ])));
   }
 
   Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
@@ -1293,13 +1250,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             !_settings.locked || (widget.available?.call(key.command) ?? true))
         .toList();
 
-    final stackCount = panel.axis == 'stack' ? keys.length : 0;
-    if (stackCount > 1) {
-      final current = keys[(_stackIndex[panel.id] ?? 0) % stackCount];
-      keys
-        ..clear()
-        ..add(current);
-    }
+    final deck = panel.axis == 'stack' && keys.length > 1
+        ? List<ControlKey>.of(keys)
+        : null;
+    if (deck != null) keys.removeRange(1, keys.length);
     final count = keys.length + (panel.foldable ? 1 : 0);
     if (count == 0 || viewport.shortestSide < 32)
       return const SizedBox.shrink();
@@ -1431,17 +1385,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final color = Color(style['color'] ?? _padColor.value)
         .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
     final radius = BorderRadius.circular(expanded ? 13 : side);
+    final looseDeck = deck != null && expanded && !panel.foldable;
     Widget body = Material(
-        color: color,
+        color: looseDeck ? Colors.transparent : color,
         borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
+        clipBehavior: deck != null ? Clip.none : Clip.antiAlias,
         child: Container(
             foregroundDecoration: BoxDecoration(
                 borderRadius: radius,
-                border: (style['border'] ?? rdEffects.frame('pad'))
-                    ? Border.all(color: Colors.white24)
-                    : null),
+                border:
+                    !looseDeck && (style['border'] ?? rdEffects.frame('pad'))
+                        ? Border.all(color: Colors.white24)
+                        : null),
             child: SingleChildScrollView(
+                clipBehavior: deck != null ? Clip.none : Clip.hardEdge,
                 reverse: reverse,
                 scrollDirection: cross || vertical || panel.axis == 'grid'
                     ? Axis.vertical
@@ -1500,11 +1457,36 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                                 : null),
                                         child: Center(
                                             child: Builder(builder: (ctx) {
-                                          final button = stackCount > 1
-                                              ? _stackFace(panel, k, stackCount,
-                                                  side, ctx)
-                                              : _buildButton(k.id, ctx,
-                                                  grouped: true);
+                                          if (deck != null)
+                                            return _ControlDeck(
+                                                initialIndex:
+                                                    (_deckSelection[panel.id] ??
+                                                            0) %
+                                                        deck.length,
+                                                onSelected:
+                                                    (i) =>
+                                                        _deckSelection[panel.id] =
+                                                            i,
+                                                key: ValueKey(panel.id),
+                                                cards: deck,
+                                                style: style,
+                                                side: side,
+                                                enabled: _settings.locked,
+                                                corner: Offset(
+                                                    rect.center.dx <
+                                                            viewport.width / 2
+                                                        ? 1
+                                                        : -1,
+                                                    rect.center.dy <
+                                                            viewport.height / 2
+                                                        ? 1
+                                                        : -1),
+                                                face: (key) => _buildButton(
+                                                    key.id, ctx, grouped: true),
+                                                activate: (key) =>
+                                                    _stackAction(key, ctx));
+                                          final button = _buildButton(k.id, ctx,
+                                              grouped: true);
                                           return GestureDetector(
                                               behavior: HitTestBehavior.opaque,
                                               onTap: _settings.locked
@@ -2127,4 +2109,345 @@ class _GuidePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GuidePainter old) => true;
+}
+
+class _ControlDeck extends StatefulWidget {
+  final int initialIndex;
+  final ValueChanged<int> onSelected;
+  const _ControlDeck(
+      {required this.initialIndex,
+      required this.onSelected,
+      super.key,
+      required this.cards,
+      required this.style,
+      required this.side,
+      required this.corner,
+      required this.face,
+      required this.activate,
+      required this.enabled});
+  final List<ControlKey> cards;
+  final Map<String, dynamic> style;
+  final double side;
+  final Offset corner;
+  final Widget Function(ControlKey) face;
+  final ValueChanged<ControlKey> activate;
+  final bool enabled;
+  @override
+  State<_ControlDeck> createState() => _ControlDeckState();
+}
+
+class _ControlDeckState extends State<_ControlDeck>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController motion =
+      AnimationController.unbounded(vsync: this);
+  late int index = widget.initialIndex;
+  int get count => widget.cards.length;
+  Map<String, dynamic> get style => widget.style;
+  bool get vertical => style['stackVertical'] == true;
+  int get sign => style['stackReverse'] == true ? -1 : 1;
+  int? at(int step) {
+    final i = index + step;
+    return style['stackLoop'] == false && (i < 0 || i >= count)
+        ? null
+        : i % count;
+  }
+
+  double travel = 0;
+  int? destination;
+  OverlayEntry? browser;
+  int? hover;
+  Rect strip = Rect.zero;
+  int first = 0, capacity = 1;
+  @override
+  void didUpdateWidget(_ControlDeck old) {
+    super.didUpdateWidget(old);
+    if (old.enabled != widget.enabled ||
+        old.cards.length != count ||
+        List.generate(count, (i) => i)
+            .any((i) => old.cards[i].id != widget.cards[i].id)) {
+      dismiss();
+      motion.stop();
+      motion.value = 0;
+      destination = null;
+      index = widget.cards.indexWhere((k) => k.id == old.cards[index].id);
+      if (index < 0) index = 0;
+    }
+  }
+
+  void dismiss() {
+    browser?.remove();
+    browser?.dispose();
+    browser = null;
+    hover = null;
+  }
+
+  @override
+  void dispose() {
+    dismiss();
+    motion.dispose();
+    super.dispose();
+  }
+
+  void select(int i) {
+    if (i == index) return;
+    widget.onSelected(i);
+    setState(() => index = i);
+    if (style['stackTick'] == true) unawaited(HapticFeedback.selectionClick());
+  }
+
+  void interrupt() {
+    motion.stop();
+    if (destination != null) select(destination!);
+    destination = null;
+    motion.value = 0;
+    travel = 0;
+  }
+
+  void settle(int step) {
+    final next = at(step);
+    destination = step == 0 ? null : next;
+    final target = destination == null ? 0.0 : step.toDouble();
+    final duration = rdEffects
+        .time((170 * (target - motion.value).abs().clamp(.35, 1.0)).round());
+    if (duration == Duration.zero) {
+      interrupt();
+      return;
+    }
+    motion
+        .animateTo(target, duration: duration, curve: Curves.easeOutCubic)
+        .then((_) {
+      if (mounted) interrupt();
+    });
+  }
+
+  void update(DragUpdateDetails d) {
+    travel -= d.primaryDelta! * sign;
+    final progress = (travel / widget.side).clamp(-1.0, 1.0);
+    motion.value =
+        at(progress.sign.toInt()) == null ? progress * .12 : progress;
+  }
+
+  void finish(DragEndDetails d) {
+    final speed = -(d.primaryVelocity ?? 0) * sign;
+    settle(speed.abs() > 520
+        ? speed.sign.toInt()
+        : travel.abs() >= widget.side * .32
+            ? travel.sign.toInt()
+            : 0);
+  }
+
+  void browse(LongPressStartDetails d) {
+    interrupt();
+    final overlay = Overlay.of(context);
+    final box = overlay.context.findRenderObject() as RenderBox;
+    final p = box.globalToLocal(d.globalPosition);
+    final safe = MediaQuery.paddingOf(context);
+    final above = p.dy - safe.top > box.size.height - safe.bottom - p.dy;
+    final room =
+        (above ? p.dy - safe.top : box.size.height - p.dy - safe.bottom) -
+            widget.side * .65;
+    capacity = math.min(count, math.max(1, (room / 46).floor()));
+    first = 0;
+    final x = (p.dx - 23).clamp(0.0, math.max(0.0, box.size.width - 46.0));
+    strip = Rect.fromLTWH(
+        x.toDouble(),
+        above
+            ? p.dy - widget.side * .65 - capacity * 46
+            : p.dy + widget.side * .65,
+        46,
+        capacity * 46.0);
+    browser = OverlayEntry(
+        builder: (ctx) => Positioned.fromRect(
+            rect: strip,
+            child: IgnorePointer(
+                child: Material(
+                    color: _padColor,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Column(children: [
+                      for (var i = first; i < first + capacity; i++)
+                        Expanded(
+                            child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                    color: hover == i
+                                        ? Colors.blueGrey
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(10)),
+                                child: Center(
+                                    child: FittedBox(
+                                        child: widget.face(widget.cards[i])))))
+                    ])))));
+    overlay.insert(browser!);
+  }
+
+  void point(LongPressMoveUpdateDetails d) {
+    if (browser == null) return;
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final p = box.globalToLocal(d.globalPosition);
+    if ((p.dx - strip.center.dx).abs() < 36) {
+      if (p.dy < strip.top && first > 0) first--;
+      if (p.dy > strip.bottom && first + capacity < count) first++;
+    }
+    hover =
+        strip.contains(p) ? first + ((p.dy - strip.top) / 46).floor() : null;
+    browser?.markNeedsBuild();
+  }
+
+  void commit(LongPressEndDetails d) {
+    final i = hover;
+    dismiss();
+    if (i == null) return;
+    final mode = style['stackBrowse'];
+    if (mode != 'run') select(i);
+    if (mode != 'pick') widget.activate(widget.cards[i]);
+  }
+
+  Widget card(int i, double depth, {bool content = false}) {
+    final key = widget.cards[i];
+    final amount = (style['stackGap'] ?? 3).toDouble() * depth;
+    final corner = switch (style['stackCorner']) {
+      'tr' => const Offset(1, -1),
+      'tl' => const Offset(-1, -1),
+      'br' => const Offset(1, 1),
+      'bl' => const Offset(-1, 1),
+      _ => widget.corner
+    };
+    final factor =
+        math.pow((style['stackScale'] ?? 94) / 100, depth).toDouble();
+    return Transform.translate(
+        offset: corner * amount,
+        child: Transform.scale(
+            scale: factor,
+            child: Opacity(
+                opacity: (1 - depth * .23) *
+                    (key.style['opacity'] ?? style['opacity'] ?? 100) /
+                    100,
+                child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: Color(key.style['color'] ??
+                            style['color'] ??
+                            _padColor.value),
+                        borderRadius: BorderRadius.circular(11),
+                        border: (style['border'] ?? rdEffects.frame('pad'))
+                            ? Border.all(color: Colors.white24)
+                            : null),
+                    child: content
+                        ? Center(child: widget.face(key))
+                        : const SizedBox.expand()))));
+  }
+
+  Widget frame(BuildContext ctx, Widget? child) {
+    final value = rdEffects.off ? 0.0 : motion.value;
+    final t = value.abs().clamp(0.0, 1.0);
+    final dir = value < 0 ? -1 : 1;
+    final next = at(dir);
+    final effect =
+        rdEffects.level == 'lite' ? 'shift' : style['stackEffect'] ?? 'draw';
+    final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
+    final shift = axis * (-dir * sign * widget.side);
+    final depth = math.min(count, style['stackDepth'] as int? ?? 3);
+    final layers = <Widget>[];
+    for (int i = depth - 1; i > 0; i--) {
+      final member = at(i * dir);
+      if (member != null && !(i == 1 && t > 0)) layers.add(card(member, i - t));
+    }
+    Widget front = card(index, 0, content: true);
+    if (t > 0 && next != null) {
+      final incoming = card(next, 0, content: true);
+      switch (effect) {
+        case 'flip':
+          final angle = math.pi * (t < .5 ? t : t - 1) * dir * sign;
+          final matrix = Matrix4.identity()..setEntry(3, 2, .001);
+          if (vertical) {
+            matrix.rotateX(angle);
+          } else {
+            matrix.rotateY(angle);
+          }
+          front = Transform(
+              alignment: Alignment.center,
+              transform: matrix,
+              child: t < .5 ? front : incoming);
+          break;
+        case 'fade':
+          layers.add(Opacity(opacity: t, child: incoming));
+          front = Opacity(opacity: 1 - t, child: front);
+          break;
+        case 'shift':
+          front = ClipRect(
+              child: Stack(fit: StackFit.expand, children: [
+            Transform.translate(offset: shift * (t - 1), child: incoming),
+            Transform.translate(offset: shift * t, child: front)
+          ]));
+          break;
+        default:
+          final progress = math.min(1.0, t / .64);
+          final moving = Transform.translate(
+              offset: shift * (t < .64 ? t : (1 - t) * .64 / .36),
+              child: Transform.rotate(
+                  angle: rdEffects.level == 'full'
+                      ? math.sin(t * math.pi) * dir * .065
+                      : 0,
+                  child: card(
+                      index, math.max(0.0, (t - .64) / .36) * (depth - 1),
+                      content: t < .64)));
+          if (t < .64) {
+            layers.add(card(next, 1 - progress, content: true));
+            front = moving;
+          } else {
+            layers.insert(0, moving);
+            front = incoming;
+          }
+      }
+    }
+    layers.add(front);
+    if (style['stackMark'] == true)
+      layers.add(Positioned(
+          bottom: 2,
+          left: 6,
+          right: 6,
+          height: 2,
+          child: Align(
+              alignment: Alignment(2 * index / (count - 1) - 1, 0),
+              child: FractionallySizedBox(
+                  widthFactor: 1 / count,
+                  child: const ColoredBox(
+                      color: Colors.white, child: SizedBox.expand())))));
+    return IgnorePointer(
+        child: Stack(
+            clipBehavior: Clip.none, fit: StackFit.expand, children: layers));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final browseEnabled = widget.enabled &&
+        const ['pick', 'run', 'both'].contains(style['stackBrowse']);
+    if (!widget.enabled)
+      return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.activate(widget.cards[index]),
+          child: frame(context, null));
+    return Semantics(
+        label: '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
+        onIncrease: () => settle(1),
+        onDecrease: () => settle(-1),
+        child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onTap: () {
+              interrupt();
+              widget.activate(widget.cards[index]);
+            },
+            onLongPressStart: browseEnabled ? browse : null,
+            onLongPressMoveUpdate: browseEnabled ? point : null,
+            onLongPressEnd: browseEnabled ? commit : null,
+            onLongPressCancel: dismiss,
+            onHorizontalDragStart: vertical ? null : (_) => interrupt(),
+            onHorizontalDragUpdate: vertical ? null : update,
+            onHorizontalDragEnd: vertical ? null : finish,
+            onHorizontalDragCancel: vertical ? null : () => settle(0),
+            onVerticalDragStart: vertical ? (_) => interrupt() : null,
+            onVerticalDragUpdate: vertical ? update : null,
+            onVerticalDragEnd: vertical ? finish : null,
+            onVerticalDragCancel: vertical ? () => settle(0) : null,
+            child: AnimatedBuilder(animation: motion, builder: frame)));
+  }
 }
