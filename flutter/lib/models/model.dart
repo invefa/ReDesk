@@ -1987,16 +1987,37 @@ class ImageModel with ChangeNotifier {
     _webDecodingRgba = false;
   }
 
+  Future<void> _pendingImage = Future<void>.value();
+
   onRgba(int display, Uint8List rgba) async {
     final monitor = parent.target?.qualityMonitorModel;
-    final watch = isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
-    try {
-      await decodeAndUpdate(display, rgba);
-      if (watch != null) monitor!.frames.converted(watch.elapsedMicroseconds);
-    } catch (e) {
-      debugPrint('onRgba error: $e');
+    var released = false;
+    void release() {
+      if (released) return;
+      released = true;
+      platformFFI.nextRgba(sessionId, display);
     }
-    platformFFI.nextRgba(sessionId, display);
+
+    Future<void> convert() async {
+      final watch = isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
+      try {
+        await decodeAndUpdate(display, rgba,
+            onCopied: isAndroid ? release : null,
+            onConverted: watch == null ? null : () => monitor!.frames.converted(watch.elapsedMicroseconds));
+      } catch (e) {
+        debugPrint('onRgba error: $e');
+      } finally {
+        release();
+      }
+    }
+
+    if (isAndroid) {
+      // The next native frame stays pinned until the previous conversion finishes.
+      _pendingImage = _pendingImage.then((_) => convert());
+      await _pendingImage;
+    } else {
+      await convert();
+    }
   }
 
   // web only: image already created from a decoded WebCodecs frame
@@ -2005,7 +2026,7 @@ class ImageModel with ChangeNotifier {
     await update(image, isCurrentSession: isCurrentSession);
   }
 
-  decodeAndUpdate(int display, Uint8List rgba) async {
+  decodeAndUpdate(int display, Uint8List rgba, {VoidCallback? onConverted, VoidCallback? onCopied}) async {
     final pid = parent.target?.id;
     final rect = parent.target?.ffiModel.pi.getDisplayRect(display);
     final image = await img.decodeImageFromPixels(
@@ -2015,11 +2036,13 @@ class ImageModel with ChangeNotifier {
       isWeb | isWindows | isLinux
           ? ui.PixelFormat.rgba8888
           : ui.PixelFormat.bgra8888,
+      onCopied: onCopied,
     );
     if (parent.target?.id != pid) {
       image?.dispose();
       return;
     }
+    if (image != null) onConverted?.call();
     await update(image);
   }
 
@@ -4123,15 +4146,23 @@ class VideoFrameStats {
   double? conversionMs;
 
   void converted(int micros) {
+    _generation++;
     _converted++;
     _micros += micros;
   }
 
-  void painted() => _painted++;
+  int _generation = 0;
+  int _lastPaint = 0;
+  void painted() {
+    if (!_clock.isRunning || _lastPaint == _generation) return;
+    _lastPaint = _generation;
+    _painted++;
+  }
 
   void reset() {
     _clock.stop();
     _clock.reset();
+    _generation = _lastPaint = 0;
     _converted = _painted = _micros = 0;
     convertedFps = null;
     paintedFps = null;
@@ -4185,7 +4216,7 @@ class QualityMonitorModel with ChangeNotifier {
   }
 
   updateQualityStatus(Map<String, dynamic> evt) {
-    if (isAndroid && show) frames.sample();
+    if (isAndroid && show && evt['fps'] is String && (evt['fps'] as String).isNotEmpty) frames.sample();
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];

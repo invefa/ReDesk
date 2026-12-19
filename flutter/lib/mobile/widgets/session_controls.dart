@@ -454,12 +454,14 @@ Future<void> editControlKey(
                           child: Row(children: [
                             const Text('编辑控制组件', style: RdStyle.panelTitle),
                             const SizedBox(width: 12),
-                            SizedBox(
-                                height: getWheel() ? 64 : diameter,
-                                child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: FloatingControlPad.preview(
-                                        settings: preview, previewSlot: id)))
+                            RdPreviewFrame(
+                                child: SizedBox(
+                                    height: getWheel() ? 64 : diameter,
+                                    child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: FloatingControlPad.preview(
+                                            settings: preview,
+                                            previewSlot: id))))
                           ])))),
               FilledButton(
                   onPressed: valid ? () => Navigator.pop(ctx, true) : null,

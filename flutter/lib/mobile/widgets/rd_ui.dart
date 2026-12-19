@@ -13,9 +13,10 @@ export '../ui/theme.dart';
 
 class RdSection extends StatelessWidget {
   const RdSection(this.title, this.children,
-      {super.key, this.inset = 0, this.actions});
+      {super.key, this.inset = 0, this.actions, this.framed = false});
   final String title;
   final List<Widget> children;
+  final bool framed;
   final double inset;
   final Widget? actions;
   @override
@@ -39,7 +40,15 @@ class RdSection extends StatelessWidget {
                                   : const Color(0xff626f83)))),
                   if (actions != null) actions!
                 ])),
-          Padding(
+          Container(
+              decoration: framed
+                  ? BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border.all(color: Theme.of(context).dividerColor),
+                      borderRadius: BorderRadius.circular(12),
+                    )
+                  : null,
+              clipBehavior: framed ? Clip.antiAlias : Clip.none,
               padding:
                   EdgeInsets.symmetric(horizontal: inset, vertical: inset + 2),
               child: Column(
@@ -403,4 +412,20 @@ Future<void> rdDisplaySheet(
                       detail ?? const SizedBox.shrink()
                     ]));
           }));
+}
+
+class RdPreviewFrame extends StatelessWidget {
+  const RdPreviewFrame({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Theme.of(context).dividerColor),
+          color: Theme.of(context).colorScheme.onSurface.withOpacity(.035),
+        ),
+        padding: const EdgeInsets.all(5),
+        child: child,
+      );
 }

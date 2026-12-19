@@ -487,13 +487,14 @@ Future<void> _layoutEditor(
                     'cross' || 'grid' || 'vertical' => 196.0,
                     _ => 88.0
                   };
-                  return SizedBox(
-                      height: height,
-                      child: Stack(children: [
-                        FloatingControlPad.preview(
-                            settings: model,
-                            onEdit: (id) => editControlKey(ctx, pad, id))
-                      ]));
+                  return RdPreviewFrame(
+                      child: SizedBox(
+                          height: height,
+                          child: Stack(children: [
+                            FloatingControlPad.preview(
+                                settings: model,
+                                onEdit: (id) => editControlKey(ctx, pad, id))
+                          ])));
                 }
 
                 return SizedBox(

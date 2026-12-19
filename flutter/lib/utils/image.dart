@@ -14,6 +14,7 @@ Future<ui.Image?> decodeImageFromPixels(
   int? targetWidth,
   int? targetHeight,
   bool allowUpscaling = true,
+  VoidCallback? onCopied,
 }) async {
   if (targetWidth != null) {
     assert(allowUpscaling || targetWidth <= width);
@@ -37,6 +38,8 @@ Future<ui.Image?> decodeImageFromPixels(
     return null;
   }
 
+  // ImmutableBuffer owns its copy. The native producer can now refill the source.
+  onCopied?.call();
   final ui.ImageDescriptor descriptor;
   try {
     descriptor = ui.ImageDescriptor.raw(
