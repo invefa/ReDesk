@@ -359,6 +359,8 @@ class ControlLayout {
         for (final e in values.entries) {
           final valid = switch (e.key) {
             'heading' => e.value is int && e.value >= -1 && e.value < 360,
+            'barMask' =>
+              e.value is int && e.value > 0 && (e.value & 85) == e.value,
             'directions' => e.value is int && e.value > 0 && e.value <= 255,
             'arc' => e.value is int && e.value >= 30 && e.value <= 360,
             'radius' => e.value is int && e.value >= 0 && e.value <= 240,

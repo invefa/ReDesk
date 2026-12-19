@@ -426,7 +426,7 @@ Future<void> editControlKey(
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(children: [
-                            const Text('编辑控制键', style: RdStyle.panelTitle),
+                            const Text('编辑控制组件', style: RdStyle.panelTitle),
                             const SizedBox(width: 12),
                             SizedBox(
                                 height: getWheel() ? 64 : diameter,
@@ -445,12 +445,12 @@ Future<void> editControlKey(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ListTile(
-                          title: const Text('绑定动作'),
-                          trailing: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                  maxWidth: MediaQuery.sizeOf(ctx).width * .48),
-                              child: Text(_controlLabel(next, command),
-                                  overflow: TextOverflow.ellipsis)),
+                          leading: Icon(
+                              layoutIcons[command] ?? Icons.touch_app_outlined),
+                          title: Text(_controlLabel(next, command),
+                              overflow: TextOverflow.ellipsis),
+                          subtitle: const Text('绑定动作'),
+                          trailing: const Icon(Icons.chevron_right),
                           onTap: () async {
                             final selected = await _chooseAction(ctx,
                                 keyboard: false, grouped: owner != null);
@@ -460,13 +460,19 @@ Future<void> editControlKey(
                               });
                           }),
                       if (!getWheel()) ...[
-                        RdSegments(
-                            options: const ['自动', '图标', '文字'],
-                            index: mode,
-                            select: (i) => refresh(() {
-                                  mode = i;
-                                  filter = '';
-                                })),
+                        ListTile(
+                            title: const Text('显示方式'),
+                            trailing: RdSelect(
+                                value: mode.toString(),
+                                options: const {
+                                  '0': '自动',
+                                  '1': '图标',
+                                  '2': '文字'
+                                },
+                                onChanged: (v) => refresh(() {
+                                      mode = int.parse(v);
+                                      filter = '';
+                                    }))),
                         if (mode == 2)
                           RdFormField(
                               label: '按钮文字',

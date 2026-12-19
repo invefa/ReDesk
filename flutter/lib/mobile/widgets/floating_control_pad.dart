@@ -993,7 +993,28 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final count = keys.length + (panel.foldable ? 1 : 0);
     if (count == 0 || viewport.shortestSide < 32)
       return const SizedBox.shrink();
-    final vertical = panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
+    final bar = panel.foldable &&
+        const {'auto', 'horizontal', 'vertical'}.contains(panel.axis);
+    final saved = (_wide ? panel.landscape : panel.portrait) ??
+        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
+    final dock = switch (panel.dock) {
+      'left' => const Offset(0, .5),
+      'right' => const Offset(1, .5),
+      'top' => const Offset(.5, 0),
+      'bottom' => const Offset(.5, 1),
+      _ => saved
+    };
+    final mask = panel.style['barMask'] as int? ??
+        (panel.axis == 'vertical'
+            ? 68
+            : panel.axis == 'horizontal'
+                ? 17
+                : 85);
+    final direction = bar ? expansionDirection(dock, mask) : 0;
+    final reverse = direction == 180 || direction == 270;
+    final vertical = bar
+        ? direction == 90 || direction == 270
+        : panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
     final segmented = panel.axis == 'segments';
     final gap = segmented ? 0.0 : panel.gap.toDouble();
     final side = keys.isEmpty
@@ -1029,8 +1050,6 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         : Size(math.min(width, side + 6), math.min(height, side + 6));
     final extent = Offset(viewport.width - displaySize.width - 8,
         viewport.height - displaySize.height - 8);
-    final saved = (_wide ? panel.landscape : panel.portrait) ??
-        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
     final trigger = _settings.layout.keys
         .where((k) => ControlLayout.target(k.command) == panel.id)
         .firstOrNull;
@@ -1055,7 +1074,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               : Offset(extent.dx * saved.dx, extent.dy * saved.dy))
           : anchor - Offset(width / 2 + 4, height / 2 + 4)
     };
-    final point = limit(_drag[panel.id] ?? start);
+    final handleExtent = Offset(math.max(0, viewport.width - side - 14),
+        math.max(0, viewport.height - side - 14));
+    final handleOrigin =
+        Offset(handleExtent.dx * dock.dx, handleExtent.dy * dock.dy);
+    final shift = reverse && expanded ? handleExtent - extent : Offset.zero;
+    final point = limit(_drag[panel.id] ??
+        (bar && anchor == null ? handleOrigin - shift : start));
     var rect = (point + const Offset(4, 4)) & displaySize;
     if (bounds.any(rect.overlaps) && !_drag.containsKey(panel.id)) {
       final options = [
@@ -1103,6 +1128,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     ? Border.all(color: Colors.white24)
                     : null),
             child: SingleChildScrollView(
+                reverse: reverse,
                 scrollDirection: cross || vertical || panel.axis == 'grid'
                     ? Axis.vertical
                     : Axis.horizontal,
@@ -1112,62 +1138,74 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         : rect.width,
                     child: Padding(
                         padding: const EdgeInsets.all(3),
-                        child: Wrap(spacing: gap, runSpacing: gap, children: [
-                          if (panel.foldable)
-                            SizedBox.square(
-                                dimension: side,
-                                child: IconButton(
-                                    padding: EdgeInsets.zero,
-                                    tooltip:
-                                        (expanded ? '收起' : '展开') + panel.name,
-                                    icon: Icon(
-                                        expanded
-                                            ? Icons.expand_more
-                                            : Icons.widgets_outlined,
-                                        size: side * .53,
-                                        color: Colors.white),
-                                    onPressed: () => _activate(
-                                        'toggle:${panel.id}', context))),
-                          for (final k in keys) ...[
-                            if (cross && (k == keys.first || k == keys.last))
-                              SizedBox.square(dimension: side),
-                            SizedBox.square(
-                                key: ValueKey(k.id),
-                                dimension: side,
-                                child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                        border: segmented &&
-                                                (panel.foldable ||
-                                                    k != keys.first)
-                                            ? const Border(
-                                                left: BorderSide(
-                                                    width: .5,
-                                                    color: Colors.white24))
-                                            : null),
-                                    child:
-                                        Center(child: Builder(builder: (ctx) {
-                                      final button = stackCount > 1
-                                          ? _stackFace(
-                                              panel, k, stackCount, side, ctx)
-                                          : _buildButton(k.id, ctx,
-                                              grouped: true);
-                                      return GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: _settings.locked
-                                              ? null
-                                              : () => widget.onEdit?.call(k.id),
-                                          child: AbsorbPointer(
-                                              absorbing: !_settings.locked,
-                                              child: Opacity(
-                                                  opacity: _settings
-                                                          .opacityFor(k.id) /
-                                                      100,
-                                                  child: button)));
-                                    })))),
-                            if (cross && k == keys.first)
-                              SizedBox.square(dimension: side)
-                          ]
-                        ]))))));
+                        child: Wrap(
+                            textDirection: reverse && !vertical
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            verticalDirection: reverse && vertical
+                                ? VerticalDirection.up
+                                : VerticalDirection.down,
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              if (panel.foldable)
+                                SizedBox.square(
+                                    dimension: side,
+                                    child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        tooltip: (expanded ? '收起' : '展开') +
+                                            panel.name,
+                                        icon: Icon(
+                                            expanded
+                                                ? Icons.expand_more
+                                                : Icons.widgets_outlined,
+                                            size: side * .53,
+                                            color: Colors.white),
+                                        onPressed: () => _activate(
+                                            'toggle:${panel.id}', context))),
+                              for (final k in keys) ...[
+                                if (cross &&
+                                    (k == keys.first || k == keys.last))
+                                  SizedBox.square(dimension: side),
+                                SizedBox.square(
+                                    key: ValueKey(k.id),
+                                    dimension: side,
+                                    child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            border: segmented &&
+                                                    (panel.foldable ||
+                                                        k != keys.first)
+                                                ? const Border(
+                                                    left: BorderSide(
+                                                        width: .5,
+                                                        color: Colors.white24))
+                                                : null),
+                                        child: Center(
+                                            child: Builder(builder: (ctx) {
+                                          final button = stackCount > 1
+                                              ? _stackFace(panel, k, stackCount,
+                                                  side, ctx)
+                                              : _buildButton(k.id, ctx,
+                                                  grouped: true);
+                                          return GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: _settings.locked
+                                                  ? null
+                                                  : () =>
+                                                      widget.onEdit?.call(k.id),
+                                              child: AbsorbPointer(
+                                                  absorbing: !_settings.locked,
+                                                  child: Opacity(
+                                                      opacity:
+                                                          _settings.opacityFor(
+                                                                  k.id) /
+                                                              100,
+                                                      child: button)));
+                                        })))),
+                                if (cross && k == keys.first)
+                                  SizedBox.square(dimension: side)
+                              ]
+                            ]))))));
     if (movable)
       body = GestureDetector(
           onPanUpdate: (e) => setState(() => _drag[panel.id] =
@@ -1175,12 +1213,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPanCancel: () => setState(() => _drag.remove(panel.id)),
           onPanEnd: (_) {
             final current = _drag[panel.id] ?? dragOrigin;
-            final dest = panel.snap ? _snap(current, extent) : current;
+            final range = bar ? handleExtent : extent;
+            final handle = current + shift;
+            final dest = panel.snap ? _snap(handle, range) : handle;
             _settings.position(
                 panel.id,
                 _wide,
-                Offset(extent.dx == 0 ? 0 : dest.dx / extent.dx,
-                    extent.dy == 0 ? 0 : dest.dy / extent.dy));
+                Offset(range.dx == 0 ? 0 : dest.dx / range.dx,
+                    range.dy == 0 ? 0 : dest.dy / range.dy));
           },
           child: body);
     if (expanded && panel.dismiss && _settings.locked)

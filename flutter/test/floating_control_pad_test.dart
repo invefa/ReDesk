@@ -118,6 +118,34 @@ void main() {
     }
   });
 
+  testWidgets(
+      'right dock opens left even at the bottom with horizontal directions only',
+      (tester) async {
+    final pad = ControlPadSettings();
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..visible = false
+      ..landscape = const Offset(1, 1)
+      ..style = {'barMask': 17};
+    await pad.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad(ffi: _Ffi(), settings: pad)]))));
+    await tester.pumpAndSettle();
+    final handle = tester.getCenter(find.byIcon(Icons.widgets_outlined));
+    expect(handle.dx, greaterThan(750));
+    await tester.tapAt(handle);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byIcon(Icons.expand_more)), handle);
+    final first = tester.getCenter(find.byIcon(Icons.logout_rounded));
+    expect(first.dx, lessThan(handle.dx));
+    expect(first.dy, handle.dy);
+    await tester.tapAt(handle);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byIcon(Icons.widgets_outlined)), handle);
+  });
+
   testWidgets('corner fan supports paging, folding and restoring the edge',
       (tester) async {
     final pad = ControlPadSettings();
@@ -286,7 +314,8 @@ void main() {
     expect(icon(Icons.paste), findsOneWidget);
     await tester.tap(icon(Icons.paste));
     await tester.pumpAndSettle();
-    expect(find.text('编辑控制键'), findsOneWidget);
+    expect(find.text('编辑控制组件'), findsOneWidget);
+    await tap('图标');
     await tap('文字');
     await tester.enterText(find.byType(EditableText), '测试');
     await tester.pumpAndSettle();
@@ -601,8 +630,11 @@ void main() {
     }
 
     await tap('edit');
+    var currentMode = '自动';
     for (final mode in ['图标', '自动', '文字']) {
+      await tap(currentMode);
       await tap(mode);
+      currentMode = mode;
       expect(find.text('绑定动作'), findsOneWidget);
       expect(find.text('显示边框'), findsOneWidget);
       expect(find.byType(Slider), findsNWidgets(2));
@@ -621,6 +653,7 @@ void main() {
     expect(pad.layout.key(0).style, isEmpty);
     tester.view.resetViewInsets();
     await tap('edit');
+    await tap('自动');
     await tap('文字');
     await tester.enterText(find.byType(EditableText), '移动');
     await tester.pumpAndSettle();

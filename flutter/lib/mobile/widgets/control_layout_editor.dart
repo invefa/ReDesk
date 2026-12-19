@@ -460,7 +460,7 @@ Future<void> _layoutEditor(
                                     '方向',
                                     panel.axis,
                                     const {
-                                      'auto': '跟随屏幕',
+                                      'auto': '自动条状',
                                       'horizontal': '横向',
                                       'vertical': '纵向',
                                       'grid': '网格',
@@ -470,7 +470,36 @@ Future<void> _layoutEditor(
                                       'fan': '扇形',
                                       'stack': '堆叠'
                                     },
-                                    (v) => change((p) => p.axis = v)),
+                                    (v) => change((p) {
+                                          p.axis = v;
+                                          p.style.remove('barMask');
+                                        })),
+                                if (panel.foldable &&
+                                    const {'auto', 'horizontal', 'vertical'}
+                                        .contains(panel.axis)) ...[
+                                  const ListTile(
+                                      title: Text('允许展开的方向'),
+                                      subtitle: Text('单选固定方向，多选自动选择')),
+                                  Builder(builder: (_) {
+                                    final mask = style['barMask'] as int? ??
+                                        (panel.axis == 'vertical'
+                                            ? 68
+                                            : panel.axis == 'horizontal'
+                                                ? 17
+                                                : 85);
+                                    return Wrap(spacing: 6, children: [
+                                      for (final i in [4, 0, 6, 2])
+                                        FilterChip(
+                                            label: Text(compass[i]),
+                                            selected: (mask & (1 << i)) != 0,
+                                            onSelected: (_) {
+                                              final next = mask ^ (1 << i);
+                                              if (next != 0)
+                                                property('barMask', next);
+                                            })
+                                    ]);
+                                  })
+                                ],
                                 slider('按键间距', 0, 16, panel.gap,
                                     (v) => change((p) => p.gap = v)),
                                 choice(
