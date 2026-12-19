@@ -30,7 +30,7 @@ Future<bool> _confirmLayout(
     false;
 Future<void> restoreControlLayout(
     BuildContext context, ControlPadSettings pad) async {
-  if (await _confirmLayout(context, '恢复默认布局？', '当前面板和控制键将替换为默认工具栏。'))
+  if (await _confirmLayout(context, '恢复默认布局？', '当前键组和控制键将替换为默认工具栏。'))
     await pad.saveLayout(ControlLayout.standard(), reset: true);
 }
 
@@ -69,12 +69,12 @@ Future<void> _layoutEditor(
                 }
 
                 Future<void> rename() async {
-                  String name = panel?.name ?? '面板 ${layout.panels.length + 1}';
+                  String name = panel?.name ?? '键组 ${layout.panels.length + 1}';
                   final result = await showDialog<String>(
                       context: ctx,
                       builder: (d) => AlertDialog(
                               scrollable: true,
-                              title: Text(panel == null ? '新建面板' : '面板名称'),
+                              title: Text(panel == null ? '新建键组' : '键组名称'),
                               content: TextFormField(
                                   initialValue: name,
                                   autofocus: true,
@@ -183,7 +183,7 @@ Future<void> _layoutEditor(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: RdSegments(
                               options: panel == null
-                                  ? const ['布局', '默认外观', '预设']
+                                  ? const ['组件', '默认外观', '预设']
                                   : const ['控制键', '排列与行为', '外观'],
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
@@ -231,7 +231,7 @@ Future<void> _layoutEditor(
                                     RdTile(Icons.keyboard_outlined, '扩展键盘',
                                         () => showKeyboardEditor(ctx, pad))
                                   ]),
-                                RdSection('面板', [
+                                RdSection('键组', [
                                   for (final p in layout.panels)
                                     RdTile(
                                         Icons.view_week_outlined,
@@ -239,10 +239,10 @@ Future<void> _layoutEditor(
                                         () => _layoutEditor(ctx, pad, ffi,
                                             panelId: p.id),
                                         value: '${p.keys.length} 键'),
-                                  RdTile(Icons.add, '新建面板', rename)
+                                  RdTile(Icons.add, '新建键组', rename)
                                 ])
                               ],
-                              RdSection(panel == null ? '独立控制键' : '面板内容', [
+                              RdSection(panel == null ? '独立控制键' : '键组内容', [
                                 if (panel != null && keys.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(10),
@@ -306,40 +306,15 @@ Future<void> _layoutEditor(
                                 ])
                               else
                                 RdSection('管理', [
-                                  RdTile(Icons.copy_outlined, '复制面板', () {
+                                  RdTile(Icons.copy_outlined, '复制键组', () {
                                     final next = layout.copy();
-                                    final copy = layout.copy().panel(panel.id)!;
-                                    final id = next.nextId;
-                                    final clone = ControlPanel(
-                                        id, copy.name + ' 副本',
-                                        keys: [],
-                                        axis: copy.axis,
-                                        dock: 'free',
-                                        visible: true,
-                                        style: copy.style,
-                                        gap: copy.gap,
-                                        snap: copy.snap,
-                                        dismiss: copy.dismiss,
-                                        portrait: const Offset(.5, .45),
-                                        landscape: const Offset(.5, .45));
-                                    next.panels.add(clone);
-                                    for (final key in copy.keys) {
-                                      final cmd =
-                                          ControlLayout.target(key.command) ==
-                                                  panel.id
-                                              ? key.command.split(':').first +
-                                                  ':$id'
-                                              : key.command;
-                                      clone.keys.add(ControlKey(
-                                          next.nextId, cmd,
-                                          style: key.style));
-                                    }
+                                    next.duplicatePanel(panel.id);
                                     pad.saveLayout(next);
                                   }),
-                                  RdTile(Icons.delete_outline, '删除面板',
+                                  RdTile(Icons.delete_outline, '删除键组',
                                       () async {
-                                    if (await _confirmLayout(ctx, '删除面板？',
-                                            '面板内的按键和指向此面板的控制键将一并删除。') &&
+                                    if (await _confirmLayout(ctx, '删除键组？',
+                                            '键组内的按键和指向此键组的控制键将一并删除。') &&
                                         ctx.mounted) {
                                       Navigator.pop(ctx);
                                       await pad.saveLayout(
@@ -415,15 +390,27 @@ Future<void> _layoutEditor(
                               ]),
                               RdSection('显示与操作', [
                                 RdSwitchTile(
-                                    title: const Text('连接时展开'),
-                                    value: panel.visible,
-                                    onChanged: (v) =>
-                                        change((p) => p.visible = v)),
-                                RdSwitchTile(
-                                    title: const Text('点按外部收起'),
-                                    value: panel.dismiss,
-                                    onChanged: (v) =>
-                                        change((p) => p.dismiss = v)),
+                                    title: const Text('允许折叠'),
+                                    value: panel.foldable,
+                                    onChanged: (v) => change((p) {
+                                          p.foldable = v;
+                                          if (!v) {
+                                            p.visible = true;
+                                            p.dismiss = false;
+                                          }
+                                        })),
+                                if (panel.foldable)
+                                  RdSwitchTile(
+                                      title: const Text('连接时展开'),
+                                      value: panel.visible,
+                                      onChanged: (v) =>
+                                          change((p) => p.visible = v)),
+                                if (panel.foldable)
+                                  RdSwitchTile(
+                                      title: const Text('点按外部收起'),
+                                      value: panel.dismiss,
+                                      onChanged: (v) =>
+                                          change((p) => p.dismiss = v)),
                                 if (panel.dock == 'free')
                                   RdSwitchTile(
                                       title: const Text('自动靠边'),
@@ -454,7 +441,7 @@ Future<void> _layoutEditor(
                                 })
                               ]),
                             if (tab == 2 && panel != null)
-                              RdSection('面板与按键', [
+                              RdSection('键组与按键', [
                                 slider(
                                     '按键大小',
                                     32,

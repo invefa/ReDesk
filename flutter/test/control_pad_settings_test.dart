@@ -86,7 +86,14 @@ void main() {
     final layout = pad.layout.copy();
     final panel = layout.panels.single;
     panel.name = '工具';
-    expect(ControlLayout.target(layout.keys.single.command), panel.id);
+    expect(layout.keys, isEmpty);
+    expect(panel.foldable, isTrue);
+    panel.keys.add(ControlKey(layout.nextId, 'hide:${panel.id}'));
+    final copy = layout.duplicatePanel(panel.id);
+    expect(copy.foldable, isTrue);
+    expect(copy.keys.last.command, 'hide:${copy.id}');
+    layout.removePanel(copy.id);
+    layout.keys.add(ControlKey(layout.nextId, 'toggle:${panel.id}'));
     layout.removePanel(panel.id);
     await pad.saveLayout(layout);
     pad.load();

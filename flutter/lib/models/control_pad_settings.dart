@@ -51,6 +51,7 @@ class ControlPanel {
       this.axis = 'auto',
       this.dock = 'free',
       this.visible = true,
+      this.foldable = true,
       this.dismiss = false,
       this.snap = false,
       this.gap = 0,
@@ -60,7 +61,7 @@ class ControlPanel {
   final int id;
   String name, axis, dock;
   List<ControlKey> keys;
-  bool visible, dismiss, snap;
+  bool visible, dismiss, snap, foldable;
   int gap;
   Map<String, dynamic> style;
   Offset? portrait, landscape;
@@ -70,6 +71,7 @@ class ControlPanel {
         'axis': axis,
         'dock': dock,
         'visible': visible,
+        'foldable': foldable,
         'dismiss': dismiss,
         'snap': snap,
         'gap': gap,
@@ -113,7 +115,7 @@ class ControlLayout {
 
   void addToolbar() {
     final id = nextId;
-    final panel = ControlPanel(id, '工具栏', dock: 'anchor', keys: []);
+    final panel = ControlPanel(id, '工具栏', snap: true, keys: []);
     panels.add(panel);
     for (final command in [
       'disconnect',
@@ -123,15 +125,34 @@ class ControlLayout {
       'android',
       'conversation',
       'rotate',
-      'more',
-      'hide:$id'
+      'more'
     ]) {
       panel.keys.add(ControlKey(nextId, command));
     }
-    keys.add(ControlKey(nextId, 'toggle:$id',
-        portrait: const Offset(.5, 1),
-        landscape: const Offset(1, .5),
-        style: {'snap': true, 'replace': true}));
+  }
+
+  ControlPanel duplicatePanel(int sourceId) {
+    final source = panel(sourceId)!;
+    final clone = ControlPanel(nextId, source.name + ' 副本',
+        keys: [],
+        axis: source.axis,
+        dock: 'free',
+        foldable: source.foldable,
+        visible: source.visible,
+        style: Map.of(source.style),
+        gap: source.gap,
+        snap: source.snap,
+        dismiss: source.dismiss,
+        portrait: const Offset(.5, .45),
+        landscape: const Offset(.5, .45));
+    panels.add(clone);
+    for (final key in source.keys) {
+      final command = target(key.command) == sourceId
+          ? key.command.split(':').first + ':' + clone.id.toString()
+          : key.command;
+      clone.keys.add(ControlKey(nextId, command, style: Map.of(key.style)));
+    }
+    return clone;
   }
 
   void removePanel(int id) {
@@ -199,6 +220,7 @@ class ControlLayout {
             axis: item['axis'],
             dock: item['dock'],
             visible: item['visible'],
+            foldable: item['foldable'] ?? false,
             dismiss: item['dismiss'],
             snap: item['snap'],
             gap: item['gap'],
@@ -213,6 +235,21 @@ class ControlLayout {
             p.gap > 16 ||
             p.keys.any((k) => k.command == 'wheel'))
           throw const FormatException();
+        if (!item.containsKey('foldable')) {
+          final handle = result.keys
+              .where((k) =>
+                  k.command == 'toggle:${p.id}' && k.style['replace'] == true)
+              .firstOrNull;
+          if (handle != null && p.dock == 'anchor') {
+            p.foldable = true;
+            p.dock = 'free';
+            p.snap = handle.style['snap'] == true;
+            p.portrait = handle.portrait;
+            p.landscape = handle.landscape;
+            result.keys.remove(handle);
+            p.keys.removeWhere((k) => k.command == 'hide:${p.id}');
+          }
+        }
         result.panels.add(p);
       }
       for (final k in result.allKeys) {

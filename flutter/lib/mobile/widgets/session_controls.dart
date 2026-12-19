@@ -490,6 +490,11 @@ Future<void> editControlKey(
                                 })
                                   if (name.contains(filter))
                                     IconButton(
+                                        constraints:
+                                            const BoxConstraints.tightFor(
+                                                width: 36, height: 36),
+                                        visualDensity: VisualDensity.standard,
+                                        padding: EdgeInsets.zero,
                                         tooltip: name,
                                         isSelected: icon == name,
                                         style: IconButton.styleFrom(
@@ -563,22 +568,39 @@ Future<void> editControlKey(
                                     .contains(e.key)) &&
                             (e.key != 'replace' ||
                                 ControlLayout.target(command) != null))
-                          ListTile(
-                              title: Text(e.value),
-                              trailing: RdSelect(
-                                  value: style[e.key]?.toString() ?? 'auto',
-                                  options: const {
-                                    'auto': '跟随默认',
-                                    'true': '开启',
-                                    'false': '关闭'
-                                  },
-                                  onChanged: (v) => refresh(() {
-                                        if (v == 'auto') {
-                                          style.remove(e.key);
-                                        } else {
-                                          style[e.key] = v == 'true';
-                                        }
-                                      }))),
+                          Builder(builder: (row) {
+                            const choices = {
+                              'auto': '跟随默认',
+                              'true': '开启',
+                              'false': '关闭'
+                            };
+                            final current = style[e.key]?.toString() ?? 'auto';
+                            return ListTile(
+                                title: Text(e.value),
+                                trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(choices[current]!,
+                                          style: Theme.of(row)
+                                              .textTheme
+                                              .bodySmall),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.expand_more, size: 16)
+                                    ]),
+                                onTap: () async {
+                                  final value = await rdAnchoredChoice(
+                                      row, choices,
+                                      selected: current);
+                                  if (value == null || !ctx.mounted) return;
+                                  refresh(() {
+                                    if (value == 'auto') {
+                                      style.remove(e.key);
+                                    } else {
+                                      style[e.key] = value == 'true';
+                                    }
+                                  });
+                                });
+                          }),
                       if (slot != null)
                         TextButton(
                             onPressed: () {

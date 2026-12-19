@@ -141,13 +141,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   late int _generation;
   bool _open(ControlPanel panel) =>
       _visibility[panel.id] ??
-      (panel.visible && !(widget.collapse && panel.dock == 'anchor'));
+      (panel.visible && !(widget.collapse && panel.foldable));
   @override
   void didUpdateWidget(FloatingControlPad oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.collapse != oldWidget.collapse) {
-      for (final p
-          in _settings.layout.panels.where((p) => p.dock == 'anchor')) {
+      for (final p in _settings.layout.panels.where((p) => p.foldable)) {
         _visibility[p.id] = !widget.collapse && p.visible;
       }
     }
@@ -531,7 +530,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final panels = <Widget>[];
       final bounds = <Rect>[];
       for (final panel in _settings.layout.panels) {
-        if (_open(panel) || !_settings.locked)
+        if (panel.foldable || _open(panel) || !_settings.locked)
           panels.add(_panel(panel, viewport, bounds));
       }
       _panelBounds = bounds;
@@ -609,22 +608,31 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
+    final expanded = _open(panel) || !_settings.locked;
     final keys = panel.keys
         .where((key) =>
             !_settings.locked || (widget.available?.call(key.command) ?? true))
         .toList();
-    if (keys.isEmpty || viewport.shortestSide < 32)
+
+    final count = keys.length + (panel.foldable ? 1 : 0);
+    if (count == 0 || viewport.shortestSide < 32)
       return const SizedBox.shrink();
     final vertical = panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
     final gap = panel.gap.toDouble();
-    final side = keys.map((k) => _width(k.id)).reduce(math.max);
+    final side = keys.isEmpty
+        ? (panel.style['size'] as int? ?? _settings.buttonSize).toDouble()
+        : keys.map((k) => _width(k.id)).reduce(math.max);
     final columns = panel.axis == 'grid'
-        ? math.min(4,
-            math.max(1, ((viewport.width - 14 + gap) / (side + gap)).floor()))
+        ? math.min(
+            count,
+            math.min(
+                4,
+                math.max(
+                    1, ((viewport.width - 14 + gap) / (side + gap)).floor())))
         : vertical
             ? 1
-            : keys.length;
-    final rows = (keys.length / columns).ceil();
+            : count;
+    final rows = (count / columns).ceil();
     final width =
         math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
     final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
@@ -676,19 +684,27 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         }
       }
     }
+    // Resolve the full footprint first so folding preserves the handle origin.
+    if (!expanded) {
+      keys.clear();
+      rect = rect.topLeft &
+          Size(math.min(width, side + 6), math.min(height, side + 6));
+    }
+    final dragOrigin = rect.topLeft - const Offset(4, 4);
     bounds.add(rect);
     final style = panel.style;
     final movable =
         panel.dock == 'free' && (style['movable'] ?? _settings.defaultMovable);
     final color = Color(style['color'] ?? _padColor.value)
         .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
+    final radius = BorderRadius.circular(expanded ? 13 : side);
     Widget body = Material(
         color: color,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: Container(
             foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: radius,
                 border: (style['border'] ?? rdEffects.frame('pad'))
                     ? Border.all(color: Colors.white24)
                     : null),
@@ -697,10 +713,27 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     ? Axis.vertical
                     : Axis.horizontal,
                 child: SizedBox(
-                    width: columns * (side + gap) - gap + 6,
+                    width: expanded
+                        ? columns * (side + gap) - gap + 6
+                        : rect.width,
                     child: Padding(
                         padding: const EdgeInsets.all(3),
                         child: Wrap(spacing: gap, runSpacing: gap, children: [
+                          if (panel.foldable)
+                            SizedBox.square(
+                                dimension: side,
+                                child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    tooltip:
+                                        (expanded ? '收起' : '展开') + panel.name,
+                                    icon: Icon(
+                                        expanded
+                                            ? Icons.expand_more
+                                            : Icons.widgets_outlined,
+                                        size: side * .53,
+                                        color: Colors.white),
+                                    onPressed: () => _activate(
+                                        'toggle:${panel.id}', context))),
                           for (final k in keys)
                             SizedBox.square(
                                 key: ValueKey(k.id),
@@ -724,11 +757,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         ]))))));
     if (movable)
       body = GestureDetector(
-          onPanUpdate: (e) => setState(() =>
-              _drag[panel.id] = limit((_drag[panel.id] ?? point) + e.delta)),
+          onPanUpdate: (e) => setState(() => _drag[panel.id] =
+              limit((_drag[panel.id] ?? dragOrigin) + e.delta)),
           onPanCancel: () => setState(() => _drag.remove(panel.id)),
           onPanEnd: (_) {
-            final current = _drag[panel.id] ?? point;
+            final current = _drag[panel.id] ?? dragOrigin;
             final dest = panel.snap ? _snap(current, extent) : current;
             _settings.position(
                 panel.id,
@@ -737,7 +770,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     extent.dy == 0 ? 0 : dest.dy / extent.dy));
           },
           child: body);
-    if (panel.dismiss && _settings.locked)
+    if (expanded && panel.dismiss && _settings.locked)
       body = TapRegion(
           onTapOutside: (_) {
             if (mounted)
@@ -747,8 +780,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               });
           },
           child: body);
-    return Positioned.fromRect(
-        key: ValueKey('panel-' + panel.id.toString()), rect: rect, child: body);
+    return AnimatedPositioned.fromRect(
+        key: ValueKey('panel-' + panel.id.toString()),
+        rect: rect,
+        duration:
+            _drag.containsKey(panel.id) ? Duration.zero : rdEffects.time(165),
+        curve: Curves.easeOutCubic,
+        child: body);
   }
 
   Widget _fade(int slot, Widget child) {

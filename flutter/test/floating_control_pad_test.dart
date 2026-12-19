@@ -76,6 +76,36 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('dragging a displaced group starts from its displayed position',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final settings = ControlPadSettings()
+      ..layout = (ControlLayout()
+        ..addToolbar()
+        ..addToolbar());
+    final second = settings.layout.panels.last..snap = false;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final handles = find.byIcon(Icons.expand_more);
+    final origin = tester.getCenter(handles.last);
+    expect(origin.dy, lessThan(tester.getCenter(handles.first).dy));
+    final gesture = await tester.startGesture(origin);
+    await gesture.moveBy(const Offset(0, -24));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, -10));
+    await tester.pump();
+    expect(tester.getCenter(handles.last).dy, lessThan(origin.dy));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(settings.layout.panel(second.id)!.portrait!.dy, lessThan(.95));
+  });
+
   testWidgets(
       'key editor keeps common fields and isolates preview edits across modes',
       (tester) async {
@@ -127,12 +157,17 @@ void main() {
     final settings = ControlPadSettings();
     final ffi = _Ffi();
     final actions = <String>[];
+    int canvasHits = 0;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 800);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: Stack(children: [
+      Positioned.fill(
+          child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => canvasHits++)),
       FloatingControlPad(
           ffi: ffi,
           settings: settings,
@@ -143,10 +178,17 @@ void main() {
     for (final size in [const Size(390, 800), const Size(800, 390)]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.expand_more));
+      final handle = tester.getCenter(find.byIcon(Icons.expand_more));
+      final released =
+          tester.getCenter(find.byIcon(Icons.desktop_windows_outlined));
+      final before = canvasHits;
+      await tester.tapAt(handle);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.logout_rounded), findsNothing);
-      await tester.tap(find.byIcon(Icons.widgets_outlined));
+      expect(tester.getCenter(find.byIcon(Icons.widgets_outlined)), handle);
+      await tester.tapAt(released);
+      expect(canvasHits, before + 1);
+      await tester.tapAt(handle);
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.desktop_windows_outlined));
       await tester.pumpAndSettle();
@@ -181,7 +223,7 @@ void main() {
     expect(pad.layout.keys, isEmpty);
     await tap('恢复默认布局');
     await tap('确认');
-    await tap('布局');
+    await tap('组件');
     await tap('工具栏');
     await tap('排列与行为');
     expect(find.text('方向'), findsOneWidget);
