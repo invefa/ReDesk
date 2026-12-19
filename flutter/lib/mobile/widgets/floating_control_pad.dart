@@ -91,10 +91,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   final _fixedGroups = <int, Rect>{};
   List<Rect> _obstacles = const [];
   Rect? _groupLanding;
+  Rect? _requested;
+  bool _snapped = false;
   void _clearGuides() {
     _guideX = _guideY = null;
     _dragOrigin = null;
     _groupLanding = null;
+    _requested = null;
+    _snapped = false;
     _obstacles = const [];
     _fixedGroups.clear();
   }
@@ -155,6 +159,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       target = area.topLeft +
           _snap(target - area.topLeft,
               Offset(area.width - size.width, area.height - size.height));
+    _requested = rect;
+    _snapped = edgeSnap ||
+        (_settings.appearance['magnet'] != false &&
+            (_guideX != null || _guideY != null));
     final free = nearestOverlayPosition(target, size, area,
         _obstacles.map((r) => r.inflate(threshold)).toList());
     if (free == null || (free - target).distance > size.shortestSide * 1.5)
@@ -726,47 +734,6 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final moving = _moving;
       final landing = moving == null ? null : _landing(moving, viewport);
       return Stack(key: ValueKey(viewport), children: [
-        if (moving != null && landing != null)
-          Positioned(
-              left: landing.dx,
-              top: landing.dy,
-              width: _width(moving),
-              height: _height(moving),
-              child: IgnorePointer(
-                  child: DecoratedBox(
-                      decoration: BoxDecoration(
-                          color: _padActiveColor.withOpacity(.16),
-                          borderRadius:
-                              BorderRadius.circular(_width(moving) / 2),
-                          border:
-                              Border.all(color: _padActiveColor, width: 2))))),
-        if (_drag.isNotEmpty && _groupLanding != null)
-          Positioned.fromRect(
-              rect: _groupLanding!,
-              child: IgnorePointer(
-                  child: DecoratedBox(
-                      decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border:
-                              Border.all(color: _padActiveColor, width: 2))))),
-        if (_settings.align && (_moving != null || _drag.isNotEmpty)) ...[
-          if (_guideX != null)
-            Positioned(
-                top: 0,
-                bottom: 0,
-                left: _guideX!,
-                width: 1,
-                child: const IgnorePointer(
-                    child: ColoredBox(color: _padActiveColor))),
-          if (_guideY != null)
-            Positioned(
-                left: 0,
-                right: 0,
-                top: _guideY!,
-                height: 1,
-                child: const IgnorePointer(
-                    child: ColoredBox(color: _padActiveColor)))
-        ],
         for (final slot in _positions.keys)
           Positioned(
               key: ValueKey(slot),
@@ -782,8 +749,104 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           : Builder(
                               builder: (ctx) => _buildButton(slot, ctx))))),
         ...panels,
+        if (!_settings.locked)
+          for (final entry in {
+            ..._groupRects,
+            for (final id in _positions.keys)
+              id: _positions[id]! & Size(_width(id), _height(id))
+          }.entries)
+            if (_fixed(entry.key))
+              Positioned(
+                  top: entry.value.top,
+                  right: viewport.width - entry.value.right,
+                  child: const IgnorePointer(
+                      child: Icon(Icons.lock_rounded,
+                          size: 13, color: Colors.white70))),
+        Positioned.fill(
+            child: IgnorePointer(
+                child: _feedback(
+                    moving == null || landing == null
+                        ? _groupLanding
+                        : landing & Size(_width(moving), _height(moving)),
+                    moving != null ? _padMargin : 4))),
       ]);
     }));
+  }
+
+  bool _fixed(int id) {
+    final panel = _settings.layout.panel(id);
+    final style = panel?.style ?? _settings.styleFor(id);
+    final action = panel?.axis ?? _settings.commandAt(id);
+    return (panel != null && panel.dock != 'free') ||
+        !(style['movable'] ??
+            (movementConflict(action, style) == null &&
+                _settings.defaultMovable));
+  }
+
+  Widget _feedback(Rect? landing, double margin) {
+    final edit = !_settings.locked;
+    final style = _settings.appearance;
+    final mode = style[edit ? 'editOutline' : 'dragOutline'] ??
+        (edit ? 'always' : 'contact');
+    final requested = _requested;
+    final primary = Theme.of(context).colorScheme.primary;
+    final spacing = _option('spacing', 4);
+    final contacts = [
+      if (requested != null)
+        for (final other in _obstacles)
+          if (requested.overlaps(other.inflate(spacing))) other
+    ];
+    final edge = requested != null &&
+        (requested.left <= margin + .01 ||
+            requested.top <= margin + .01 ||
+            requested.right >= _viewport!.width - margin - .01 ||
+            requested.bottom >= _viewport!.height - margin - .01);
+    final collision = contacts.isNotEmpty || edge;
+    final outline = mode != 'off' &&
+        (collision || mode == 'always' || (mode == 'snap' && _snapped));
+    final tint = style['outlineColor'] is int
+        ? Color(style['outlineColor'])
+        : collision
+            ? _padActiveColor
+            : primary;
+    final alpha = (style['outlineAlpha'] ?? 65) / 100;
+    final guides = _settings.align && (_guideX != null || _guideY != null);
+    final duration = rdEffects.time(120);
+    return AnimatedSwitcher(
+        duration: Duration.zero,
+        reverseDuration: duration,
+        child: landing == null || requested == null
+            ? const SizedBox.shrink()
+            : Stack(key: const ValueKey('drag-feedback'), children: [
+                if (guides)
+                  CustomPaint(
+                      size: Size.infinite,
+                      painter: _GuidePainter(
+                          _guideX,
+                          _guideY,
+                          primary.withOpacity(
+                              (edit ? .6 : .3) * (_snapped ? 1 : .65)),
+                          edit && style['equalSpacing'] != false
+                              ? _obstacles
+                              : const [],
+                          landing)),
+                AnimatedSwitcher(
+                    duration: Duration.zero,
+                    reverseDuration: duration,
+                    child: !outline
+                        ? const SizedBox.shrink()
+                        : CustomPaint(
+                            key: const ValueKey('drag-outline'),
+                            size: Size.infinite,
+                            painter: _OutlinePainter(
+                                landing,
+                                requested,
+                                contacts,
+                                tint.withOpacity(alpha),
+                                _option('outlineWidth', 1.5),
+                                margin,
+                                mode == 'always'))),
+              ]));
   }
 
   Offset _snap(Offset point, Offset extent) {
@@ -1736,4 +1799,125 @@ class _PadAction {
   final int? scrollDirection;
   final bool scrollHorizontal;
   final String? command;
+}
+
+class _OutlinePainter extends CustomPainter {
+  final Rect landing, requested;
+  final List<Rect> contacts;
+  final Color color;
+  final double width, margin;
+  final bool full;
+  _OutlinePainter(this.landing, this.requested, this.contacts, this.color,
+      this.width, this.margin, this.full);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    void stroke(Rect rect, Offset direction, double strength) {
+      pen.color = color.withOpacity(color.opacity * strength);
+      final box = rect.deflate(width / 2);
+      final radius = Radius.circular(rect.longestSide - rect.shortestSide < 2
+          ? rect.shortestSide / 2
+          : 12);
+      canvas.save();
+      if (direction != Offset.zero) {
+        final horizontal = direction.dx.abs() >= direction.dy.abs();
+        final offset = horizontal
+            ? Offset(direction.dx.sign * box.width / 2, 0)
+            : Offset(0, direction.dy.sign * box.height / 2);
+        canvas.clipRect(Rect.fromCenter(
+            center: box.center + offset,
+            width: horizontal ? box.shortestSide * .48 : box.width * .64,
+            height: horizontal ? box.height * .64 : box.shortestSide * .48));
+      }
+      canvas.drawRRect(RRect.fromRectAndRadius(box, radius), pen);
+      canvas.restore();
+    }
+
+    for (final other in contacts) {
+      final delta = other.center - requested.center;
+      final direction =
+          delta == Offset.zero ? other.center - landing.center : delta;
+      final intensity = .45 +
+          .55 *
+              ((requested.topLeft - landing.topLeft).distance / 20)
+                  .clamp(0.0, 1.0);
+      stroke(requested, direction, intensity);
+      stroke(other, -direction, intensity);
+    }
+    final sides = [
+      if (requested.left <= margin + .01) const Offset(-1, 0),
+      if (requested.right >= size.width - margin - .01) const Offset(1, 0),
+      if (requested.top <= margin + .01) const Offset(0, -1),
+      if (requested.bottom >= size.height - margin - .01) const Offset(0, 1)
+    ];
+    for (final side in sides) {
+      stroke(requested, side, .6);
+    }
+    if (full || (contacts.isEmpty && sides.isEmpty))
+      stroke(landing, Offset.zero, 1);
+  }
+
+  @override
+  bool shouldRepaint(_OutlinePainter old) => true;
+}
+
+class _GuidePainter extends CustomPainter {
+  final double? x, y;
+  final Color color;
+  final List<Rect> obstacles;
+  final Rect landing;
+  _GuidePainter(this.x, this.y, this.color, this.obstacles, this.landing);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    if (x != null) canvas.drawLine(Offset(x!, 0), Offset(x!, size.height), pen);
+    if (y != null) canvas.drawLine(Offset(0, y!), Offset(size.width, y!), pen);
+    for (final horizontal in [true, false]) {
+      final row = [
+        landing,
+        ...obstacles.where((r) => horizontal
+            ? (r.center.dy - landing.center.dy).abs() < 1
+            : (r.center.dx - landing.center.dx).abs() < 1)
+      ];
+      double start(Rect r) => horizontal ? r.left : r.top;
+      double end(Rect r) => horizontal ? r.right : r.bottom;
+      row.sort((a, b) => start(a).compareTo(start(b)));
+      for (var i = 2; i < row.length; i++) {
+        final a = row[i - 2], b = row[i - 1], c = row[i];
+        if (a != landing && b != landing && c != landing) continue;
+        final gap = start(b) - end(a);
+        if (gap <= 0 || (start(c) - end(b) - gap).abs() > .5) continue;
+        final label = TextPainter(
+            text: TextSpan(
+                text: gap.round().toString() + ' dp',
+                style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.white,
+                    backgroundColor: Colors.black87)),
+            textDirection: TextDirection.ltr)
+          ..layout();
+        for (final r in [a, b]) {
+          final center = end(r) + gap / 2;
+          final point = horizontal
+              ? Offset(center - label.width / 2, r.top - label.height - 2)
+              : Offset(r.right + 2, center - label.height / 2);
+          label.paint(
+              canvas,
+              Offset(
+                  point.dx.clamp(0.0, math.max(0.0, size.width - label.width)),
+                  point.dy
+                      .clamp(0.0, math.max(0.0, size.height - label.height))));
+        }
+        label.dispose();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GuidePainter old) => true;
 }

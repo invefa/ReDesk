@@ -879,8 +879,76 @@ Future<void> _layoutOptions(
                     toggle('equalSpacing', '等间距对齐', true),
                     toggle('edges', '屏幕边缘吸附', true),
                     distance('snapDistance', '吸附距离', 6),
-                    distance('spacing', '最小组件间距', 4)
+                    distance('spacing', '最小组件间距', 4),
+                    for (final edit in [false, true])
+                      ListTile(
+                          title: Text(edit ? '编辑时边框' : '拖动边框'),
+                          trailing: RdSelect(
+                              value: pad.appearance[
+                                      edit ? 'editOutline' : 'dragOutline'] ??
+                                  (edit ? 'always' : 'contact'),
+                              options: const {
+                                'off': '关闭',
+                                'contact': '仅碰撞时',
+                                'snap': '吸附及碰撞时',
+                                'always': '始终显示'
+                              },
+                              onChanged: (v) => pad.updateStyle(
+                                  edit ? 'editOutline' : 'dragOutline', v))),
+                    RdTile(Icons.line_style_rounded, '边框样式',
+                        () => _outlineStyle(ctx, pad))
                   ]
                 ]));
+          }));
+}
+
+Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad) async {
+  await rdSheet<void>(
+      context: context,
+      builder: (ctx) => ListenableBuilder(
+          listenable: pad,
+          builder: (ctx, _) {
+            final style = pad.appearance;
+            return SafeArea(
+                top: false,
+                child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      ListTile(
+                          title: Text('边框样式', style: RdStyle.panelTitle),
+                          trailing: const CloseButton()),
+                      ListTile(
+                          title: const Text('颜色'),
+                          trailing: RdSelect(
+                              value:
+                                  style['outlineColor']?.toString() ?? 'auto',
+                              options: const {
+                                'auto': '自动',
+                                '4294228319': '琥珀',
+                                '4285577727': '浅蓝',
+                                '4285127866': '薄荷',
+                                '4294967295': '白色'
+                              },
+                              onChanged: (v) => pad.updateStyle(
+                                  'outlineColor', int.tryParse(v)))),
+                      RdSlider(
+                          stacked: true,
+                          title: '透明度',
+                          min: 5,
+                          max: 100,
+                          unit: '%',
+                          value: (style['outlineAlpha'] ?? 65).toDouble(),
+                          onChanged: (v) => pad.updateStyle('outlineAlpha', v)),
+                      RdSlider(
+                          stacked: true,
+                          title: '宽度',
+                          min: .5,
+                          max: 4,
+                          digits: 1,
+                          unit: 'dp',
+                          value: (style['outlineWidth'] ?? 1.5).toDouble(),
+                          onChanged: (v) => pad.updateStyle('outlineWidth', v)),
+                    ]));
           }));
 }

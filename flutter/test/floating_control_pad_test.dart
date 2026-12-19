@@ -140,12 +140,16 @@ void main() {
     final drag = await tester.startGesture(tester.getCenter(handle));
     await drag.moveBy(const Offset(30, 0));
     await tester.pump();
+    final outline = find.byKey(const ValueKey('drag-outline'));
+    expect(outline, findsNothing);
     await drag.moveBy(origin - tester.getCenter(handle));
     await tester.pump();
+    expect(outline, findsOneWidget);
     expect(tester.getCenter(fixed), origin);
     await drag.up();
     await tester.pumpAndSettle();
     expect(tester.getCenter(fixed), origin);
+    expect(outline, findsNothing);
     expect((tester.getCenter(handle) - origin).distance, greaterThan(35));
     final hold = await tester.startGesture(origin);
     await tester.pump(const Duration(milliseconds: 800));
