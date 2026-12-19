@@ -113,6 +113,25 @@ class ControlLayout {
     }
   }
 
+  void addEditingStack() {
+    final group = ControlPanel(nextId, '编辑快捷键',
+        axis: 'stack',
+        foldable: false,
+        keys: [],
+        portrait: const Offset(.12, .5),
+        landscape: const Offset(.12, .5));
+    panels.add(group);
+    for (final entry in const {
+      'Ctrl+C': '复制',
+      'Ctrl+V': '粘贴',
+      'Ctrl+X': '剪切',
+      'Ctrl+Z': '撤销'
+    }.entries) {
+      group.keys
+          .add(ControlKey(nextId, entry.key, style: {'icon': entry.value}));
+    }
+  }
+
   void addMouseGroup() {
     final group = ControlPanel(nextId, '鼠标三键',
         axis: 'segments',
@@ -248,6 +267,7 @@ class ControlLayout {
               'grid',
               'segments',
               'ring',
+              'stack',
               'fan'
             ].contains(p.axis) ||
             !['free', 'anchor', 'bottom', 'top', 'left', 'right']

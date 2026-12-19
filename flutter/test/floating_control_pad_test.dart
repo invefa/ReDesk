@@ -76,6 +76,79 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets(
+      'preview stack opens the selected key and cancellation preserves the group',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    final original = pad.layout;
+    addTearDown(() async {
+      await pad.saveLayout(original, reset: true);
+    });
+    await pad.saveLayout(ControlLayout()..addEditingStack(), reset: true);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => showSessionControls(ctx, null),
+                    child: const Text('open'))))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('open');
+    await tap('编辑快捷键');
+    final preview = find.byType(FloatingControlPad);
+    Finder icon(IconData data) =>
+        find.descendant(of: preview, matching: find.byIcon(data));
+    expect(icon(Icons.copy), findsOneWidget);
+    await tester.drag(icon(Icons.copy), const Offset(-80, 0));
+    await tester.pumpAndSettle();
+    expect(icon(Icons.paste), findsOneWidget);
+    await tester.tap(icon(Icons.paste));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑控制键'), findsOneWidget);
+    await tap('文字');
+    await tester.enterText(find.byType(EditableText), '测试');
+    await tester.pumpAndSettle();
+    await tap('取消');
+    expect(pad.layout.panels.single.keys[1].style['label'], isNull);
+    expect(icon(Icons.paste), findsOneWidget);
+    tester.view.physicalSize = const Size(800, 390);
+    await tester.pumpAndSettle();
+    expect(icon(Icons.paste), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'swiping a stack changes the active key without pressing the mouse',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    final layout = ControlLayout()..addMouseGroup();
+    layout.panels.single.axis = 'stack';
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    await tester.drag(
+        find.byKey(const ValueKey('mouse-left')), const Offset(-80, 0));
+    await tester.pumpAndSettle();
+    expect(ffi.input.mouseEvents, isEmpty);
+    expect(ffi.input.taps, isEmpty);
+    expect(find.byKey(const ValueKey('mouse-middle')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('mouse-middle')));
+    await tester.pumpAndSettle();
+    expect(ffi.input.taps, [MouseButtons.wheel]);
+  });
+
   testWidgets('radial long press commits once and sliding back cancels',
       (tester) async {
     final settings = ControlPadSettings();

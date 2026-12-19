@@ -43,7 +43,7 @@ class FloatingControlPad extends StatefulWidget {
   const FloatingControlPad.preview(
       {super.key,
       required ControlPadSettings settings,
-      required int previewSlot,
+      int? previewSlot,
       this.onEdit})
       : previewSlot = previewSlot,
         settings = settings,
@@ -150,6 +150,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   @override
   void didUpdateWidget(FloatingControlPad oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.settings ?? ControlPadSettings.instance;
+    if (previous != _settings) {
+      previous.removeListener(_onSettingsChanged);
+      _settings.addListener(_onSettingsChanged);
+      _generation = _settings.generation;
+    }
     if (widget.collapse != oldWidget.collapse) {
       for (final p in _settings.layout.panels.where((p) => p.foldable)) {
         _visibility[p.id] = !widget.collapse && p.visible;
@@ -788,6 +794,67 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         child: Stack(children: children));
   }
 
+  double _stackTravel = 0;
+  final _stackIndex = <int, int>{};
+  Widget _stackFace(ControlPanel group, ControlKey key, int count, double side,
+      BuildContext ctx) {
+    final index = (_stackIndex[group.id] ?? 0) % count;
+    void cycle(int direction) {
+      setState(() => _stackIndex[group.id] = (index + direction) % count);
+    }
+
+    void tap() {
+      if (widget.ffi == null || !_settings.locked) {
+        widget.onEdit?.call(key.id);
+        return;
+      }
+      final action = _actionFor(key.command, ctx, key.id);
+      final scroll = action.scrollDirection;
+      if (scroll == null) {
+        action.onTap?.call();
+      } else if (action.scrollHorizontal) {
+        _input.scroll(0, x: scroll);
+      } else {
+        _input.scroll(scroll);
+      }
+    }
+
+    return Semantics(
+        label: '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
+        onIncrease: () => cycle(1),
+        onDecrease: () => cycle(-1),
+        child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: tap,
+            onHorizontalDragStart: (_) => _stackTravel = 0,
+            onHorizontalDragUpdate: (d) => _stackTravel += d.delta.dx,
+            onHorizontalDragEnd: (d) {
+              if (_stackTravel.abs() > 10) {
+                cycle(_stackTravel < 0 ? 1 : -1);
+                return;
+              }
+              if ((d.primaryVelocity ?? 0) != 0)
+                cycle(d.primaryVelocity! < 0 ? 1 : -1);
+            },
+            child: Stack(alignment: Alignment.center, children: [
+              IgnorePointer(child: _buildButton(key.id, ctx, grouped: true)),
+              Positioned(
+                  bottom: 1,
+                  child: Container(
+                      width: side * .62,
+                      height: 2,
+                      color: Colors.white24,
+                      child: Align(
+                          alignment: Alignment(
+                              count == 1 ? 0 : 2 * index / (count - 1) - 1, 0),
+                          child: FractionallySizedBox(
+                              widthFactor: 1 / count,
+                              child: const ColoredBox(
+                                  color: Colors.white,
+                                  child: SizedBox.expand())))))
+            ])));
+  }
+
   Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
     final expanded = _open(panel) || !_settings.locked;
     final keys = panel.keys
@@ -795,6 +862,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             !_settings.locked || (widget.available?.call(key.command) ?? true))
         .toList();
 
+    final stackCount = panel.axis == 'stack' ? keys.length : 0;
+    if (stackCount > 1) {
+      final current = keys[(_stackIndex[panel.id] ?? 0) % stackCount];
+      keys
+        ..clear()
+        ..add(current);
+    }
     final count = keys.length + (panel.foldable ? 1 : 0);
     if (count == 0 || viewport.shortestSide < 32)
       return const SizedBox.shrink();
@@ -939,8 +1013,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                         Center(child: Builder(builder: (ctx) {
                                       final button = _fade(
                                           k.id,
-                                          _buildButton(k.id, ctx,
-                                              grouped: true));
+                                          stackCount > 1
+                                              ? _stackFace(panel, k, stackCount,
+                                                  side, ctx)
+                                              : _buildButton(k.id, ctx,
+                                                  grouped: true));
                                       return GestureDetector(
                                           behavior: HitTestBehavior.opaque,
                                           onTap: _settings.locked

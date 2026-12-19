@@ -138,20 +138,34 @@ Future<void> _layoutEditor(
                         p.style[key] = value;
                       }
                     });
-                final preview = Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final key in keys)
-                    IconButton.filledTonal(
-                        tooltip: _controlLabel(layout, key.command),
-                        onPressed: () => editControlKey(ctx, pad, key.id),
-                        icon: Icon(
-                            padIcons[key.style['icon']] ??
-                                layoutIcons[key.command] ??
-                                sessionActions[key.command]?.icon ??
-                                (ControlLayout.target(key.command) != null
-                                    ? Icons.widgets_outlined
-                                    : Icons.keyboard_outlined),
-                            size: 19))
-                ]);
+                Widget previewGroup(ControlPanel group) {
+                  final copy = layout.copy().panel(group.id)!;
+                  copy.dock = 'free';
+                  copy.portrait = copy.landscape = const Offset(.5, .5);
+                  copy.style['movable'] = false;
+                  final model = ControlPadSettings()
+                    ..layout = ControlLayout(panels: [
+                      copy,
+                      ...layout.panels.where((p) => p.id != group.id).map((p) =>
+                          ControlPanel(p.id, p.name,
+                              visible: false, foldable: false))
+                    ])
+                    ..buttonSize = pad.buttonSize
+                    ..defaultOpacity = pad.defaultOpacity;
+                  final height = switch (group.axis) {
+                    'ring' || 'fan' => 260.0,
+                    'grid' || 'vertical' => 196.0,
+                    _ => 88.0
+                  };
+                  return SizedBox(
+                      height: height,
+                      child: Stack(children: [
+                        FloatingControlPad.preview(
+                            settings: model,
+                            onEdit: (id) => editControlKey(ctx, pad, id))
+                      ]));
+                }
+
                 return SizedBox(
                     height: MediaQuery.sizeOf(ctx).height * .86,
                     child: Column(children: [
@@ -246,7 +260,7 @@ Future<void> _layoutEditor(
                                 if (panel != null && keys.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(10),
-                                      child: preview),
+                                      child: previewGroup(panel)),
                                 if (keys.isNotEmpty)
                                   ReorderableListView.builder(
                                       shrinkWrap: true,
@@ -373,7 +387,8 @@ Future<void> _layoutEditor(
                                       'grid': '网格',
                                       'segments': '分段',
                                       'ring': '环形',
-                                      'fan': '扇形'
+                                      'fan': '扇形',
+                                      'stack': '堆叠'
                                     },
                                     (v) => change((p) => p.axis = v)),
                                 slider('按键间距', 0, 16, panel.gap,
@@ -424,6 +439,11 @@ Future<void> _layoutEditor(
                             ],
                             if (tab == 2 && panel == null)
                               RdSection('布局预设', [
+                                RdTile(
+                                    Icons.layers_outlined,
+                                    '添加堆叠编辑键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addEditingStack())),
                                 RdTile(
                                     Icons.view_column_outlined,
                                     '添加分段鼠标三键',
