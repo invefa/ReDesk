@@ -329,11 +329,11 @@ Future<T?> rdSheet<T>(
         context: context,
         useSafeArea: useSafeArea,
         isScrollControlled: isScrollControlled,
-        showDragHandle: true,
+        showDragHandle: false,
         clipBehavior: Clip.antiAlias,
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
         builder: (ctx) => Theme(
             data: Theme.of(ctx).copyWith(
                 visualDensity: VisualDensity.compact,

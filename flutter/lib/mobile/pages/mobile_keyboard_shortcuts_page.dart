@@ -1,4 +1,4 @@
-import '../widgets/rd_ui.dart';
+import '../ui/menu.dart';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
 import '../../models/platform_model.dart';
@@ -88,7 +88,8 @@ class _PhysicalKeyboardHintBanner extends StatelessWidget {
           Expanded(
             child: Text(
               translate('shortcut-mobile-physical-keyboard-tip'),
-              style: TextStyle(color: theme.colorScheme.onSurface),
+              style: TextStyle(
+                  fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -98,27 +99,14 @@ class _PhysicalKeyboardHintBanner extends StatelessWidget {
 }
 
 Future<void> showKeyboardInputSettings(BuildContext context) async {
-  await rdSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const ListTile(title: Text('键盘与输入', style: RdStyle.panelTitle)),
-            ListTile(
-                leading: const Icon(Icons.keyboard_outlined),
-                title: const Text('扩展键盘与输入方式'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    showKeyboardEditor(ctx, ControlPadSettings.instance)),
-            if (!bind.isDisableSettings())
-              ListTile(
-                  leading: const Icon(Icons.keyboard_command_key),
-                  title: const Text('外接键盘快捷键'),
-                  subtitle: const Text('用蓝牙或 USB 键盘操作远控会话'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                      ctx,
-                      MaterialPageRoute(
-                          builder: (_) => const MobileKeyboardShortcutsPage())))
-          ])));
+  final choice = await rdAnchoredChoice(context, {
+    'panel': '扩展键盘与输入方式',
+    if (!bind.isDisableSettings()) 'external': '外接键盘快捷键'
+  });
+  if (!context.mounted) return;
+  if (choice == 'panel')
+    await showKeyboardEditor(context, ControlPadSettings.instance);
+  if (choice == 'external')
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => const MobileKeyboardShortcutsPage()));
 }

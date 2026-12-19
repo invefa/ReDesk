@@ -827,41 +827,45 @@ class RemotePreferencesPage extends StatelessWidget {
                                             .withOpacity(.18))),
                                 child: Column(children: [
                                   for (final entry in group)
-                                    ListTile(
-                                        leading: Icon(entry.$2, size: 21),
-                                        title: Text(entry.$1),
-                                        trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                  switch (entry.$1) {
-                                                    '工具栏' =>
-                                                      pad.compact ? '紧凑' : '标准',
-                                                    '控制键' =>
-                                                      pad.enabled ? '开启' : '关闭',
-                                                    '画面与显示' =>
-                                                      '留边 ${pad.keyboardMargin} dp',
-                                                    _ => ''
-                                                  },
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall),
-                                              const Icon(Icons.chevron_right,
-                                                  size: 18)
-                                            ]),
-                                        onTap: () {
-                                          if (entry.$1 == '键盘与输入') {
-                                            showKeyboardInputSettings(context);
-                                          } else {
-                                            Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                    builder: (_) =>
-                                                        TouchGestureSettingsPage(
-                                                            section:
-                                                                entry.$1)));
-                                          }
-                                        })
+                                    Builder(
+                                        builder: (row) => ListTile(
+                                            leading: Icon(entry.$2, size: 21),
+                                            title: Text(entry.$1),
+                                            trailing: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                      switch (entry.$1) {
+                                                        '工具栏' => pad.compact
+                                                            ? '紧凑'
+                                                            : '标准',
+                                                        '控制键' => pad.enabled
+                                                            ? '开启'
+                                                            : '关闭',
+                                                        '画面与显示' =>
+                                                          '留边 ${pad.keyboardMargin} dp',
+                                                        _ => ''
+                                                      },
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodySmall),
+                                                  const Icon(
+                                                      Icons.chevron_right,
+                                                      size: 18)
+                                                ]),
+                                            onTap: () {
+                                              if (entry.$1 == '键盘与输入') {
+                                                showKeyboardInputSettings(row);
+                                              } else {
+                                                Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                        builder: (_) =>
+                                                            TouchGestureSettingsPage(
+                                                                section:
+                                                                    entry.$1)));
+                                              }
+                                            }))
                                 ])))
                     ])));
   }

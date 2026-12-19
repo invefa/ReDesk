@@ -330,8 +330,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         () => remote('画面与显示')),
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
-                    RdTile(Icons.keyboard_outlined, '键盘与输入',
-                        () => showKeyboardInputSettings(context)),
+                    Builder(builder:(row)=>RdTile(Icons.keyboard_outlined, '键盘与输入',
+                        () => showKeyboardInputSettings(row))),
                     RdTile(Icons.gamepad_outlined, '控制键',
                         () => showSessionControls(context, null),
                         value: pad.enabled ? '开启' : '关闭'),

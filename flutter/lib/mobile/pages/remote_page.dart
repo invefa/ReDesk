@@ -1783,6 +1783,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
     with WidgetsBindingObserver {
   final pad = ControlPadSettings.instance;
   final anchor = GlobalKey();
+  final layoutButton = GlobalKey();
   final timers = <int, Timer>{};
   final held = <int, String>{};
   final starts = <int, Offset>{};
@@ -1892,14 +1893,28 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
       : k == 'right'
           ? MouseButtons.right
           : MouseButtons.wheel;
+  Future<void> editLayout() async {
+    final focus = FocusManager.instance.primaryFocus;
+    final restore = widget.keyboardIsVisible;
+    await showKeyboardEditor(context, pad);
+    if (!mounted || !restore || focus?.context == null) return;
+    focus!.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && focus.hasFocus)
+        SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    });
+  }
+
   void action(String key, Map data, String slot) {
     switch (key) {
       case '切换布局':
         data[slot] = (data[slot] + 1) % data['profiles'].length;
         pad.saveLayouts(Map<String, dynamic>.from(data));
+        showToast(data['profiles'][data[slot]]['name'],
+            timeout: const Duration(milliseconds: 1000));
         break;
       case '设置':
-        showKeyboardEditor(context, pad);
+        editLayout();
         break;
       case '固定':
         pinned = !pinned;
@@ -2061,6 +2076,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
       Widget tool(IconData icon, String label, VoidCallback tap,
               {bool active = false, VoidCallback? hold}) =>
           GestureDetector(
+              key: hold == null ? null : layoutButton,
               onLongPress: hold,
               child: IconButton(
                   tooltip: hold == null ? label : null,
@@ -2072,7 +2088,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
                   onPressed: tap));
       final tools = [
         if (collapsed)
-          tool(Icons.expand_less, '展开', () => setState(() => collapsed = false))
+          tool(Icons.keyboard_outlined, '展开扩展键盘',
+              () => setState(() => collapsed = false))
         else ...[
           tool(pinned ? Icons.push_pin : Icons.push_pin_outlined, '固定',
               () => setState(() => pinned = !pinned),
@@ -2080,22 +2097,19 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           tool(Icons.swap_horiz, '切换布局', () => action('切换布局', data, slot),
               hold: () async {
             final List profiles = data['profiles'];
-            final index = await rdSheet<int>(
-                context: context,
-                builder: (ctx) => SafeArea(
-                        child: ListView(shrinkWrap: true, children: [
-                      for (var i = 0; i < profiles.length; i++)
-                        ListTile(
-                            title: Text(profiles[i]['name']),
-                            selected: i == data[slot],
-                            onTap: () => Navigator.pop(ctx, i))
-                    ])));
-            if (index != null && mounted) {
-              data[slot] = index;
+            final choice = await rdAnchoredChoice(
+                layoutButton.currentContext!,
+                {
+                  for (int i = 0; i < profiles.length; i++)
+                    i.toString(): profiles[i]['name']
+                },
+                selected: data[slot].toString());
+            if (choice != null && mounted) {
+              data[slot] = int.parse(choice);
               await pad.saveLayouts(data);
             }
           }),
-          tool(Icons.tune, '设置', () => showKeyboardEditor(context, pad)),
+          tool(Icons.tune, '设置', () => editLayout()),
           tool(Icons.expand_more, '收起', () => setState(() => collapsed = true)),
           if (floating)
             GestureDetector(
@@ -2137,27 +2151,35 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           });
       final panel = Container(
           key: anchor,
+          decoration: BoxDecoration(
+              color: const Color(0xff20262e).withOpacity(profile['opacity']),
+              borderRadius: BorderRadius.circular(collapsed ? 10 : 0)),
           foregroundDecoration: rdEffects.frame('keyboard')
-              ? BoxDecoration(border: Border.all(color: Colors.white24))
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(collapsed ? 10 : 0),
+                  border: Border.all(color: Colors.white24, width: 0))
               : null,
-          width: collapsed ? size + 8 : width,
+          width: collapsed ? 40 : width,
+          height: collapsed ? 36 : null,
           constraints: BoxConstraints(maxHeight: height),
-          padding: const EdgeInsets.all(4),
-          color: const Color(0xff20262e).withOpacity(profile['opacity']),
-          child: side || wide || collapsed || rows.isEmpty
-              ? line(
-                  collapsed ? [] : rows.expand((r) => r as List).toList(), true)
-              : SingleChildScrollView(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                      for (var i = 0; i < rows.length; i++)
-                        Padding(
-                            padding: EdgeInsets.only(
-                                bottom: i == rows.length - 1 ? 0 : gap),
-                            child: line(rows[i], i == 0))
-                    ])));
+          padding: EdgeInsets.all(collapsed ? 2 : 4),
+          child: collapsed
+              ? tools.first
+              : side || wide || rows.isEmpty
+                  ? line(
+                      collapsed ? [] : rows.expand((r) => r as List).toList(),
+                      true)
+                  : SingleChildScrollView(
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                          for (var i = 0; i < rows.length; i++)
+                            Padding(
+                                padding: EdgeInsets.only(
+                                    bottom: i == rows.length - 1 ? 0 : gap),
+                                child: line(rows[i], i == 0))
+                        ])));
       return Stack(children: [
         Positioned(
             left: floating

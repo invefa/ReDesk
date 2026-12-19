@@ -524,76 +524,46 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                         if (!(e.key == 4 &&
                             actions[3] == 'scrollUp' &&
                             actions[4] == 'scrollDown'))
-                          ListTile(
-                              leading: Icon(
-                                  padIcons[pad.styleFor(e.key)['icon']] ??
-                                      Icons.gamepad_outlined),
-                              title: Text(e.key == 3 &&
-                                      e.value == 'scrollUp' &&
-                                      actions[4] == 'scrollDown'
-                                  ? '滚轮'
-                                  : pad.styleFor(e.key)['label'] ??
-                                      _labels[e.value] ??
-                                      e.value),
-                              subtitle: pad.styleFor(e.key)['label'] != null
-                                  ? Text(_labels[e.value] ?? e.value)
-                                  : null,
-                              onTap: () async {
-                                final wheel = e.key == 3 &&
-                                    e.value == 'scrollUp' &&
-                                    actions[4] == 'scrollDown';
-                                final action = await rdSheet<String>(
-                                    context: context,
-                                    builder: (ctx) =>
-                                        ListView(shrinkWrap: true, children: [
-                                          ListTile(
-                                              title: Text(
-                                                  wheel
-                                                      ? '滚轮'
-                                                      : _labels[e.value] ??
-                                                          e.value,
-                                                  style: Theme.of(ctx)
-                                                      .textTheme
-                                                      .titleMedium)),
-                                          RdTile(
-                                              Icons.palette_outlined,
-                                              '外观与大小',
-                                              () =>
-                                                  Navigator.pop(ctx, 'style')),
-                                          RdTile(
-                                              Icons.edit_outlined,
-                                              wheel ? '上滑动作' : '绑定动作',
-                                              () =>
-                                                  Navigator.pop(ctx, 'action'),
-                                              value:
-                                                  _labels[e.value] ?? e.value),
-                                          if (wheel)
-                                            RdTile(
-                                                Icons.edit_outlined,
-                                                '下滑动作',
-                                                () =>
-                                                    Navigator.pop(ctx, 'down'),
-                                                value: '向下滚动'),
-                                          if (e.key >= 6)
-                                            RdTile(
-                                                Icons.delete_outline,
-                                                '删除按钮',
-                                                () => Navigator.pop(
-                                                    ctx, 'delete')),
-                                        ]));
-                                if (!context.mounted) return;
-                                if (action == 'style')
-                                  await _editAppearance(context, pad, e.key);
-                                if (action == 'action') await edit(e.key);
-                                if (action == 'down') await edit(4);
-                                if (action == 'delete')
-                                  await pad.editButton(e.key, null);
-                              },
-                              trailing: e.key < 6
-                                  ? RdSwitch(
-                                      value: visibility[e.key],
-                                      onChanged: toggles[e.key])
-                                  : const Icon(Icons.chevron_right, size: 18)),
+                          Builder(
+                              builder: (row) => ListTile(
+                                  leading: Icon(
+                                      padIcons[pad.styleFor(e.key)['icon']] ??
+                                          Icons.gamepad_outlined),
+                                  title: Text(e.key == 3 &&
+                                          e.value == 'scrollUp' &&
+                                          actions[4] == 'scrollDown'
+                                      ? '滚轮'
+                                      : pad.styleFor(e.key)['label'] ??
+                                          _labels[e.value] ??
+                                          e.value),
+                                  subtitle: pad.styleFor(e.key)['label'] != null
+                                      ? Text(_labels[e.value] ?? e.value)
+                                      : null,
+                                  onTap: () async {
+                                    final wheel = e.key == 3 &&
+                                        e.value == 'scrollUp' &&
+                                        actions[4] == 'scrollDown';
+                                    final action = await rdAnchoredChoice(row, {
+                                      'style': '外观与大小',
+                                      'action': wheel ? '上滑动作' : '绑定动作',
+                                      if (wheel) 'down': '下滑动作',
+                                      if (e.key >= 6) 'delete': '删除控制键'
+                                    });
+                                    if (!context.mounted) return;
+                                    if (action == 'style')
+                                      await _editAppearance(
+                                          context, pad, e.key);
+                                    if (action == 'action') await edit(e.key);
+                                    if (action == 'down') await edit(4);
+                                    if (action == 'delete')
+                                      await pad.editButton(e.key, null);
+                                  },
+                                  trailing: e.key < 6
+                                      ? RdSwitch(
+                                          value: visibility[e.key],
+                                          onChanged: toggles[e.key])
+                                      : const Icon(Icons.chevron_right,
+                                          size: 18))),
                     ]);
               })));
 }

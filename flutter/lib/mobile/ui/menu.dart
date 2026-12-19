@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 import 'theme.dart';
@@ -59,7 +60,8 @@ class RdMenu {
           Widget? child,
           String? tooltip,
           BoxConstraints constraints = bounds}) =>
-      PopupMenuButton<String>(popUpAnimationStyle:rdEffects.animation,
+      PopupMenuButton<String>(
+          popUpAnimationStyle: rdEffects.animation,
           icon: icon,
           child: child,
           tooltip: tooltip,
@@ -70,4 +72,90 @@ class RdMenu {
           elevation: 4,
           itemBuilder: itemBuilder,
           onSelected: onSelected);
+}
+
+// The menu stays in the existing route so the IME keeps its input connection.
+Future<String?> rdAnchoredChoice(
+    BuildContext context, Map<String, String> choices,
+    {String? selected}) async {
+  final overlay = Overlay.of(context);
+  final box = context.findRenderObject() as RenderBox;
+  final parent = overlay.context.findRenderObject() as RenderBox;
+  final anchor = box.localToGlobal(Offset.zero, ancestor: parent) & box.size;
+  final result = Completer<String?>();
+  void close([String? value]) {
+    if (!result.isCompleted) result.complete(value);
+  }
+
+  final history = LocalHistoryEntry(onRemove: close);
+  final route = ModalRoute.of(context);
+  route?.addLocalHistoryEntry(history);
+  final keys = choices.keys.toList();
+  ScrollController? controller;
+  final entry = OverlayEntry(builder: (ctx) {
+    final media = MediaQuery.of(ctx);
+    final top = media.padding.top + 8;
+    final bottom =
+        parent.size.height - media.viewInsets.bottom - media.padding.bottom - 8;
+    final below = bottom - anchor.bottom - 4, above = anchor.top - top - 4;
+    final up = below < choices.length * 40 + 8 && above > below;
+    final height = (choices.length * 40.0 + 8)
+        .clamp(0.0, (up ? above : below).clamp(0.0, double.infinity));
+    final width = (parent.size.width - 16).clamp(0.0, 212.0);
+    final x = (anchor.right - width).clamp(
+        8.0, (parent.size.width - width - 8).clamp(8.0, double.infinity));
+    return Stack(children: [
+      Positioned.fill(
+          child:
+              GestureDetector(behavior: HitTestBehavior.opaque, onTap: close)),
+      Positioned(
+          left: x,
+          top: up ? anchor.top - height - 4 : anchor.bottom + 4,
+          width: width,
+          height: height,
+          child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: rdEffects.time(130),
+              builder: (_, t, child) => Opacity(opacity: t, child: child),
+              child: Material(
+                  elevation: 5,
+                  shape: RdMenu.shape(ctx),
+                  clipBehavior: Clip.antiAlias,
+                  color: Theme.of(ctx).colorScheme.surface,
+                  child: ListView.builder(
+                      primary: false,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemExtent: 40,
+                      itemCount: keys.length,
+                      controller: controller ??= ScrollController(
+                          initialScrollOffset: (keys.indexOf(selected ?? '') *
+                                      40 -
+                                  height / 2 +
+                                  20)
+                              .clamp(0.0, choices.length * 40 + 8 - height)),
+                      itemBuilder: (_, i) => InkWell(
+                          onTap: () => close(keys[i]),
+                          child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: Row(children: [
+                                Expanded(
+                                    child: Text(choices[keys[i]]!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14))),
+                                if (keys[i] == selected)
+                                  const Icon(Icons.check, size: 17)
+                              ])))))))
+    ]);
+  });
+  overlay.insert(entry);
+  try {
+    return await result.future;
+  } finally {
+    entry.remove();
+    entry.dispose();
+    if (route != null) history.remove();
+    controller?.dispose();
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/menu.dart';
 import 'package:flutter_hbb/models/pad_keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,28 @@ import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  testWidgets('layout menu keeps the current input focused', (tester) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Column(children: [
+      TextField(focusNode: focus, autofocus: true),
+      Builder(
+          builder: (ctx) => TextButton(
+              onPressed: () =>
+                  rdAnchoredChoice(ctx, {'a': '日常', 'b': '编程'}, selected: 'a'),
+              child: const Text('布局')))
+    ]))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('布局'));
+    await tester.pumpAndSettle();
+    expect(focus.hasFocus, isTrue);
+    await tester.tap(find.text('编程'));
+    await tester.pumpAndSettle();
+    expect(focus.hasFocus, isTrue);
+    expect(find.text('编程'), findsNothing);
+  });
   test('session actions survive pad validation and share keyboard labels', () {
     expect(
         ControlPadSettings.validCommand('session:switch_display_next'), isTrue);

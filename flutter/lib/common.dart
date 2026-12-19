@@ -1021,11 +1021,21 @@ makeMobileActionsOverlayEntry(VoidCallback? onHide, {FFI? ffi}) {
   });
 }
 
+OverlayEntry? _mobileToast;
 void showToast(String text,
     {Duration timeout = const Duration(seconds: 3),
     Alignment alignment = const Alignment(0.0, 0.8)}) {
   final overlayState = globalKey.currentState?.overlay;
   if (overlayState == null) return;
+  if(isMobile){
+    _mobileToast?.remove();
+    _mobileToast?.dispose();
+    final toast=OverlayEntry(builder:(ctx)=>IgnorePointer(child:SafeArea(child:Padding(padding:EdgeInsets.fromLTRB(16,8,16,MediaQuery.viewInsetsOf(ctx).bottom+52),child:Align(alignment:alignment,child:Container(decoration:BoxDecoration(color:const Color(0xf02c3139),borderRadius:BorderRadius.circular(9)),padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:Text(text,textAlign:TextAlign.center,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w400,decoration:TextDecoration.none,color:Colors.white))))))));
+    _mobileToast=toast;
+    overlayState.insert(toast);
+    Future.delayed(timeout==const Duration(seconds:3)?Duration(milliseconds:text.length>18?2500:1500):timeout,(){if(_mobileToast==toast){_mobileToast=null;toast.remove();toast.dispose();}});
+    return;
+  }
   final entry = OverlayEntry(builder: (context) {
     return IgnorePointer(
         child: Align(
