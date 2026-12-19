@@ -214,18 +214,33 @@ Future<void> _layoutEditor(
                       }
                     });
                 Widget previewGroup(ControlPanel group) {
-                  final copy = layout.copy().panel(group.id)!;
-                  copy.dock = 'free';
-                  if (group.axis != 'fan')
-                    copy.portrait = copy.landscape = const Offset(.5, .5);
-                  copy.visible = true;
-                  copy.style['movable'] = false;
+                  // Preview one group in isolation. Other groups are only link targets.
+                  final copy = ControlPanel(group.id, group.name,
+                      axis: group.axis,
+                      foldable: group.foldable,
+                      gap: group.gap,
+                      visible: true,
+                      portrait: group.axis == 'fan'
+                          ? group.portrait
+                          : const Offset(.5, .5),
+                      landscape: group.axis == 'fan'
+                          ? group.landscape
+                          : const Offset(.5, .5),
+                      style: {
+                        ...group.style,
+                        'movable': false
+                      },
+                      keys: [
+                        for (final k in group.keys)
+                          ControlKey(k.id, k.command, style: {...k.style})
+                      ]);
                   final model = ControlPadSettings()
                     ..layout = ControlLayout(panels: [
                       copy,
-                      ...layout.panels.where((p) => p.id != group.id).map((p) =>
+                      for (final p in layout.panels)
+                        if (p.id != group.id)
                           ControlPanel(p.id, p.name,
-                              visible: false, foldable: false))
+                              visible: false, foldable: false)
                     ])
                     ..appearance = pad.appearance
                     ..buttonSize = pad.buttonSize
@@ -341,7 +356,8 @@ Future<void> _layoutEditor(
                                 if (panel != null && keys.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(10),
-                                      child: previewGroup(panel)),
+                                      child: Builder(
+                                          builder: (_) => previewGroup(panel))),
                                 if (keys.isNotEmpty)
                                   ReorderableListView.builder(
                                       shrinkWrap: true,
@@ -537,7 +553,7 @@ Future<void> _layoutEditor(
                                       (v) => property('browseShape', v)),
                                   choice(
                                       '长按浏览',
-                                      style['stackBrowse'] ?? 'off',
+                                      style['stackBrowse'] ?? 'pick',
                                       const {
                                         'off': '关闭',
                                         'pick': '仅切换',
@@ -710,7 +726,7 @@ Future<void> _layoutEditor(
                               ]),
                               if (panel.axis == 'fan' ||
                                   panel.axis == 'ring') ...[
-                                previewGroup(panel),
+                                Builder(builder: (_) => previewGroup(panel)),
                                 RdSection('展开范围', [
                                   RdSwitchTile(
                                       title: const Text('边缘融合'),

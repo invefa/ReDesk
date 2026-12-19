@@ -388,7 +388,11 @@ void main() {
     addTearDown(() async {
       await pad.saveLayout(original, reset: true);
     });
-    await pad.saveLayout(ControlLayout()..addEditingStack(), reset: true);
+    await pad.saveLayout(
+        ControlLayout.standard()
+          ..addEditingStack()
+          ..addMouse(),
+        reset: true);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: Builder(
@@ -412,6 +416,18 @@ void main() {
     Finder icon(IconData data) =>
         find.descendant(of: preview, matching: find.byIcon(data));
     expect(icon(Icons.copy), findsOneWidget);
+    final startPoint = tester.getCenter(icon(Icons.copy));
+    final hold = await tester.startGesture(startPoint);
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.paste), findsOneWidget);
+    await hold.moveTo(tester.getCenter(find.byIcon(Icons.paste)));
+    await tester.pump();
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(icon(Icons.paste), findsOneWidget);
+    await tester.drag(icon(Icons.paste), const Offset(80, 0));
+    await tester.pumpAndSettle();
     await tester.drag(icon(Icons.copy), const Offset(-80, 0));
     await tester.pumpAndSettle();
     expect(icon(Icons.paste), findsOneWidget);
@@ -423,7 +439,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), '测试');
     await tester.pumpAndSettle();
     await tap('取消');
-    expect(pad.layout.panels.single.keys[1].style['label'], isNull);
+    expect(pad.layout.panels.last.keys[1].style['label'], isNull);
     expect(icon(Icons.paste), findsOneWidget);
     tester.view.physicalSize = const Size(800, 390);
     await tester.pumpAndSettle();
