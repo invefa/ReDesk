@@ -71,3 +71,23 @@ double proximityOpacity(
   if (distance >= radius) return 1;
   return minimum + (1 - minimum) * distance / radius;
 }
+
+/// The canvas origin includes safe areas, nested overlays and view transforms.
+class CursorViewport extends StatefulWidget {
+  const CursorViewport({super.key, required this.child});
+  final Widget child;
+  static Offset global(BuildContext context, Offset point) {
+    final viewport = context.findAncestorStateOfType<_ViewportState>();
+    return (viewport?.context.findRenderObject() as RenderBox?)
+            ?.localToGlobal(point) ??
+        point;
+  }
+
+  @override
+  State<CursorViewport> createState() => _ViewportState();
+}
+
+class _ViewportState extends State<CursorViewport> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

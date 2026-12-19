@@ -448,16 +448,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (_settings.overlayBehavior != 'fade' || !_settings.locked) return child;
     final cursor = widget.ffi.cursorModel;
     final canvas = widget.ffi.canvasModel;
-    final padding = MediaQuery.paddingOf(context);
-    return CursorFade(
-        changes: Listenable.merge([cursor, canvas]),
-        opacity: _settings.fadeOpacity,
-        radius: _settings.fadeRadius,
-        position: () =>
-            cursor.getCursorViewportPosition(
-                canvas.x, canvas.y + canvas.getAdjustY()) +
-            Offset(padding.left, padding.top),
-        child: child);
+    return Builder(
+        builder: (viewportContext) => CursorFade(
+            changes: Listenable.merge([cursor, canvas]),
+            opacity: _settings.fadeOpacity,
+            radius: _settings.fadeRadius,
+            position: () => CursorViewport.global(
+                viewportContext,
+                cursor.getCursorViewportPosition(
+                    canvas.x, canvas.y + canvas.getAdjustY())),
+            child: child));
   }
 
   void _resetWheel(PointerEvent event) {

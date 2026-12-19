@@ -719,7 +719,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   }
                                   return Container(
                                     color: MyTheme.canvasColor,
-                                    child: withKeyHelpTools(),
+                                    child: CursorViewport(
+                                        child: withKeyHelpTools()),
                                   );
                                 }),
                               ),
@@ -1056,16 +1057,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (prefs['fade'] == false || !_pad.locked) return framed;
     final cursor = gFFI.cursorModel;
     final canvas = gFFI.canvasModel;
-    final padding = MediaQuery.paddingOf(context);
-    return CursorFade(
-        radius: _pad.fadeRadius,
-        position: () =>
-            cursor.getCursorViewportPosition(
-                canvas.x, canvas.y + canvas.getAdjustY()) +
-            Offset(padding.left, padding.top),
-        changes: Listenable.merge([cursor, canvas]),
-        opacity: _pad.fadeOpacity,
-        child: framed);
+    return Builder(
+        builder: (viewportContext) => CursorFade(
+            radius: _pad.fadeRadius,
+            position: () => CursorViewport.global(
+                viewportContext,
+                cursor.getCursorViewportPosition(
+                    canvas.x, canvas.y + canvas.getAdjustY())),
+            changes: Listenable.merge([cursor, canvas]),
+            opacity: _pad.fadeOpacity,
+            child: framed));
   }
 
   Widget _floatingBall(Size viewport, ToolbarSettings toolbar) {
