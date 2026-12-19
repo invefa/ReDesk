@@ -16,14 +16,26 @@ class QualityFloat extends StatefulWidget {
 
 mixin class MonitorOptions {
   final pad = ControlPadSettings.instance;
-  final labels = ['延迟', '帧率', '接收速率', '编码', '目标码率', '色度', '分辨率'];
+  final labels = [
+    '延迟',
+    '帧率',
+    '接收速率',
+    '编码',
+    '目标码率',
+    '色度',
+    '分辨率',
+    '转换帧率',
+    '绘制帧率',
+    '转换耗时',
+    '连接方式'
+  ];
   Map<String, dynamic> get options =>
       pad.appearance['monitor'] is Map<String, dynamic>
           ? Map.of(pad.appearance['monitor'])
           : {};
   int get mask => options['mask'] is int &&
           (options['mask'] as int) > 0 &&
-          (options['mask'] as int) < 128
+          (options['mask'] as int) < 2048
       ? options['mask']
       : 79;
   double get alpha => options['alpha'] is num
@@ -104,6 +116,10 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
             : 'tall';
         final data = widget.monitor.data;
         final rect = widget.monitor.parent.target?.ffiModel.rect;
+        final stats = widget.monitor.frames;
+        final direct = mask & 1024 == 0
+            ? null
+            : widget.monitor.parent.target?.ffiModel.direct;
         final values = [
           data.delay == null ? null : '${data.delay} ms',
           data.fps,
@@ -111,10 +127,18 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           data.codecFormat,
           data.targetBitrate,
           data.chroma,
-          rect == null ? null : '${rect.width.round()} × ${rect.height.round()}'
+          rect == null
+              ? null
+              : '${rect.width.round()} × ${rect.height.round()}',
+          stats.convertedFps?.toString(),
+          stats.paintedFps?.toString(),
+          stats.conversionMs == null
+              ? null
+              : stats.conversionMs!.toStringAsFixed(1) + ' ms',
+          direct == null ? null : (direct ? '直连' : '中继'),
         ];
         final rows = [
-          for (final i in const [0, 1, 2, 4, 3, 5, 6])
+          for (final i in const [0, 10, 1, 7, 8, 9, 2, 4, 3, 5, 6])
             if (mask & (1 << i) != 0) i
         ];
         return LayoutBuilder(builder: (context, box) {
@@ -265,7 +289,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
     final value = raw?.trim() ?? '—';
     final match = RegExp(r'^([0-9., ]+) *([a-zA-Z/%]+)$').firstMatch(value);
     final unit = match?.group(2) ??
-        (i == 1
+        (i == 1 || i == 7 || i == 8
             ? 'FPS'
             : i == 0
                 ? 'ms'
@@ -280,7 +304,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               ? const Color(0xffffcb70)
               : const Color(0xffff918b);
     }
-    if (n != null && i == 1) {
+    if (n != null && (i == 1 || i == 7 || i == 8)) {
       color = n >= 30
           ? const Color(0xff79dfb6)
           : n >= 15
@@ -293,7 +317,19 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final label = compact
-        ? const ['延迟', '帧率', '速率', '编码', '码率', '色度', '分辨率'][i]
+        ? const [
+            '延迟',
+            '帧率',
+            '速率',
+            '编码',
+            '码率',
+            '色度',
+            '分辨率',
+            '转换帧率',
+            '绘制帧率',
+            '转换耗时',
+            '连接方式'
+          ][i]
         : labels[i];
     final suffix = i == 4 && unit.isEmpty && n != null ? 'kb' : unit;
     return SizedBox(

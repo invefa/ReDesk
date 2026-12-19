@@ -3,6 +3,22 @@ import 'package:flutter_hbb/models/operation_preferences.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  test('preset libraries are shared across independent devices', () async {
+    final store = <String, String>{};
+    final prefs = OperationPreferences()
+      ..configure((key) => store[key] ?? '', (key, value) async {
+        store[key] = value;
+      });
+    final pad = ControlPadSettings.instance;
+    prefs.enter('one');
+    await prefs.toggle(true);
+    await pad.storePreset('work', ControlLayout.standard());
+    await pad.renamePreset('work', 'copy', component: false, copy: true);
+    prefs.leave();
+    prefs.enter('two');
+    expect(pad.layoutPresets, ['work', 'copy']);
+    prefs.leave();
+  });
   test('invalid coordinates fail before any setting is written', () async {
     final writes = <String>[];
     final prefs = OperationPreferences()

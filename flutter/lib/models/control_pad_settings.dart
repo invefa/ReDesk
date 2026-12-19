@@ -883,6 +883,23 @@ class ControlPadSettings extends ChangeNotifier {
     return _apply('control-presets', jsonEncode(next), () => _presets = next);
   }
 
+  ControlLayout layoutPreset(String name) =>
+      ControlLayout.decode(_presets[name]!);
+
+  Future<void> renamePreset(String name, String target,
+      {required bool component, required bool copy}) {
+    final items = Map.of(component ? _components : _presets);
+    if (target.trim().isEmpty ||
+        items.containsKey(target) ||
+        !items.containsKey(name)) throw const FormatException();
+    items[target] = items[name]!;
+    if (!copy) items.remove(name);
+    if (component)
+      return _apply(
+          'control-components', jsonEncode(items), () => _components = items);
+    return _apply('control-presets', jsonEncode(items), () => _presets = items);
+  }
+
   Future<void> applyPreset(String name) =>
       saveLayout(ControlLayout.decode(_presets[name]!), reset: true);
 

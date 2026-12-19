@@ -34,6 +34,87 @@ Future<void> restoreControlLayout(
     await pad.saveLayout(ControlLayout.standard(), reset: true);
 }
 
+Widget _libraryItem(BuildContext context, ControlPadSettings pad, String name,
+    {required bool component}) {
+  final snapshot =
+      component ? pad.componentPreset(name) : pad.layoutPreset(name);
+  final names = component ? pad.componentPresets : pad.layoutPresets;
+  Future<void> use() async {
+    if (component) {
+      await pad.insertComponent(name);
+      if (context.mounted)
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(const SnackBar(content: Text('已添加到当前布局')));
+    } else if (await _confirmLayout(context, '应用「$name」？', '当前控制组件将被替换。')) {
+      await pad.applyPreset(name);
+    }
+  }
+
+  return ListTile(
+      dense: true,
+      leading: Icon(
+          component ? Icons.widgets_outlined : Icons.dashboard_outlined,
+          size: 20),
+      title: Text(name, overflow: TextOverflow.ellipsis),
+      subtitle: Text(_summary(snapshot)),
+      onTap: use,
+      trailing: RdMenu.button(context,
+          itemBuilder: (ctx) => [
+                RdMenu.option(ctx, 'use', component ? '添加到布局' : '应用布局'),
+                RdMenu.option(ctx, 'rename', '重命名'),
+                RdMenu.option(ctx, 'copy', '创建副本'),
+                if (!component) RdMenu.option(ctx, 'update', '用当前布局更新'),
+                RdMenu.option(ctx, 'delete', '删除', danger: true),
+              ],
+          onSelected: (action) async {
+            if (action == 'use') return use();
+            if (action == 'delete') {
+              if (await _confirmLayout(context, '删除「$name」？', '当前布局中的组件会保留。')) {
+                if (component) {
+                  await pad.saveComponent(name, null);
+                } else {
+                  await pad.storePreset(name, null);
+                }
+              }
+              return;
+            }
+            if (action == 'update') {
+              if (await _confirmLayout(context, '更新「$name」？', '用当前布局覆盖这个预设。'))
+                await pad.storePreset(name, pad.layout);
+              return;
+            }
+            final copy = action == 'copy';
+            var next = copy ? '$name 副本' : name;
+            final target = await showDialog<String>(
+                context: context,
+                builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+                      final duplicate = names.contains(next);
+                      return AlertDialog(
+                          scrollable: true,
+                          title: Text(copy ? '创建副本' : '重命名'),
+                          content: RdInput(
+                              initialValue: next,
+                              autofocus: true,
+                              maxLength: 48,
+                              error: duplicate && next != name ? '名称已存在' : null,
+                              onChanged: (v) => update(() => next = v.trim())),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('取消')),
+                            TextButton(
+                                onPressed: duplicate || next.isEmpty
+                                    ? null
+                                    : () => Navigator.pop(ctx, next),
+                                child: const Text('保存'))
+                          ]);
+                    }));
+            if (target != null)
+              await pad.renamePreset(name, target,
+                  component: component, copy: copy);
+          }));
+}
+
 Future<void> _saveLayoutPreset(
     BuildContext context, ControlPadSettings pad) async {
   final snapshot = pad.layout.copy();
@@ -44,10 +125,10 @@ Future<void> _saveLayoutPreset(
           builder: (ctx, refresh) => AlertDialog(
                   scrollable: true,
                   title: const Text('保存为布局预设'),
-                  content: TextField(
+                  content: RdInput(
                       autofocus: true,
                       maxLength: 32,
-                      decoration: const InputDecoration(hintText: '预设名称'),
+                      hint: '预设名称',
                       onChanged: (v) => refresh(() => name = v.trim()),
                       onSubmitted: (v) {
                         if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
@@ -453,7 +534,7 @@ Future<void> _layoutEditor(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: RdSegments(
                               options: panel == null
-                                  ? const ['组件', '默认设置', '布局方案']
+                                  ? const ['组件', '默认设置', '预设库']
                                   : const ['成员', '排列与行为', '外观'],
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
@@ -1072,27 +1153,15 @@ Future<void> _layoutEditor(
                                 RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
                                     () => _saveLayoutPreset(ctx, pad)),
                                 for (final name in pad.layoutPresets)
-                                  ListTile(
-                                      leading: const Text("应用"),
-                                      title: Text(name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis),
-                                      onTap: () async {
-                                        if (await _confirmLayout(ctx,
-                                            '应用「' + name + '」？', '当前控制组件将被替换。'))
-                                          await pad.applyPreset(name);
-                                      },
-                                      trailing: IconButton(
-                                          tooltip: '删除布局预设',
-                                          icon: const Icon(Icons.delete_outline,
-                                              size: 19),
-                                          onPressed: () async {
-                                            if (await _confirmLayout(
-                                                ctx,
-                                                '删除「' + name + '」？',
-                                                '当前正在使用的布局会保留。'))
-                                              await pad.storePreset(name, null);
-                                          }))
+                                  _libraryItem(ctx, pad, name,
+                                      component: false),
+                              ]),
+                            if (tab == 2 &&
+                                panel == null &&
+                                pad.componentPresets.isNotEmpty)
+                              RdSection('组件预设', [
+                                for (final name in pad.componentPresets)
+                                  _libraryItem(ctx, pad, name, component: true)
                               ]),
                             if (tab == 1 && panel == null)
                               RdSection('外观预设', [

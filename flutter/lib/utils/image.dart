@@ -92,12 +92,14 @@ Future<ui.Image?> decodeImageFromPixels(
 
 class ImagePainter extends CustomPainter {
   ImagePainter({
+    this.onPaint,
     required this.image,
     required this.x,
     required this.y,
     required this.scale,
   });
 
+  final VoidCallback? onPaint;
   ui.Image? image;
   double x;
   double y;
@@ -122,6 +124,7 @@ class ImagePainter extends CustomPainter {
     if (isWeb) {
       paint.filterQuality = FilterQuality.high;
     }
+    onPaint?.call();
     canvas.drawImage(
         image!, Offset(x.toInt().toDouble(), y.toInt().toDouble()), paint);
   }

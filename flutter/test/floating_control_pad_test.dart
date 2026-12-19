@@ -859,7 +859,7 @@ void main() {
     }
 
     await tap('open');
-    await tap('布局方案');
+    await tap('预设库');
     await tap('清空布局');
     await tap('确认');
     expect(pad.layout.keys, isEmpty);

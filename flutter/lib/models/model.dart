@@ -1988,8 +1988,11 @@ class ImageModel with ChangeNotifier {
   }
 
   onRgba(int display, Uint8List rgba) async {
+    final monitor = parent.target?.qualityMonitorModel;
+    final watch = isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
     try {
       await decodeAndUpdate(display, rgba);
+      if (watch != null) monitor!.frames.converted(watch.elapsedMicroseconds);
     } catch (e) {
       debugPrint('onRgba error: $e');
     }
@@ -4113,12 +4116,47 @@ class QualityMonitorData {
   String? chroma;
 }
 
+class VideoFrameStats {
+  final _clock = Stopwatch();
+  int _converted = 0, _painted = 0, _micros = 0;
+  int? convertedFps, paintedFps;
+  double? conversionMs;
+
+  void converted(int micros) {
+    _converted++;
+    _micros += micros;
+  }
+
+  void painted() => _painted++;
+
+  void reset() {
+    _clock.stop();
+    _clock.reset();
+    _converted = _painted = _micros = 0;
+    convertedFps = null;
+    paintedFps = null;
+    conversionMs = null;
+  }
+
+  void sample() {
+    final elapsed = _clock.elapsedMicroseconds;
+    if (elapsed > 0) {
+      convertedFps = (_converted * 1000000 / elapsed).round();
+      paintedFps = (_painted * 1000000 / elapsed).round();
+      conversionMs = _converted == 0 ? null : _micros / _converted / 1000;
+    }
+    _clock..reset()..start();
+    _converted = _painted = _micros = 0;
+  }
+}
+
 class QualityMonitorModel with ChangeNotifier {
   WeakReference<FFI> parent;
 
   QualityMonitorModel(this.parent);
   var _show = false;
   final _data = QualityMonitorData();
+  final frames = VideoFrameStats();
 
   bool get show => _show;
   QualityMonitorData get data => _data;
@@ -4141,11 +4179,13 @@ class QualityMonitorModel with ChangeNotifier {
         true;
     if (_show != show) {
       _show = show;
+      frames.reset();
       notifyListeners();
     }
   }
 
   updateQualityStatus(Map<String, dynamic> evt) {
+    if (isAndroid && show) frames.sample();
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];

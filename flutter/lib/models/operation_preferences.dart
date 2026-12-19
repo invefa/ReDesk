@@ -27,9 +27,34 @@ class OperationPreferences {
     PointerFollowSettings.instance.load();
   }
 
-  String value(String key) => _values[key] ?? _read(key);
+  static const libraries = {'control-components', 'control-presets'};
+  String value(String key) {
+    if (!libraries.contains(key)) return _values[key] ?? _read(key);
+    final shared = _read(key);
+    final legacy = _values[key];
+    if (legacy == null || legacy.isEmpty) return shared;
+    final merged = ControlPadSettings.decodePresets(shared);
+    for (final item in ControlPadSettings.decodePresets(legacy).entries) {
+      var name = item.key;
+      var suffix = 1;
+      while (merged.containsKey(name) && merged[name] != item.value) {
+        name = '${item.key} (设备 ${suffix++})';
+      }
+      merged[name] = item.value;
+    }
+    return jsonEncode(merged);
+  }
+
   Future<void> save(String key, String text) async {
     final peer = _peer;
+    if (libraries.contains(key)) {
+      await _write(key, text);
+      if (peer == null || peer != _peer || !_values.containsKey(key)) return;
+      final cleaned = Map.of(_values)..remove(key);
+      await _write(peer, jsonEncode(cleaned));
+      if (_peer == peer) _values = cleaned;
+      return;
+    }
     if (peer == null || !independent) {
       await _write(key, text);
       return;
@@ -65,6 +90,9 @@ class OperationPreferences {
   Future<void> toggle(bool on) async {
     final peer = _peer;
     if (peer == null) return;
+    for (final key in libraries) {
+      if (_values.containsKey(key)) await save(key, value(key));
+    }
     await _write(peer, on ? '{}' : '');
     if (peer == _peer) {
       _values = {};

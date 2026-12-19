@@ -1775,6 +1775,7 @@ class ImagePaint extends StatelessWidget {
         size: Size.infinite,
         willChange: true,
         painter: ImagePainter(
+            onPaint: isAndroid ? m.parent.target?.qualityMonitorModel.frames.painted : null,
             image: m.image, x: c.x / s, y: (c.y + adjust) / s, scale: s),
       ),
     );
