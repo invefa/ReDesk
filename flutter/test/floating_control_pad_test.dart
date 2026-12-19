@@ -1079,9 +1079,11 @@ void main() {
     final wheel = find.bySemanticsLabel('Scroll');
     expect(tester.getCenter(wheel).dx, lessThan(100));
     for (final direction in [-1, 1]) {
+      final leftBeforeScroll = tester.widget(left);
       final drag = await tester.startGesture(tester.getCenter(wheel));
       await drag.moveBy(Offset(0, 40.0 * direction));
       await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.widget(left), same(leftBeforeScroll));
       expect(ffi.input.scrolls.last.sign, -direction);
       final count = ffi.input.scrolls.length;
       await tester.pump(const Duration(milliseconds: 200));

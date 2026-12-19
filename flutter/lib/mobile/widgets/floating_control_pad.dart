@@ -289,7 +289,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _stopScrolling();
     _wheelSlot = null;
     _wheelPointer = null;
-    _wheelOffset = _wheelPending = 0;
+    _wheelOffset.value = null;
+    _wheelPending = 0;
     for (final timer in _timers.values) {
       timer.cancel();
     }
@@ -329,7 +330,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (mounted) setState(() {});
   }
 
-  double _wheelOffset = 0;
+  final _wheelOffset = ValueNotifier<double?>(null);
   double _wheelPending = 0;
   bool _isWheel(int slot) => _settings.commandAt(slot) == 'wheel';
   final _visibility = <int, bool>{};
@@ -413,6 +414,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _settings.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
     _releaseAll();
+    _wheelOffset.dispose();
     _clearBlockedRects();
     super.dispose();
   }
@@ -1658,15 +1660,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _wheelPointer = null;
     _wheelSlot = null;
     _stopScrolling();
-    if (mounted) setState(() => _wheelOffset = _wheelPending = 0);
+    _wheelOffset.value = null;
+    _wheelPending = 0;
   }
 
   void _driveWheel(PointerMoveEvent e) {
     if (e.pointer != _wheelPointer) return;
     final travel = ((e.position.dy - _wheelStart) / _factor(_wheelSlot!))
         .clamp(-40.0, 40.0);
-    if (travel.sign != _wheelOffset.sign) _wheelPending = 0;
-    setState(() => _wheelOffset = travel);
+    if (travel.sign != _wheelOffset.value?.sign) _wheelPending = 0;
+    _wheelOffset.value = travel;
     if (travel.abs() <= 3) {
       _stopScrolling();
       _wheelPending = 0;
@@ -1678,9 +1681,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final now = timer.tick * 16000;
       final seconds = ((now - last) / 1000000).clamp(0.0, 0.05);
       last = now;
-      final fraction = (_wheelOffset.abs() - 3) / 37;
+      final offset = _wheelOffset.value!;
+      final fraction = (offset.abs() - 3) / 37;
       final precise = widget.ffi!.ffiModel.isPeerWindows;
-      _wheelPending -= _wheelOffset.sign *
+      _wheelPending -= offset.sign *
           (0.6 + 24.4 * fraction * fraction) *
           seconds *
           (precise ? 120 : 1);
@@ -1695,6 +1699,39 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
+  Widget _wheelThumb(int slot) {
+    final factor = _factor(slot);
+    return RepaintBoundary(
+      child: ValueListenableBuilder<double?>(
+        valueListenable: _wheelOffset,
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var line = 0; line < 3; line++)
+            Container(
+              margin: EdgeInsets.only(top: line == 0 ? 0 : 2 * factor),
+              height: 1.4 * factor,
+              width: 8 * factor,
+              color: _padColor,
+            ),
+        ]),
+        builder: (_, offset, grip) {
+          final active = _wheelSlot == slot;
+          return Transform.translate(
+            offset: Offset(0, active ? (offset ?? 0) * 0.48 * factor : 0),
+            child: Container(
+              width: 16 * factor,
+              height: 30 * factor,
+              decoration: BoxDecoration(
+                color: active ? _padActiveColor : const Color(0xff98caff),
+                borderRadius: BorderRadius.circular(8 * factor),
+              ),
+              child: grip,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _wheel(int slot) {
     return Semantics(
         label: 'Scroll',
@@ -1707,6 +1744,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             _wheelSlot = slot;
             _wheelPointer = e.pointer;
             _wheelStart = e.position.dy;
+            _wheelOffset.value = 0;
           },
           onPointerMove: _driveWheel,
           onPointerUp: _resetWheel,
@@ -1725,38 +1763,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             child: Column(children: [
               for (final direction in [1, -1]) ...[
                 if (direction == -1)
-                  Expanded(
-                      child: Center(
-                          child: Transform.translate(
-                              offset: Offset(
-                                  0,
-                                  _wheelSlot == slot
-                                      ? _wheelOffset * 0.48 * _factor(slot)
-                                      : 0),
-                              child: Container(
-                                  width: 16 * _factor(slot),
-                                  height: 30 * _factor(slot),
-                                  decoration: BoxDecoration(
-                                      color: _wheelSlot != slot
-                                          ? const Color(0xff98caff)
-                                          : _padActiveColor,
-                                      borderRadius: BorderRadius.circular(
-                                          8 * _factor(slot))),
-                                  child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        for (final offset in [-1, 0, 1])
-                                          Padding(
-                                              padding: EdgeInsets.only(
-                                                  top: offset == -1
-                                                      ? 0
-                                                      : 2 * _factor(slot)),
-                                              child: Container(
-                                                  height: 1.4 * _factor(slot),
-                                                  width: 8 * _factor(slot),
-                                                  color: _padColor))
-                                      ]))))),
+                  Expanded(child: Center(child: _wheelThumb(slot))),
                 _repeatButton(
                     slot,
                     Icon(

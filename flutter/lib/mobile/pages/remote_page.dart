@@ -1766,9 +1766,14 @@ class ImagePaint extends StatelessWidget {
       }
     }
     final adjust = c.getAdjustY();
-    return CustomPaint(
-      painter: ImagePainter(
-          image: m.image, x: c.x / s, y: (c.y + adjust) / s, scale: s),
+    // Keep the video layer independent of cursor and control repaints.
+    return RepaintBoundary(
+      child: CustomPaint(
+        size: Size.infinite,
+        willChange: true,
+        painter: ImagePainter(
+            image: m.image, x: c.x / s, y: (c.y + adjust) / s, scale: s),
+      ),
     );
   }
 }
@@ -2004,7 +2009,7 @@ class _EditBar extends StatefulWidget {
 
 class _EditBarState extends State<_EditBar> {
   Offset? position;
-  bool folded = false, dragging = false, side = false;
+  bool folded = false, dragging = false;
   Size? viewport;
   Object? lastSaved;
   ControlPadSettings get pad => widget.pad;
@@ -2014,7 +2019,7 @@ class _EditBarState extends State<_EditBar> {
       child: SafeArea(
           child: LayoutBuilder(
               builder: (ctx, box) => ListenableBuilder(
-                  listenable: Listenable.merge([widget.controls, pad.editDrag]),
+                  listenable: Listenable.merge([widget.controls, pad.editDrag, pad]),
                   builder: (ctx, _) {
                     final size = box.biggest;
                     final wide = size.width > size.height;
@@ -2033,8 +2038,8 @@ class _EditBarState extends State<_EditBar> {
                       position = p is List
                           ? Offset(p[0] * size.width, p[1] * size.height)
                           : Offset(size.width / 2, size.height);
-                      side = p is List && p[2] == true;
                     }
+                    final side = pad.appearance['editBarVertical'] == true;
                     final small = folded && enabled('barFold');
                     final length = small ? 42.0 : 322.0;
                     final extent = side
@@ -2102,17 +2107,17 @@ class _EditBarState extends State<_EditBar> {
                             () => position = limit(position! + d.delta)),
                         onPanEnd: (_) {
                           final p = position!;
+                          final bounds = at(p);
                           final distances = [
-                            p.dx,
-                            size.width - p.dx,
-                            p.dy,
-                            size.height - p.dy
+                            bounds.left,
+                            size.width - bounds.right,
+                            bounds.top,
+                            size.height - bounds.bottom
                           ];
                           final edge = distances.indexOf(
                               distances.reduce((a, b) => a < b ? a : b));
                           setState(() {
                             dragging = false;
-                            side = edge < 2;
                             if (enabled('barDock'))
                               position = [
                                 Offset(0, p.dy),
@@ -2126,8 +2131,7 @@ class _EditBarState extends State<_EditBar> {
                               ...?saved?.cast<String, dynamic>(),
                               key: [
                                 position!.dx / size.width,
-                                position!.dy / size.height,
-                                side
+                                position!.dy / size.height
                               ]
                             });
                         },
@@ -2211,6 +2215,9 @@ class _EditBarState extends State<_EditBar> {
                                                       iconSize: 19,
                                                       padding: EdgeInsets.zero,
                                                       onSelected: (v) {
+                                                        if (v == 'axis') {
+                                                          pad.updateStyle('editBarVertical', !side);
+                                                        }
                                                         if (v == 'arrange')
                                                           showAutoArrange(
                                                               ctx, pad);
@@ -2224,7 +2231,10 @@ class _EditBarState extends State<_EditBar> {
                                                           pad.cancelEdit();
                                                       },
                                                       itemBuilder: (_) =>
-                                                          const [
+                                                          [
+                                                            PopupMenuItem(
+                                                                value: 'axis',
+                                                                child: Text(side ? '编辑栏改为横排' : '编辑栏改为竖排')),
                                                             PopupMenuItem(
                                                                 value:
                                                                     'settings',
