@@ -4146,6 +4146,7 @@ class VideoFrameStats {
   double? conversionMs;
 
   void converted(int micros) {
+    if (!_clock.isRunning) _clock.start();
     _generation++;
     _converted++;
     _micros += micros;
@@ -4171,6 +4172,8 @@ class VideoFrameStats {
 
   void sample() {
     final elapsed = _clock.elapsedMicroseconds;
+    // Status messages may arrive in bursts. Keep accumulating across short windows.
+    if (_clock.isRunning && elapsed < 750000) return;
     if (elapsed > 0) {
       convertedFps = (_converted * 1000000 / elapsed).round();
       paintedFps = (_painted * 1000000 / elapsed).round();
