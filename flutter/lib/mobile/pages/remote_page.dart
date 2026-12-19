@@ -1,3 +1,4 @@
+import '../widgets/quality_float.dart';
 import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
 import '../ui/cursor_fade.dart';
@@ -1373,6 +1374,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                           ])))
                               : const SizedBox.shrink()),
                       Positioned.fill(
+                          child: QualityFloat(gFFI.qualityMonitorModel)),
+                      Positioned.fill(
                         child: ValueListenableBuilder<int>(
                           valueListenable: _toolbarRevision,
                           builder: (context, _, __) {
@@ -1405,11 +1408,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         child: Stack(children: () {
           final paints = [
             ImagePaint(ffiModel: gFFI.ffiModel),
-            Positioned(
-              top: 10,
-              right: 10,
-              child: QualityMonitor(gFFI.qualityMonitorModel),
-            ),
             SizedBox(
               width: 0,
               height: 0,
