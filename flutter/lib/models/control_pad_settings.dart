@@ -512,7 +512,43 @@ class ControlPadSettings extends ChangeNotifier {
           value.replaceFirst(RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)+'), '')) ||
       RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*F(1[3-9]|2[0-4])$')
           .hasMatch(value);
+  Map<String, String> _presets = {};
+  Iterable<String> get layoutPresets => _presets.keys;
+  static Map<String, String> decodePresets(String raw) {
+    if (raw.isEmpty) return {};
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic>) throw const FormatException();
+    final result = <String, String>{};
+    for (final entry in data.entries) {
+      if (entry.key.trim().isEmpty || entry.value is! String)
+        throw const FormatException();
+      ControlLayout.decode(entry.value);
+      result[entry.key] = entry.value;
+    }
+    return result;
+  }
+
+  Future<void> storePreset(String name, ControlLayout? snapshot) {
+    final key = name.trim();
+    if (key.isEmpty) throw const FormatException();
+    final next = Map.of(_presets);
+    if (snapshot == null) {
+      next.remove(key);
+    } else {
+      next[key] = jsonEncode(snapshot.copy());
+    }
+    return _apply('control-presets', jsonEncode(next), () => _presets = next);
+  }
+
+  Future<void> applyPreset(String name) =>
+      saveLayout(ControlLayout.decode(_presets[name]!), reset: true);
+
   void load() {
+    try {
+      _presets = decodePresets(_reader?.call('control-presets') ?? '');
+    } on FormatException {
+      _presets = {};
+    }
     _history.clear();
     String read(String key) => _reader?.call(key) ?? '';
     overlayBehavior = read('pad-overlay-behavior');

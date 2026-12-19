@@ -34,6 +34,41 @@ Future<void> restoreControlLayout(
     await pad.saveLayout(ControlLayout.standard(), reset: true);
 }
 
+Future<void> _saveLayoutPreset(
+    BuildContext context, ControlPadSettings pad) async {
+  final snapshot = pad.layout.copy();
+  var name = '';
+  final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+          builder: (ctx, refresh) => AlertDialog(
+                  scrollable: true,
+                  title: const Text('保存当前布局'),
+                  content: TextField(
+                      autofocus: true,
+                      maxLength: 32,
+                      decoration: const InputDecoration(hintText: '布局名称'),
+                      onChanged: (v) => refresh(() => name = v.trim()),
+                      onSubmitted: (v) {
+                        if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
+                      }),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消')),
+                    FilledButton(
+                        onPressed: name.isEmpty
+                            ? null
+                            : () => Navigator.pop(ctx, name),
+                        child: const Text('保存'))
+                  ])));
+  if (result == null || !context.mounted) return;
+  if (pad.layoutPresets.contains(result) &&
+      !await _confirmLayout(context, '覆盖同名布局？', '已保存的「' + result + '」将被替换。'))
+    return;
+  await pad.storePreset(result, snapshot);
+}
+
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
     {int? panelId}) async {
@@ -437,6 +472,37 @@ Future<void> _layoutEditor(
                                           change((p) => p.snap = v))
                               ])
                             ],
+                            if (tab == 2 && panel == null)
+                              RdSection('我的布局', [
+                                RdTile(Icons.bookmark_add_outlined, '保存当前布局',
+                                    () => _saveLayoutPreset(ctx, pad)),
+                                for (final name in pad.layoutPresets)
+                                  ListTile(
+                                      leading: const Icon(
+                                          Icons.bookmark_outline,
+                                          size: 20),
+                                      title: Text(name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis),
+                                      onTap: () async {
+                                        if (await _confirmLayout(
+                                            ctx,
+                                            '应用「' + name + '」？',
+                                            '当前键组和独立控制键将被替换。'))
+                                          await pad.applyPreset(name);
+                                      },
+                                      trailing: IconButton(
+                                          tooltip: '删除布局预设',
+                                          icon: const Icon(Icons.delete_outline,
+                                              size: 19),
+                                          onPressed: () async {
+                                            if (await _confirmLayout(
+                                                ctx,
+                                                '删除「' + name + '」？',
+                                                '当前正在使用的布局会保留。'))
+                                              await pad.storePreset(name, null);
+                                          }))
+                              ]),
                             if (tab == 2 && panel == null)
                               RdSection('布局预设', [
                                 RdTile(

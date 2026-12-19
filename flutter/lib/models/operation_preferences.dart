@@ -114,6 +114,7 @@ class OperationPreferences {
     for (final e in next.entries) {
       if (!old.containsKey(e.key)) throw const FormatException();
       if (e.value.isEmpty) continue;
+      if (e.key == 'control-presets') ControlPadSettings.decodePresets(e.value);
       if (e.key == 'control-layout') ControlLayout.decode(e.value);
       if (e.key == 'pad-keys') {
         final keys = jsonDecode(e.value);

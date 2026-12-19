@@ -10,6 +10,26 @@ class _Store {
 }
 
 void main() {
+  test(
+      'saved layouts survive reload and remain independent of edits and deletion',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.storePreset(' 桌面 ', pad.layout);
+    await pad.saveLayout(ControlLayout());
+    pad.load();
+    expect(pad.layoutPresets, ['桌面']);
+    expect(pad.layout.panels, isEmpty);
+    await pad.applyPreset('桌面');
+    expect(pad.layout.panels.single.name, '工具栏');
+    await pad.storePreset('桌面', null);
+    pad.load();
+    expect(pad.layoutPresets, isEmpty);
+    expect(pad.layout.panels.single.name, '工具栏');
+  });
+
   test('per-key overrides inherit unrelated defaults independently', () async {
     final store = _Store();
     final pad = ControlPadSettings()
