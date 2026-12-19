@@ -944,73 +944,92 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       color:
                                           Theme.of(context).colorScheme.surface,
                                       borderRadius: BorderRadius.circular(12),
-                                      child: Wrap(
-                                          alignment: WrapAlignment.center,
-                                          children: [
-                                            IconButton(
-                                                tooltip: '控制布局',
-                                                icon: const Icon(Icons.tune),
-                                                onPressed: () =>
-                                                    _editControls()),
-                                            GestureDetector(
-                                                onLongPress: () =>
-                                                    showEditAssistance(
-                                                        context, _pad),
-                                                child: IconButton(
-                                                    icon: const Icon(
-                                                        Icons.grid_4x4,
-                                                        semanticLabel: '对齐辅助线'),
-                                                    isSelected: _pad.dragOptions(
-                                                            true)['guides'] ==
-                                                        true,
+                                      child: IconButtonTheme(
+                                          data: const IconButtonThemeData(
+                                              style: ButtonStyle(
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  iconSize:
+                                                      WidgetStatePropertyAll(
+                                                          19.0),
+                                                  minimumSize:
+                                                      WidgetStatePropertyAll(
+                                                          Size.square(38)),
+                                                  padding:
+                                                      WidgetStatePropertyAll(
+                                                          EdgeInsets.all(6)))),
+                                          child: Wrap(
+                                              alignment: WrapAlignment.center,
+                                              children: [
+                                                IconButton(
+                                                    tooltip: '控制布局',
+                                                    icon:
+                                                        const Icon(Icons.tune),
                                                     onPressed: () =>
-                                                        _pad.changeDrag(
-                                                            true,
-                                                            'guides',
+                                                        _editControls()),
+                                                GestureDetector(
+                                                    onLongPress: () =>
+                                                        showEditAssistance(
+                                                            context, _pad),
+                                                    child: IconButton(
+                                                        icon: const Icon(
+                                                            Icons.grid_4x4,
+                                                            semanticLabel:
+                                                                '对齐辅助线'),
+                                                        isSelected:
                                                             _pad.dragOptions(true)[
-                                                                    'guides'] !=
-                                                                true))),
-                                            IconButton(
-                                                tooltip: '批量编辑',
-                                                icon: const Icon(
-                                                    Icons.select_all),
-                                                onPressed: () =>
-                                                    showBatchControls(
-                                                        context, _pad)),
-                                            IconButton(
-                                                tooltip: '撤销',
-                                                icon: const Icon(
-                                                    Icons.undo_rounded),
-                                                onPressed: _pad.canRewind
-                                                    ? () => _pad.rewind()
-                                                    : null),
-                                            IconButton(
-                                                tooltip: '重做',
-                                                icon: const Icon(
-                                                    Icons.redo_rounded),
-                                                onPressed: _pad.canRedo
-                                                    ? () =>
-                                                        _pad.rewind(redo: true)
-                                                    : null),
-                                            IconButton(
-                                                tooltip: '取消编辑',
-                                                icon: const Icon(Icons.close),
-                                                onPressed: _pad.cancelEdit),
-                                            IconButton(
-                                                tooltip: '重置位置',
-                                                icon: const Icon(
-                                                    Icons.restart_alt),
-                                                onPressed: () => _pad
-                                                    .resetPositions(MediaQuery
-                                                            .orientationOf(
-                                                                context) ==
-                                                        Orientation.landscape)),
-                                            FilledButton.icon(
-                                                icon: const Icon(Icons.check),
-                                                label: const Text('完成'),
-                                                onPressed: () =>
-                                                    _pad.setLocked(true))
-                                          ])))
+                                                                    'guides'] ==
+                                                                true,
+                                                        onPressed: () =>
+                                                            _pad.changeDrag(
+                                                                true,
+                                                                'guides',
+                                                                _pad.dragOptions(true)['guides'] !=
+                                                                    true))),
+                                                IconButton(
+                                                    tooltip: '批量编辑',
+                                                    icon: const Icon(
+                                                        Icons.select_all),
+                                                    onPressed: () =>
+                                                        showBatchControls(
+                                                            context, _pad)),
+                                                IconButton(
+                                                    tooltip: '撤销',
+                                                    icon: const Icon(
+                                                        Icons.undo_rounded),
+                                                    onPressed: _pad.canRewind
+                                                        ? () => _pad.rewind()
+                                                        : null),
+                                                IconButton(
+                                                    tooltip: '重做',
+                                                    icon: const Icon(
+                                                        Icons.redo_rounded),
+                                                    onPressed: _pad.canRedo
+                                                        ? () => _pad.rewind(
+                                                            redo: true)
+                                                        : null),
+                                                IconButton(
+                                                    tooltip: '取消编辑',
+                                                    icon:
+                                                        const Icon(Icons.close),
+                                                    onPressed: _pad.cancelEdit),
+                                                IconButton(
+                                                    tooltip: '重置位置',
+                                                    icon: const Icon(
+                                                        Icons.restart_alt),
+                                                    onPressed: () => _pad
+                                                        .resetPositions(MediaQuery
+                                                                .orientationOf(
+                                                                    context) ==
+                                                            Orientation
+                                                                .landscape)),
+                                                FilledButton.icon(
+                                                    icon:
+                                                        const Icon(Icons.check),
+                                                    label: const Text('完成'),
+                                                    onPressed: () =>
+                                                        _pad.setLocked(true))
+                                              ]))))
                               : const SizedBox.shrink()),
                       Positioned.fill(
                           child: ValueListenableBuilder<List<Rect>>(

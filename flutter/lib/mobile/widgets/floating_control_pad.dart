@@ -903,8 +903,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           _guideY,
                           primary.withOpacity(
                               (edit ? .6 : .3) * (_snapped ? 1 : .65)),
-                          edit &&
-                                  style['showGaps'] != false &&
+                          style['showGaps'] != false &&
                                   style['equalSpacing'] != false
                               ? _obstacles
                               : const [],
