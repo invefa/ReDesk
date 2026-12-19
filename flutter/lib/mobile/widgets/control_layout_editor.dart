@@ -108,7 +108,7 @@ Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
 
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
-    {int? panelId}) async {
+    {int? panelId, ControlPadSettings? createInto}) async {
   var tab = 0;
   await rdSheet<void>(
       context: context,
@@ -178,6 +178,141 @@ Future<void> _layoutEditor(
                   await pad.saveLayout(next);
                   if (ctx.mounted)
                     await _layoutEditor(ctx, pad, ffi, panelId: id);
+                }
+
+                Future<void> catalog() async {
+                  await rdSheet<void>(
+                      context: ctx,
+                      kind: RdSheetKind.settings,
+                      builder: (sheet) => ListenableBuilder(
+                          listenable: pad,
+                          builder: (sheet, _) {
+                            final layout = pad.layout;
+                            return SafeArea(
+                                child: ListView(children: [
+                              ListTile(
+                                  title: const Text('添加组件'),
+                                  trailing: const CloseButton()),
+                              GridView.count(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  crossAxisCount: 3,
+                                  childAspectRatio: 1.55,
+                                  children: [
+                                    for (final item in const [
+                                      ('key', '按钮', Icons.touch_app_outlined),
+                                      (
+                                        'horizontal',
+                                        '条状',
+                                        Icons.view_week_outlined
+                                      ),
+                                      ('grid', '网格', Icons.grid_view),
+                                      ('stack', '堆叠', Icons.layers_outlined),
+                                      ('fan', '扇形', Icons.pie_chart_outline),
+                                      ('ring', '环形', Icons.donut_large),
+                                      ('cross', '方向键', Icons.control_camera),
+                                      (
+                                        'segments',
+                                        '分段',
+                                        Icons.view_column_outlined
+                                      )
+                                    ])
+                                      InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          onTap: () async {
+                                            if (item.$1 == 'key') {
+                                              Navigator.pop(sheet);
+                                              await add();
+                                              return;
+                                            }
+                                            final draft = ControlPadSettings()
+                                              ..layout = layout.copy()
+                                              ..buttonSize = pad.buttonSize
+                                              ..appearance = pad.appearance;
+                                            final id = draft.layout.nextId;
+                                            if (item.$1 == 'cross') {
+                                              draft.layout.addDirectionalPad();
+                                            } else {
+                                              draft.layout.panels.add(
+                                                  ControlPanel(id, item.$2,
+                                                      axis: item.$1,
+                                                      foldable: !{
+                                                        'stack',
+                                                        'segments'
+                                                      }.contains(item.$1),
+                                                      keys: []));
+                                            }
+                                            await _layoutEditor(
+                                                sheet, draft, null,
+                                                panelId: id, createInto: pad);
+                                          },
+                                          child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(item.$3),
+                                                Text(item.$2)
+                                              ]))
+                                  ]),
+                              RdSection('内置组件', [
+                                RdTile(
+                                    Icons.pie_chart_outline,
+                                    '角落快捷菜单',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addCornerFan())),
+                                RdTile(
+                                    Icons.control_camera,
+                                    '添加方向键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addDirectionalPad())),
+                                RdTile(
+                                    Icons.layers_outlined,
+                                    '添加堆叠编辑键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addEditingStack())),
+                                RdTile(
+                                    Icons.view_column_outlined,
+                                    '添加分段鼠标三键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addMouseGroup())),
+                                RdTile(
+                                    Icons.view_week_outlined,
+                                    '添加工具栏',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addToolbar())),
+                                RdTile(
+                                    Icons.mouse_outlined,
+                                    '添加鼠标组件',
+                                    () => pad
+                                        .saveLayout(layout.copy()..addMouse())),
+                              ]),
+                              if (pad.componentPresets.isNotEmpty)
+                                RdSection('组件预设', [
+                                  for (final name in pad.componentPresets)
+                                    ListTile(
+                                        leading: TextButton(
+                                            onPressed: () =>
+                                                pad.insertComponent(name),
+                                            child: const Text('添加')),
+                                        subtitle: Text(_summary(
+                                            pad.componentPreset(name))),
+                                        title: Text(name,
+                                            overflow: TextOverflow.ellipsis),
+                                        onTap: () => pad.insertComponent(name),
+                                        trailing: IconButton(
+                                            tooltip: '删除组件预设',
+                                            icon: const Icon(
+                                                Icons.delete_outline),
+                                            onPressed: () async {
+                                              if (await _confirmLayout(ctx,
+                                                  '删除组件预设？', '已添加到布局中的组件会保留。'))
+                                                await pad.saveComponent(
+                                                    name, null);
+                                            }))
+                                ]),
+                            ]));
+                          }));
                 }
 
                 Widget slider(String title, double min, double max, num value,
@@ -284,14 +419,21 @@ Future<void> _layoutEditor(
                                   icon: const Icon(Icons.edit_outlined,
                                       size: 19)),
                             TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: const Text('完成'))
+                                onPressed: () async {
+                                  if (createInto != null) {
+                                    if (panel == null || panel.keys.isEmpty)
+                                      return;
+                                    await createInto.saveLayout(layout.copy());
+                                  }
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                                child: Text(createInto == null ? '完成' : '创建'))
                           ])),
                       Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: RdSegments(
                               options: panel == null
-                                  ? const ['组件', '默认外观', '预设']
+                                  ? const ['组件', '默认设置', '布局方案']
                                   : const ['成员', '排列与行为', '外观'],
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
@@ -310,8 +452,14 @@ Future<void> _layoutEditor(
                                   RdSection('当前会话', [
                                     RdTile(Icons.open_with,
                                         pad.locked ? '编辑布局' : '继续编辑布局', () {
-                                      pad.setLocked(false);
+                                      FocusManager.instance.primaryFocus
+                                          ?.unfocus();
+                                      final route = ModalRoute.of(ctx);
                                       Navigator.pop(ctx);
+                                      route?.completed.then((_) {
+                                        if (context.mounted)
+                                          pad.setLocked(false);
+                                      });
                                     }),
                                     RdSwitchTile(
                                         title: const Text('此设备独立设置'),
@@ -342,11 +490,28 @@ Future<void> _layoutEditor(
                                         () => showKeyboardEditor(ctx, pad))
                                   ]),
                               ],
-                              RdSection(panel == null ? '控制组件' : '成员', [
+                              if (panel == null)
+                                ListTile(
+                                    title: Text('控制组件 · ' +
+                                        (layout.panels.length +
+                                                layout.keys.length)
+                                            .toString()),
+                                    trailing: IconButton(
+                                        tooltip: '添加组件',
+                                        icon: const Icon(Icons.add),
+                                        onPressed: catalog)),
+                              RdSection(panel == null ? '' : '成员', [
                                 if (panel == null)
                                   for (final p in layout.panels)
                                     RdTile(
-                                        Icons.view_week_outlined,
+                                        switch (p.axis) {
+                                          'stack' => Icons.layers_outlined,
+                                          'fan' => Icons.pie_chart_outline,
+                                          'ring' => Icons.donut_large,
+                                          'grid' => Icons.grid_view,
+                                          'cross' => Icons.control_camera,
+                                          _ => Icons.view_week_outlined
+                                        },
                                         p.name,
                                         () => _layoutEditor(ctx, pad, ffi,
                                             panelId: p.id),
@@ -402,11 +567,8 @@ Future<void> _layoutEditor(
                                             onTap: () =>
                                                 editControlKey(ctx, pad, k.id));
                                       }),
-                                RdTile(Icons.add,
-                                    panel == null ? '添加按钮' : '添加成员', add),
-                                if (panel == null)
-                                  RdTile(Icons.dashboard_customize_outlined,
-                                      '新建组合', rename)
+                                if (panel != null)
+                                  RdTile(Icons.add, '添加成员', add)
                               ]),
                               if (panel == null)
                                 RdSection('位置', [
@@ -530,7 +692,12 @@ Future<void> _layoutEditor(
                                       style['stackAxis'] ??
                                           (style['stackVertical'] == true
                                               ? 'y'
-                                              : 'x'),
+                                              : style['stackEffect'] ==
+                                                          'shift' &&
+                                                      style['stackVertical'] ==
+                                                          null
+                                                  ? 'both'
+                                                  : 'x'),
                                       const {
                                         'x': '水平',
                                         'y': '垂直',
@@ -884,68 +1051,10 @@ Future<void> _layoutEditor(
                                               await pad.storePreset(name, null);
                                           }))
                               ]),
-                            if (tab == 2 && panel == null)
-                              if (pad.componentPresets.isNotEmpty)
-                                RdSection('组件预设', [
-                                  for (final name in pad.componentPresets)
-                                    ListTile(
-                                        leading: TextButton(
-                                            onPressed: () =>
-                                                pad.insertComponent(name),
-                                            child: const Text('添加')),
-                                        subtitle: Text(_summary(
-                                            pad.componentPreset(name))),
-                                        title: Text(name,
-                                            overflow: TextOverflow.ellipsis),
-                                        onTap: () => pad.insertComponent(name),
-                                        trailing: IconButton(
-                                            tooltip: '删除组件预设',
-                                            icon: const Icon(
-                                                Icons.delete_outline),
-                                            onPressed: () async {
-                                              if (await _confirmLayout(ctx,
-                                                  '删除组件预设？', '已添加到布局中的组件会保留。'))
-                                                await pad.saveComponent(
-                                                    name, null);
-                                            }))
-                                ]),
-                            if (tab == 2 && panel == null)
+                            if (tab == 1 && panel == null)
                               RdSection('外观预设', [
                                 RdTile(Icons.palette_outlined, '批量编辑与外观预设',
                                     () => showBatchControls(ctx, pad)),
-                              ]),
-                            if (tab == 2 && panel == null)
-                              RdSection('添加组件', [
-                                RdTile(
-                                    Icons.pie_chart_outline,
-                                    '角落快捷菜单',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addCornerFan())),
-                                RdTile(
-                                    Icons.control_camera,
-                                    '添加方向键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addDirectionalPad())),
-                                RdTile(
-                                    Icons.layers_outlined,
-                                    '添加堆叠编辑键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addEditingStack())),
-                                RdTile(
-                                    Icons.view_column_outlined,
-                                    '添加分段鼠标三键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addMouseGroup())),
-                                RdTile(
-                                    Icons.view_week_outlined,
-                                    '添加工具栏',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addToolbar())),
-                                RdTile(
-                                    Icons.mouse_outlined,
-                                    '添加鼠标组件',
-                                    () => pad
-                                        .saveLayout(layout.copy()..addMouse())),
                               ]),
                             if (tab == 2 && panel == null)
                               RdSection('替换完整布局', [
@@ -1779,4 +1888,80 @@ Future<void> _arrange(BuildContext context, ControlLayout layout, Set<int> ids,
       }
     }
   }
+}
+
+Future<void> showAutoArrange(
+    BuildContext context, ControlPadSettings pad) async {
+  var mode = 'right';
+  double gap = 6, center = 43;
+  final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+  final size = MediaQuery.sizeOf(context);
+  final bounds = Map<int, Rect>.of(pad.editBounds);
+  final ids = bounds.keys.toList();
+  final wheel = pad.layout.keys.where((k) => k.command == 'wheel').firstOrNull;
+  if (wheel != null && ids.remove(wheel.id))
+    ids.insert(ids.length ~/ 2, wheel.id);
+  final ok = await rdSheet<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, refresh) => SafeArea(
+                  child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                    ListTile(
+                        title: const Text('自动排列'),
+                        trailing: TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('应用'))),
+                    for (final item in const {
+                      'right': '右侧单列',
+                      'left': '左侧单列',
+                      'split': '左右分布',
+                      'top': '顶部横排',
+                      'bottom': '底部横排'
+                    }.entries)
+                      RdChoice<String>(Text(item.value), item.key, mode,
+                          (v) => refresh(() => mode = v!)),
+                    RdSlider(
+                        title: '排列间距',
+                        min: 0,
+                        max: 20,
+                        value: gap,
+                        unit: ' dp',
+                        onChanged: (v) => refresh(() => gap = v)),
+                    RdSlider(
+                        title: '整体位置',
+                        min: 0,
+                        max: 100,
+                        value: center,
+                        unit: '%',
+                        onChanged: (v) => refresh(() => center = v))
+                  ]))));
+  if (ok != true) return;
+  final positions = <int, Offset>{};
+  final horizontal = mode == 'top' || mode == 'bottom';
+  for (final part in [0, if (mode == 'split') 1]) {
+    final list = mode == 'split'
+        ? ids.where((id) => ids.indexOf(id) % 2 == part).toList()
+        : ids;
+    double length(int id) =>
+        horizontal ? bounds[id]!.width : bounds[id]!.height;
+    final total = list.fold<double>(0, (v, id) => v + length(id)) +
+        gap * (list.length - 1);
+    final span = horizontal ? size.width : size.height;
+    var start = (span * center / 100 - total / 2)
+        .clamp(0.0, (span - total).clamp(0.0, span));
+    for (final id in list) {
+      final margin = pad.layout.panel(id) == null ? 10.0 : 4.0;
+      final range = span - length(id) - 2 * margin;
+      final value =
+          range <= 0 ? 0.0 : ((start - margin) / range).clamp(0.0, 1.0);
+      positions[id] = horizontal
+          ? Offset(value, mode == 'top' ? 0 : 1)
+          : Offset(mode == 'left' || part == 1 ? 0 : 1, value);
+      start += length(id) + gap;
+    }
+  }
+  await pad.arrange(wide, positions);
 }

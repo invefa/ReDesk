@@ -249,6 +249,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
+  void _endGroup(int id) {
+    if (!mounted) return;
+    setState(() {
+      _drag.remove(id);
+      _clearGuides();
+    });
+  }
+
   Offset _groupDrop(int id, Offset origin) {
     final current = _drag[id] ?? origin;
     final rect = _groupRects[id];
@@ -259,7 +267,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   bool get _wide => MediaQuery.orientationOf(context) == Orientation.landscape;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) setState(_releaseAll);
+    if (state != AppLifecycleState.resumed && mounted)
+      setState(() {
+        _releaseAll();
+        _moving = null;
+        _drag.clear();
+        _clearGuides();
+      });
   }
 
   void _releaseAll() {
@@ -564,9 +578,47 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         p.dy.clamp(_padMargin, _padMargin + extent.dy));
   }
 
+  final _portrait = <int, Offset>{};
+  void _portraitDefaults(Size size) {
+    _portrait.clear();
+    if (_wide || widget.ffi == null) return;
+    final heights = <int, double>{};
+    for (final p in _settings.layout.panels) {
+      if (p.dock != 'free' || p.portrait != null) continue;
+      heights[p.id] =
+          (p.style['ballSize'] ?? p.style['size'] ?? _settings.buttonSize)
+              .toDouble();
+    }
+    final ids = _settings.slots
+        .where((i) => _settings.savedPosition(i, false) == null)
+        .toList();
+    for (final id in ids.where((i) => !_isWheel(i))) heights[id] = _height(id);
+    final order = heights.keys.toList();
+    for (final id in ids.where(_isWheel)) {
+      order.insert(order.length ~/ 2, id);
+      heights[id] = _height(id);
+    }
+    final total = heights.values.fold<double>(0, (a, b) => a + b) +
+        math.max(0, order.length - 1) * 6;
+    var y = math.max(10.0, size.height * .43 - total / 2);
+    for (final id in order) {
+      final h = heights[id]!;
+      final p = _settings.layout.panel(id);
+      final w = p == null ? _width(id) : h;
+      final margin = p == null ? 10.0 : 7.0;
+      final x = size.width - 10 - _settings.buttonSize / 2 - w / 2;
+      _portrait[id] = Offset(
+          ((x - margin) / math.max(1.0, size.width - w - 2 * margin))
+              .clamp(0.0, 1.0),
+          ((y - margin) / math.max(1.0, size.height - h - 2 * margin))
+              .clamp(0.0, 1.0));
+      y += h + 6;
+    }
+  }
+
   Offset _initialPosition(int slot, Size size) {
     final wide = _wide;
-    final saved = _settings.savedPosition(slot, wide);
+    final saved = _settings.savedPosition(slot, wide) ?? _portrait[slot];
     final extent = _extent(slot, size);
     if (saved != null) {
       return Offset(
@@ -764,13 +816,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _positions.clear();
       }
 
+      _portraitDefaults(viewport);
       _groupRects.clear();
-      final panels = <Widget>[];
+      final panels = <int, Widget>{};
       final bounds = <Rect>[];
       for (final panel in _settings.layout.panels) {
         if (panel.foldable || _open(panel) || !_settings.locked) {
           final first = bounds.length;
-          panels.add(_panel(panel, viewport, bounds));
+          panels[panel.id] = KeyedSubtree(
+              key: ValueKey("group-" + panel.id.toString()),
+              child: _panel(panel, viewport, bounds));
           if (bounds.length > first)
             _groupRects[panel.id] =
                 bounds.skip(first).reduce((a, b) => a.expandToInclude(b));
@@ -811,7 +866,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           ((_settings.appearance['editShade'] ?? 15) as num)
                                   .clamp(0, 60) /
                               100)))),
-        for (final slot in _positions.keys)
+        for (final entry in panels.entries)
+          if (!_drag.containsKey(entry.key)) entry.value,
+        for (final slot in [
+          ..._positions.keys.where((id) => id != moving),
+          if (moving != null && _positions.containsKey(moving)) moving
+        ])
           Positioned(
               key: ValueKey(slot),
               left: _positions[slot]!.dx,
@@ -825,7 +885,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           ? _wheel(slot)
                           : Builder(
                               builder: (ctx) => _buildButton(slot, ctx))))),
-        ...panels,
+        for (final entry in panels.entries)
+          if (_drag.containsKey(entry.key)) entry.value,
         if (!_settings.locked)
           for (final entry in {
             ..._groupRects,
@@ -1181,6 +1242,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 }),
             onPanEnd: (_) {
               final dest = limit(_groupDrop(group.id, point));
+              _endGroup(group.id);
               _settings.position(
                   group.id,
                   _wide,
@@ -1273,8 +1335,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return const SizedBox.shrink();
     final bar = panel.foldable &&
         const {'auto', 'horizontal', 'vertical'}.contains(panel.axis);
-    final saved = (_wide ? panel.landscape : panel.portrait) ??
-        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
+    final saved =
+        (_wide ? panel.landscape : panel.portrait ?? _portrait[panel.id]) ??
+            (_wide ? const Offset(1, .5) : const Offset(.5, 1));
     final dock = switch (panel.dock) {
       'left' => const Offset(0, .5),
       'right' => const Offset(1, .5),
@@ -1283,6 +1346,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       _ => saved
     };
     final mask = panel.style['barMask'] as int? ??
+        (panel.name == '工具栏' && panel.axis == 'auto' ? 17 : null) ??
         (panel.axis == 'vertical'
             ? 68
             : panel.axis == 'horizontal'
@@ -1538,7 +1602,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             final current = limit(_groupDrop(panel.id, dragOrigin));
             final range = bar ? handleExtent : extent;
             final handle = current + shift;
-            final dest = handle;
+            final dest = Offset(
+                handle.dx.clamp(0.0, range.dx), handle.dy.clamp(0.0, range.dy));
+            _endGroup(panel.id);
             _settings.position(
                 panel.id,
                 _wide,
@@ -2186,7 +2252,12 @@ class _ControlDeckState extends State<_ControlDeck>
   bool get anyDirection => style['stackAxis'] == 'any';
   bool get draw =>
       style['stackEffect'] == null || style['stackEffect'] == 'draw';
-  bool get both => draw || anyDirection || style['stackAxis'] == 'both';
+  bool get rolling => style['stackEffect'] == 'shift';
+  bool get both =>
+      rolling && style['stackAxis'] == null && style['stackVertical'] == null ||
+      draw ||
+      anyDirection ||
+      style['stackAxis'] == 'both';
   late final AnimationController returning = AnimationController(vsync: this);
   late final AnimationController spreading = AnimationController(vsync: this);
   Offset inertia = Offset.zero;
@@ -2294,9 +2365,16 @@ class _ControlDeckState extends State<_ControlDeck>
 
   void update(DragUpdateDetails d) {
     accumulated += d.delta;
-    if (style['stackAxis'] == 'both' || anyDirection)
+    if (style['stackAxis'] == 'both' || anyDirection || rolling && both)
       gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
     travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
+    if (rolling) {
+      var steps = travel / (widget.side + 5);
+      if (style['stackLoop'] == false)
+        steps = steps.clamp(-index.toDouble(), (count - 1 - index).toDouble());
+      motion.value = steps;
+      return;
+    }
     if (anyDirection) travel = accumulated.distance;
     final progress = (travel / widget.side).clamp(-1.0, 1.0);
     motion.value =
@@ -2304,6 +2382,10 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void finish(DragEndDetails d) {
+    if (rolling) {
+      settle(motion.value.round());
+      return;
+    }
     final speed = -(vertical
             ? d.velocity.pixelsPerSecond.dy
             : d.velocity.pixelsPerSecond.dx) *
@@ -2510,6 +2592,32 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   Widget frame(BuildContext ctx, Widget? child) {
+    if (rolling && motion.value != 0 && !rdEffects.off) {
+      final progress = motion.value;
+      final center = progress.round();
+      final factor = (progress.abs() * 2).clamp(0.0, 1.0);
+      final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
+      final layers = <Widget>[];
+      final used = <int>{};
+      for (final step in [center, center - 1, center + 1]) {
+        final id = at(step);
+        if (id == null || !used.add(id)) continue;
+        final distance = step - progress;
+        final fade = (1.5 - distance.abs()).clamp(0.0, 1.0);
+        layers.insert(
+            0,
+            Transform.translate(
+                offset: axis * (distance * (widget.side + 5) * sign * factor),
+                child: Opacity(
+                    opacity: fade * (1 - .25 * distance.abs().clamp(0.0, 1.0)),
+                    child: Transform.scale(
+                        scale: 1 - .09 * distance.abs(),
+                        child: card(id, 0, content: true)))));
+      }
+      return IgnorePointer(
+          child: Stack(
+              clipBehavior: Clip.none, fit: StackFit.expand, children: layers));
+    }
     final raw = motion.value;
     final phase = returningCard ? returning.value : 0.0;
     final value = rdEffects.off

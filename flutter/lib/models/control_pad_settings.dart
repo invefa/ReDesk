@@ -220,7 +220,6 @@ class ControlLayout {
         axis: 'stack',
         foldable: false,
         keys: [],
-        portrait: const Offset(.12, .5),
         landscape: const Offset(.12, .5));
     panels.add(group);
     for (final entry in const {
@@ -249,7 +248,8 @@ class ControlLayout {
 
   void addToolbar() {
     final id = nextId;
-    final panel = ControlPanel(id, '工具栏', snap: true, keys: []);
+    final panel =
+        ControlPanel(id, '工具栏', snap: true, keys: [], style: {'barMask': 17});
     panels.add(panel);
     for (final command in [
       'disconnect',
@@ -760,6 +760,8 @@ class ControlPadSettings extends ChangeNotifier {
     await _place(wide, _history[wide]!.last, undo: true);
   }
 
+  Future<void> arrange(bool wide, Map<int, Offset> changes) =>
+      _place(wide, changes);
   Future<void> resetPositions(bool wide) => _place(wide, {
         for (final id in slots) id: null,
         for (final p in layout.panels) p.id: null

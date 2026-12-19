@@ -708,6 +708,9 @@ void main() {
       ..layout = (ControlLayout()
         ..addToolbar()
         ..addToolbar());
+    for (final panel in settings.layout.panels) {
+      panel.portrait = const Offset(1, 1);
+    }
     final second = settings.layout.panels.last..snap = false;
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -856,7 +859,7 @@ void main() {
     }
 
     await tap('open');
-    await tap('预设');
+    await tap('布局方案');
     await tap('清空布局');
     await tap('确认');
     expect(pad.layout.keys, isEmpty);

@@ -670,10 +670,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (_editingControls) return;
     _editingControls = true;
     try {
-      await gFFI.invokeMethod('enable_soft_keyboard', true);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      if (key != null) await gFFI.invokeMethod('enable_soft_keyboard', true);
       if (mounted) {
         if (key == null) {
           await showSessionControls(context, gFFI);
+          if (mounted && !_pad.locked) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+            if (mounted) setState(() => _showEdit = false);
+          }
         } else {
           await editControlKey(context, _pad, key);
         }
@@ -2204,6 +2211,9 @@ class _EditBarState extends State<_EditBar> {
                                                       iconSize: 19,
                                                       padding: EdgeInsets.zero,
                                                       onSelected: (v) {
+                                                        if (v == 'arrange')
+                                                          showAutoArrange(
+                                                              ctx, pad);
                                                         if (v == 'reset')
                                                           pad.resetPositions(
                                                               wide);
@@ -2220,6 +2230,11 @@ class _EditBarState extends State<_EditBar> {
                                                                     'settings',
                                                                 child: Text(
                                                                     '编辑辅助设置')),
+                                                            PopupMenuItem(
+                                                                value:
+                                                                    'arrange',
+                                                                child: Text(
+                                                                    '自动排列')),
                                                             PopupMenuItem(
                                                                 value: 'reset',
                                                                 child: Text(
