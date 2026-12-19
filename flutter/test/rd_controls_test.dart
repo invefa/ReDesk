@@ -5,6 +5,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('selector near bottom edge keeps scaled choices actionable',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 240);
+    addTearDown(tester.view.reset);
+    String? picked;
+    await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!),
+        home: Scaffold(
+            body: Align(
+                alignment: Alignment.bottomRight,
+                child: RdSelect(
+                    value: 'a',
+                    options: const {'a': '默认', 'b': '跟随当前主题颜色'},
+                    onChanged: (v) => picked = v)))));
+    await tester.tap(find.text('默认'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.text('跟随当前主题颜色'));
+    await tester.pumpAndSettle();
+    expect(picked, 'b');
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('display choice expands inline and closes after selection',
       (tester) async {
     String? choice;

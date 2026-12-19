@@ -1,3 +1,4 @@
+import 'menu.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -132,24 +133,12 @@ class RdSelect extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14)))
         ]);
-    return PopupMenuButton<String>(
-        position: PopupMenuPosition.under,
-        elevation: 4,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: colors.onSurface.withOpacity(.12))),
+    return RdMenu.button(context,
         onSelected: onChanged,
-        itemBuilder: (_) => [
-              for (final key in options.keys)
-                PopupMenuItem(
-                    value: key,
-                    height: RdStyle.menuHeight,
-                    child: Row(children: [
-                      Expanded(child: label(key)),
-                      if (key == value)
-                        Icon(Icons.check, size: 18, color: colors.primary)
-                    ]))
+        itemBuilder: (ctx) => [
+              for (final entry in options.entries)
+                RdMenu.option(ctx, entry.key, entry.value,
+                    icon: icons[entry.key], checked: entry.key == value)
             ],
         child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),

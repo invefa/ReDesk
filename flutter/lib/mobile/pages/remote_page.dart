@@ -1,3 +1,4 @@
+import '../ui/menu.dart';
 import '../ui/cursor_fade.dart';
 import '../widgets/display_panel.dart';
 import '../widgets/rd_ui.dart';
@@ -1474,17 +1475,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     ];
     () async {
       var index = await showMenu(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        constraints: const BoxConstraints(minWidth: 140, maxWidth: 272),
+        shape: RdMenu.shape(context),
+        surfaceTintColor: Colors.transparent,
+        constraints: RdMenu.bounds,
         context: context,
         position: _menuPosition(_actionsKey, more.length),
         items: more,
-        elevation: 5,
+        elevation: 4,
       );
       if (index != null) {
         if (index < mobileActionMenus.length) {
           mobileActionMenus[index].onPressed?.call();
-        } else if (index < mobileActionMenus.length + more.length) {
+        } else if (index < mobileActionMenus.length + menus.length) {
           menus[index - mobileActionMenus.length].onPressed?.call();
         }
       }
@@ -1563,20 +1565,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .asMap()
         .entries
         .map((e) => PopupMenuItem<int>(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            height: RdStyle.menuHeight,
+            padding: RdStyle.menuPadding,
             child: e.value.getChild(),
             value: e.key))
         .toList();
     Future.delayed(Duration.zero, () async {
       if (!mounted || _chatKey.currentContext == null) return;
       var index = await showMenu(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        constraints: const BoxConstraints(minWidth: 140, maxWidth: 272),
+        shape: RdMenu.shape(context),
+        surfaceTintColor: Colors.transparent,
+        constraints: RdMenu.bounds,
         context: context,
         position: _menuPosition(_chatKey, menuItems.length),
         items: menuItems,
-        elevation: 8,
+        elevation: 4,
       );
       if (index != null && index < menus.length) {
         menus[index].onPressed?.call();

@@ -289,7 +289,8 @@ Future<void> showKeyboardEditor(
                                                 data[slot] =
                                                     profiles.length - 1;
                                               })),
-                                      PopupMenuButton<String>(
+                                      RdMenu.button(context,
+                                          tooltip: '布局操作',
                                           icon: const Icon(Icons.more_horiz,
                                               size: 20),
                                           onSelected: (action) => refresh(() {
@@ -324,24 +325,22 @@ Future<void> showKeyboardEditor(
                                                 }
                                               }),
                                           itemBuilder: (context) => [
-                                                const PopupMenuItem(
-                                                    value: 'copy',
-                                                    height: 40,
-                                                    child: Text('复制布局')),
-                                                const PopupMenuItem(
-                                                    value: 'defaults',
-                                                    height: 40,
-                                                    child: Text('添加默认预设')),
-                                                if (profiles.length > 1)
-                                                  PopupMenuItem(
-                                                      value: 'delete',
-                                                      height: 40,
-                                                      child: Text('删除布局',
-                                                          style: TextStyle(
-                                                              color: Theme.of(
-                                                                      context)
-                                                                  .colorScheme
-                                                                  .error)))
+                                                RdMenu.option(
+                                                    context, 'copy', '复制布局',
+                                                    icon: Icons.copy_outlined),
+                                                RdMenu.option(context,
+                                                    'defaults', '添加默认预设',
+                                                    icon: Icons
+                                                        .library_add_outlined),
+                                                if (profiles.length > 1) ...[
+                                                  const PopupMenuDivider(
+                                                      height: 6),
+                                                  RdMenu.option(
+                                                      context, 'delete', '删除布局',
+                                                      icon:
+                                                          Icons.delete_outline,
+                                                      danger: true)
+                                                ]
                                               ])
                                     ])),
                             RdSection('点击编辑，长按拖动排序或跨行移动', [

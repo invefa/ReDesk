@@ -1,3 +1,4 @@
+import '../../mobile/ui/menu.dart';
 import 'dart:ui' as ui;
 
 import 'package:bot_toast/bot_toast.dart';
@@ -105,27 +106,8 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget _sortMenu(int tab) {
     final parts = DeviceOrder.read(tab).split('|');
     PopupMenuItem<String> option(String key, String label, bool checked) =>
-        PopupMenuItem<String>(
-            value: key,
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Semantics(
-                checked: checked,
-                child: Row(children: [
-                  SizedBox(
-                      width: 18,
-                      child: checked
-                          ? Icon(Icons.check_rounded,
-                              size: 17,
-                              color: Theme.of(context).colorScheme.primary)
-                          : null),
-                  const SizedBox(width: 7),
-                  Flexible(
-                      child: Text(label,
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w400)))
-                ])));
-    return PopupMenuButton<String>(
+        RdMenu.option(context, key, label, checked: checked);
+    return RdMenu.button(context,
         constraints: BoxConstraints.tightFor(
             width: (MediaQuery.textScalerOf(context).scale(90) + 54)
                 .clamp(144.0, 240.0)),
