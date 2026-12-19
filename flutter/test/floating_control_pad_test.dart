@@ -22,6 +22,9 @@ class _Input extends Fake implements InputModel {
   final taps = <MouseButtons>[];
   final mouseEvents = <(String, MouseButtons)>[];
   final scrolls = <int>[];
+  final keys = <String>[];
+  @override
+  void sendPadKey(String chord) => keys.add(chord);
 
   @override
   Future<void> tap(MouseButtons button) async => taps.add(button);
@@ -98,6 +101,36 @@ void main() {
     expect(centers[4].dy, greaterThan(centers[2].dy));
     expect(centers[1].dx, lessThan(centers[2].dx));
     expect(centers[3].dx, greaterThan(centers[2].dx));
+    final up = await tester.startGesture(centers[0]);
+    expect(ffi.input.keys, ['Up']);
+    await tester.pump(const Duration(milliseconds: 340));
+    expect(ffi.input.keys, ['Up']);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(ffi.input.keys, ['Up', 'Up', 'Up']);
+    await up.cancel();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ffi.input.keys, hasLength(3));
+  });
+
+  testWidgets('independent scroll keys stop only their own pointer',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout()
+      ..keys.addAll([ControlKey(1, 'scrollUp'), ControlKey(2, 'scrollDown')]));
+    final ffi = _Ffi();
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    final up = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.keyboard_arrow_up)));
+    final down = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.keyboard_arrow_down)));
+    await down.up();
+    await tester.pump(const Duration(milliseconds: 210));
+    expect(ffi.input.scrolls, [1, -1, 1, 1]);
+    await up.cancel();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ffi.input.scrolls, hasLength(4));
   });
 
   testWidgets(

@@ -557,6 +557,9 @@ Future<void> editControlKey(
                                           }))
                         ]),
                       for (final e in {
+                        if (const {'Up', 'Left', 'Right', 'Down'}
+                            .contains(command))
+                          'repeat': '长按连发',
                         'border': '显示边框',
                         'fade': '指针经过时淡化',
                         'movable': '允许移动',

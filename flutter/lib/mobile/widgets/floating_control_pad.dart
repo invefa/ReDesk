@@ -76,6 +76,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   final _positions = <int, Offset>{};
   int? _wheelPointer;
+  int? _wheelSlot;
   double _wheelStart = 0;
   final _held = <int, MouseButtons>{};
   final _pressed = <int, int>{};
@@ -95,7 +96,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       _selectingGroup = null;
       _highlightedKey = null;
     }
+    for (final timer in _repeats.values) {
+      timer.cancel();
+    }
+    _repeats.clear();
     _stopScrolling();
+    _wheelSlot = null;
     _wheelPointer = null;
     _wheelOffset = _wheelPending = 0;
     for (final timer in _timers.values) {
@@ -157,6 +163,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       _generation = _settings.generation;
     }
     if (widget.collapse != oldWidget.collapse) {
+      _releaseAll();
       for (final p in _settings.layout.panels.where((p) => p.foldable)) {
         _visibility[p.id] = !widget.collapse && p.visible;
       }
@@ -337,14 +344,32 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     }
   }
 
-  void _startScrolling(int direction, {bool horizontal = false}) {
-    _stopScrolling();
-    horizontal ? _input.scroll(0, x: direction) : _input.scroll(direction);
-    _scrollTimer = Timer.periodic(
-      const Duration(milliseconds: 100),
-      (_) => horizontal
-          ? _input.scroll(0, x: direction)
-          : _input.scroll(direction),
+  final _repeats = <int, Timer>{};
+
+  void _stopRepeat(PointerEvent event) {
+    _repeats.remove(event.pointer)?.cancel();
+    if (_pressed.remove(event.pointer) != null && mounted) setState(() {});
+  }
+
+  Widget _repeatButton(int slot, Widget child, VoidCallback send,
+      {bool arrow = false}) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) {
+        if (!_input.keyboardPerm || _pressed.containsValue(slot)) return;
+        final pointer = event.pointer;
+        setState(() => _pressed[pointer] = slot);
+        send();
+        final interval = Duration(milliseconds: arrow ? 65 : 100);
+        _repeats[pointer] =
+            Timer(arrow ? const Duration(milliseconds: 350) : interval, () {
+          send();
+          _repeats[pointer] = Timer.periodic(interval, (_) => send());
+        });
+      },
+      onPointerUp: _stopRepeat,
+      onPointerCancel: _stopRepeat,
+      child: child,
     );
   }
 
@@ -1098,13 +1123,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   void _resetWheel(PointerEvent event) {
     if (event.pointer != _wheelPointer) return;
     _wheelPointer = null;
+    _wheelSlot = null;
     _stopScrolling();
     if (mounted) setState(() => _wheelOffset = _wheelPending = 0);
   }
 
   void _driveWheel(PointerMoveEvent e) {
     if (e.pointer != _wheelPointer) return;
-    final travel = (e.position.dy - _wheelStart).clamp(-40.0, 40.0);
+    final travel = ((e.position.dy - _wheelStart) / _factor(_wheelSlot!))
+        .clamp(-40.0, 40.0);
     if (travel.sign != _wheelOffset.sign) _wheelPending = 0;
     setState(() => _wheelOffset = travel);
     if (travel.abs() <= 3) {
@@ -1144,6 +1171,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             if (_wheelPointer != null ||
                 e.localPosition.dy < 30 * _factor(slot) ||
                 e.localPosition.dy > 98 * _factor(slot)) return;
+            _wheelSlot = slot;
             _wheelPointer = e.pointer;
             _wheelStart = e.position.dy;
           },
@@ -1168,12 +1196,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       child: Center(
                           child: Transform.translate(
                               offset: Offset(
-                                  0, _wheelOffset * 0.48 * _factor(slot)),
+                                  0,
+                                  _wheelSlot == slot
+                                      ? _wheelOffset * 0.48 * _factor(slot)
+                                      : 0),
                               child: Container(
                                   width: 16 * _factor(slot),
                                   height: 30 * _factor(slot),
                                   decoration: BoxDecoration(
-                                      color: _wheelPointer == null
+                                      color: _wheelSlot != slot
                                           ? const Color(0xff98caff)
                                           : _padActiveColor,
                                       borderRadius: BorderRadius.circular(
@@ -1193,17 +1224,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                                   width: 8 * _factor(slot),
                                                   color: _padColor))
                                       ]))))),
-                Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (_) => _startScrolling(direction),
-                    onPointerUp: (_) => _stopScrolling(),
-                    onPointerCancel: (_) => _stopScrolling(),
-                    child: Icon(
+                _repeatButton(
+                    slot,
+                    Icon(
                         direction == 1
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
                         color: Colors.white,
-                        size: 28 * _factor(slot))),
+                        size: 28 * _factor(slot)),
+                    () => _input.scroll(direction)),
               ]
             ]),
           ),
@@ -1300,15 +1329,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               duration: rdEffects.time(110),
               child: content));
     } else if (action.scrollDirection != null) {
-      child = Listener(
-        onPointerDown: (_) => _startScrolling(
-          action.scrollDirection!,
-          horizontal: action.scrollHorizontal,
-        ),
-        onPointerUp: (_) => _stopScrolling(),
-        onPointerCancel: (_) => _stopScrolling(),
-        child: content,
-      );
+      final direction = action.scrollDirection!;
+      child = _repeatButton(
+          slot,
+          content,
+          () => action.scrollHorizontal
+              ? _input.scroll(0, x: direction)
+              : _input.scroll(direction));
+    } else if (const {'Up', 'Left', 'Right', 'Down'}.contains(command) &&
+        _settings.flag(slot, 'repeat', true)) {
+      child = _repeatButton(slot, content, () => _input.sendPadKey(command),
+          arrow: true);
     } else {
       child = GestureDetector(
         behavior: HitTestBehavior.opaque,
