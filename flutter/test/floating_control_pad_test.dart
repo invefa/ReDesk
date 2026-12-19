@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/quality_float.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +39,15 @@ class _Input extends Fake implements InputModel {
   Future<void> scroll(int y, {int x = 0}) async => scrolls.add(y);
 }
 
+class _VisibleMonitor extends QualityMonitorModel {
+  _VisibleMonitor(FFI ffi) : super(WeakReference(ffi));
+  @override
+  bool get show => true;
+}
+
 class _FfiModel extends Fake implements FfiModel {
+  @override
+  Never? get rect => null;
   @override
   bool get isPeerAndroid => false;
   @override
@@ -80,6 +89,59 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets(
+      'monitor clears two real groups and restores its corner when removed',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ffi = _Ffi();
+    final monitor = _VisibleMonitor(ffi);
+    final settings = ControlPadSettings();
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..dock = 'top'
+      ..axis = 'horizontal';
+    layout.addDirectionalPad();
+    layout.panels.last
+      ..portrait = const Offset(1, .12)
+      ..landscape = const Offset(1, .12);
+    final bounds = ValueNotifier<List<Rect>>(const []);
+    addTearDown(bounds.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(
+          ffi: ffi,
+          settings: settings,
+          onBounds: (rects, _) {
+            WidgetsBinding.instance
+                .addPostFrameCallback((_) => bounds.value = rects);
+          }),
+      Positioned.fill(
+          child: ValueListenableBuilder<List<Rect>>(
+              valueListenable: bounds,
+              builder: (_, controls, __) =>
+                  QualityFloat(monitor, controls: controls)))
+    ]))));
+    final window = find
+        .descendant(
+            of: find.byType(QualityFloat), matching: find.byType(Material))
+        .first;
+    for (final size in [const Size(360, 780), const Size(780, 360)]) {
+      tester.view.physicalSize = size;
+      await settings.saveLayout(layout.copy(), reset: true);
+      await tester.pumpAndSettle();
+      expect(bounds.value, hasLength(2));
+      final rect = tester.getRect(window);
+      expect(bounds.value.any(rect.overlaps), isFalse);
+      expect(rect.right, lessThanOrEqualTo(size.width));
+      expect(rect.bottom, lessThanOrEqualTo(size.height));
+      await settings.saveLayout(ControlLayout(), reset: true);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(window).topRight, Offset(size.width - 8, 8));
+    }
+  });
+
   testWidgets('directional preset positions four arrows around Enter',
       (tester) async {
     final settings = ControlPadSettings();
