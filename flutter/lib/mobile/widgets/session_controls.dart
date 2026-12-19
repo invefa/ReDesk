@@ -1,6 +1,12 @@
 import 'fan_angle_editor.dart';
 import 'radial_layout.dart';
-import 'floating_control_pad.dart' show FloatingControlPad, layoutIcons;
+import 'floating_control_pad.dart'
+    show
+        FloatingControlPad,
+        layoutIcons,
+        ControlLanding,
+        ControlOutlinePainter,
+        stableControlDrop;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pad_keys.dart';
@@ -655,7 +661,7 @@ Future<void> editControlKey(
                         TextButton.icon(
                             icon: const Icon(Icons.bookmark_add_outlined,
                                 size: 18),
-                            label: const Text('保存为组件'),
+                            label: const Text('保存为组件预设'),
                             onPressed: valid
                                 ? () => _saveComponent(ctx, pad, next, id)
                                 : null),

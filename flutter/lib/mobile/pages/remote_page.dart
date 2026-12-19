@@ -959,20 +959,32 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                     const Icon(Icons.grid_4x4),
                                                 onPressed: () =>
                                                     _pad.setAlign(!_pad.align)),
-                                            Builder(builder: (ctx) {
-                                              final wide =
-                                                  MediaQuery.orientationOf(
-                                                          ctx) ==
-                                                      Orientation.landscape;
-                                              return IconButton(
-                                                  tooltip: '撤销位置调整',
-                                                  icon: const Icon(
-                                                      Icons.undo_rounded),
-                                                  onPressed: _pad.canUndo(wide)
-                                                      ? () => _pad
-                                                          .undoPosition(wide)
-                                                      : null);
-                                            }),
+                                            IconButton(
+                                                tooltip: '批量编辑',
+                                                icon: const Icon(
+                                                    Icons.select_all),
+                                                onPressed: () =>
+                                                    showBatchControls(
+                                                        context, _pad)),
+                                            IconButton(
+                                                tooltip: '撤销',
+                                                icon: const Icon(
+                                                    Icons.undo_rounded),
+                                                onPressed: _pad.canRewind
+                                                    ? () => _pad.rewind()
+                                                    : null),
+                                            IconButton(
+                                                tooltip: '重做',
+                                                icon: const Icon(
+                                                    Icons.redo_rounded),
+                                                onPressed: _pad.canRedo
+                                                    ? () =>
+                                                        _pad.rewind(redo: true)
+                                                    : null),
+                                            IconButton(
+                                                tooltip: '取消编辑',
+                                                icon: const Icon(Icons.close),
+                                                onPressed: _pad.cancelEdit),
                                             IconButton(
                                                 tooltip: '重置位置',
                                                 icon: const Icon(
@@ -983,8 +995,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                                 context) ==
                                                         Orientation.landscape)),
                                             FilledButton.icon(
-                                                icon: const Icon(Icons.lock),
-                                                label: const Text('锁定位置'),
+                                                icon: const Icon(Icons.check),
+                                                label: const Text('完成'),
                                                 onPressed: () =>
                                                     _pad.setLocked(true))
                                           ])))

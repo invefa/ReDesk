@@ -396,6 +396,10 @@ void main() {
                     onPressed: () => showSessionControls(ctx, null),
                     child: const Text('open'))))));
     Future<void> tap(String label) async {
+      if (find.text(label).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(find.text(label), 130,
+            scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(find.text(label).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
@@ -722,6 +726,10 @@ void main() {
                     onPressed: () => editControlKey(ctx, pad, 0),
                     child: const Text('edit'))))));
     Future<void> tap(String label) async {
+      if (find.text(label).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(find.text(label), 130,
+            scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(find.text(label).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
@@ -820,6 +828,10 @@ void main() {
                     onPressed: () => showSessionControls(ctx, null),
                     child: const Text('open'))))));
     Future<void> tap(String label) async {
+      if (find.text(label).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(find.text(label), 130,
+            scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(find.text(label).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);

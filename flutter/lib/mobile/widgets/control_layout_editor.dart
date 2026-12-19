@@ -43,11 +43,11 @@ Future<void> _saveLayoutPreset(
       builder: (dialog) => StatefulBuilder(
           builder: (ctx, refresh) => AlertDialog(
                   scrollable: true,
-                  title: const Text('保存当前布局'),
+                  title: const Text('保存为布局预设'),
                   content: TextField(
                       autofocus: true,
                       maxLength: 32,
-                      decoration: const InputDecoration(hintText: '布局名称'),
+                      decoration: const InputDecoration(hintText: '预设名称'),
                       onChanged: (v) => refresh(() => name = v.trim()),
                       onSubmitted: (v) {
                         if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
@@ -64,7 +64,7 @@ Future<void> _saveLayoutPreset(
                   ])));
   if (result == null || !context.mounted) return;
   if (pad.layoutPresets.contains(result) &&
-      !await _confirmLayout(context, '覆盖同名布局？', '已保存的「' + result + '」将被替换。'))
+      !await _confirmLayout(context, '覆盖同名布局预设？', '已保存的「' + result + '」将被替换。'))
     return;
   await pad.storePreset(result, snapshot);
 }
@@ -78,14 +78,14 @@ Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
       context: context,
       builder: (dialog) => AlertDialog(
               scrollable: true,
-              title: const Text('保存为组件'),
+              title: const Text('保存为组件预设'),
               content: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextFormField(
                     initialValue: name,
                     autofocus: true,
                     maxLength: 40,
                     onChanged: (v) => name = v.trim(),
-                    decoration: const InputDecoration(hintText: '组件名称')),
+                    decoration: const InputDecoration(hintText: '预设名称')),
                 if (snapshot.panels.length > (source.panel(id) == null ? 0 : 1))
                   const Text('关联的组合将一起保存。')
               ]),
@@ -101,7 +101,7 @@ Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
               ]));
   if (result == null || !context.mounted) return;
   if (pad.componentPresets.contains(result) &&
-      !await _confirmLayout(context, '覆盖同名组件？', '已保存的「' + result + '」将被替换。'))
+      !await _confirmLayout(context, '覆盖同名组件预设？', '已保存的「' + result + '」将被替换。'))
     return;
   await pad.saveComponent(result, snapshot);
 }
@@ -281,6 +281,7 @@ Future<void> _layoutEditor(
                       Expanded(
                           child: ListView(
                               key: ValueKey(tab),
+                              cacheExtent: 900,
                               padding: EdgeInsets.only(
                                   top: 6,
                                   bottom:
@@ -290,7 +291,8 @@ Future<void> _layoutEditor(
                               if (panel == null) ...[
                                 if (ffi != null)
                                   RdSection('当前会话', [
-                                    RdTile(Icons.open_with, '调整位置', () {
+                                    RdTile(Icons.open_with,
+                                        pad.locked ? '编辑布局' : '继续编辑布局', () {
                                       pad.setLocked(false);
                                       Navigator.pop(ctx);
                                     }),
@@ -403,7 +405,7 @@ Future<void> _layoutEditor(
                                 RdSection('管理', [
                                   RdTile(
                                       Icons.bookmark_add_outlined,
-                                      '保存为组件',
+                                      '保存为组件预设',
                                       () => _saveComponent(
                                           ctx, pad, layout, panel.id)),
                                   RdTile(Icons.copy_outlined, '复制组合', () {
@@ -658,14 +660,12 @@ Future<void> _layoutEditor(
                               ])
                             ],
                             if (tab == 2 && panel == null)
-                              RdSection('我的布局', [
-                                RdTile(Icons.bookmark_add_outlined, '保存当前布局',
+                              RdSection('布局预设', [
+                                RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
                                     () => _saveLayoutPreset(ctx, pad)),
                                 for (final name in pad.layoutPresets)
                                   ListTile(
-                                      leading: const Icon(
-                                          Icons.bookmark_outline,
-                                          size: 20),
+                                      leading: const Text("应用"),
                                       title: Text(name,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis),
@@ -688,10 +688,15 @@ Future<void> _layoutEditor(
                               ]),
                             if (tab == 2 && panel == null)
                               if (pad.componentPresets.isNotEmpty)
-                                RdSection('我的组件', [
+                                RdSection('组件预设', [
                                   for (final name in pad.componentPresets)
                                     ListTile(
-                                        leading: const Icon(Icons.add),
+                                        leading: TextButton(
+                                            onPressed: () =>
+                                                pad.insertComponent(name),
+                                            child: const Text('添加')),
+                                        subtitle: Text(_summary(
+                                            pad.componentPreset(name))),
                                         title: Text(name,
                                             overflow: TextOverflow.ellipsis),
                                         onTap: () => pad.insertComponent(name),
@@ -706,6 +711,11 @@ Future<void> _layoutEditor(
                                                     name, null);
                                             }))
                                 ]),
+                            if (tab == 2 && panel == null)
+                              RdSection('外观预设', [
+                                RdTile(Icons.palette_outlined, '批量编辑与外观预设',
+                                    () => showBatchControls(ctx, pad)),
+                              ]),
                             if (tab == 2 && panel == null)
                               RdSection('添加组件', [
                                 RdTile(
@@ -879,6 +889,7 @@ Future<void> _layoutOptions(
                     toggle('magnet', '自动吸附', true),
                     toggle('speedSnap', '快速拖动时减弱吸附', true),
                     toggle('equalSpacing', '等间距对齐', true),
+                    toggle('showGaps', '编辑时显示间距数值', true),
                     toggle('edges', '屏幕边缘吸附', true),
                     distance('snapDistance', '吸附距离', 6),
                     distance('spacing', '最小组件间距', 4),
@@ -897,14 +908,33 @@ Future<void> _layoutOptions(
                               },
                               onChanged: (v) => pad.updateStyle(
                                   edit ? 'editOutline' : 'dragOutline', v))),
-                    RdTile(Icons.line_style_rounded, '边框样式',
-                        () => _outlineStyle(ctx, pad))
+                    for (final edit in [false, true])
+                      ListTile(
+                          title: Text(edit ? '编辑时落点' : '落点预览'),
+                          trailing: RdSelect(
+                              value: pad.appearance[
+                                      edit ? 'editLanding' : 'landing'] ??
+                                  (edit ? 'shift' : 'off'),
+                              options: const {
+                                'off': '关闭',
+                                'shift': '位置偏移时',
+                                'blocked': '碰撞避让时',
+                                'always': '始终显示'
+                              },
+                              onChanged: (v) => pad.updateStyle(
+                                  edit ? 'editLanding' : 'landing', v))),
+                    RdTile(Icons.line_style_rounded, '碰撞高亮',
+                        () => _outlineStyle(ctx, pad)),
+                    RdTile(Icons.layers_outlined, '落点样式',
+                        () => _outlineStyle(ctx, pad, landing: true))
                   ]
                 ]));
           }));
 }
 
-Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad) async {
+Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
+    {bool landing = false}) async {
+  final prefix = landing ? "landing" : "outline";
   await rdSheet<void>(
       context: context,
       builder: (ctx) => ListenableBuilder(
@@ -918,13 +948,52 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad) async {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
                       ListTile(
-                          title: Text('边框样式', style: RdStyle.panelTitle),
+                          title: Text(landing ? '落点样式' : '碰撞高亮',
+                              style: RdStyle.panelTitle),
                           trailing: const CloseButton()),
+                      ListTile(
+                          title: const Text('实时预览'),
+                          subtitle: const Text('拖动圆形按钮试试')),
+                      _DragPreview(style, landing),
+                      if (landing)
+                        RdSwitchTile(
+                            title: const Text('虚线'),
+                            value: style['dashed'] != false,
+                            onChanged: (v) => pad.updateStyle('dashed', v))
+                      else ...[
+                        ListTile(
+                            title: const Text('高亮样式'),
+                            trailing: RdSelect(
+                                value: style['highlightShape'] ?? 'follow',
+                                options: const {
+                                  'follow': '跟随碰撞',
+                                  'fixed': '固定方向',
+                                  'full': '完整轮廓'
+                                },
+                                onChanged: (v) =>
+                                    pad.updateStyle('highlightShape', v))),
+                        if ((style['highlightShape'] ?? 'follow') ==
+                            'follow') ...[
+                          RdSlider(
+                              title: '高亮长度',
+                              stacked: true,
+                              min: 10,
+                              max: 70,
+                              value: (style['arcLength'] ?? 35).toDouble(),
+                              unit: '%',
+                              onChanged: (v) =>
+                                  pad.updateStyle('arcLength', v)),
+                          RdSwitchTile(
+                              title: const Text('两端渐隐'),
+                              value: style['gradient'] != false,
+                              onChanged: (v) => pad.updateStyle('gradient', v))
+                        ]
+                      ],
                       ListTile(
                           title: const Text('颜色'),
                           trailing: RdSelect(
                               value:
-                                  style['outlineColor']?.toString() ?? 'auto',
+                                  style[prefix + 'Color']?.toString() ?? 'auto',
                               options: const {
                                 'auto': '自动',
                                 '4294228319': '琥珀',
@@ -933,15 +1002,18 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad) async {
                                 '4294967295': '白色'
                               },
                               onChanged: (v) => pad.updateStyle(
-                                  'outlineColor', int.tryParse(v)))),
+                                  prefix + 'Color', int.tryParse(v)))),
                       RdSlider(
                           stacked: true,
-                          title: '透明度',
+                          title: '不透明度',
                           min: 5,
                           max: 100,
                           unit: '%',
-                          value: (style['outlineAlpha'] ?? 65).toDouble(),
-                          onChanged: (v) => pad.updateStyle('outlineAlpha', v)),
+                          value:
+                              (style[prefix + 'Alpha'] ?? (landing ? 55 : 65))
+                                  .toDouble(),
+                          onChanged: (v) =>
+                              pad.updateStyle(prefix + 'Alpha', v)),
                       RdSlider(
                           stacked: true,
                           title: '宽度',
@@ -949,8 +1021,466 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad) async {
                           max: 4,
                           digits: 1,
                           unit: 'dp',
-                          value: (style['outlineWidth'] ?? 1.5).toDouble(),
-                          onChanged: (v) => pad.updateStyle('outlineWidth', v)),
+                          value: (style[prefix + 'Width'] ?? 1.5).toDouble(),
+                          onChanged: (v) =>
+                              pad.updateStyle(prefix + 'Width', v)),
                     ]));
           }));
+}
+
+String _summary(ControlLayout layout) {
+  if (layout.keys.isNotEmpty)
+    return '独立按键 · ' + _controlLabel(layout, layout.keys.first.command);
+  final p = layout.panels.first;
+  return p.name + ' · ' + p.keys.length.toString() + ' 个成员';
+}
+
+class _DragPreview extends StatefulWidget {
+  const _DragPreview(this.style, this.landing);
+  final Map<String, dynamic> style;
+  final bool landing;
+  @override
+  State<_DragPreview> createState() => _DragPreviewState();
+}
+
+class _DragPreviewState extends State<_DragPreview> {
+  Offset? point, previous;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+      height: 142,
+      child: LayoutBuilder(builder: (ctx, box) {
+        final area = (Offset.zero & box.biggest).deflate(4);
+        final style = widget.style;
+        final others = [
+          Rect.fromCenter(
+              center: Offset(area.center.dx + 15, 42), width: 44, height: 44),
+          Rect.fromCenter(
+              center: Offset(area.center.dx, 110), width: 126, height: 36)
+        ];
+        final rect =
+            (point ?? Offset(area.center.dx - 42, 24)) & const Size.square(44);
+        final gap = (style['spacing'] ?? 4).toDouble();
+        final obstacles = others.map((r) => r.inflate(gap)).toList();
+        final contacts =
+            others.where((r) => r.inflate(gap).overlaps(rect)).toList();
+        final drop = stableControlDrop(
+                rect.topLeft, rect.size, area, obstacles, previous) ??
+            rect.topLeft;
+        return ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ColoredBox(
+                color: Theme.of(ctx).colorScheme.onSurface.withOpacity(.07),
+                child: Stack(children: [
+                  for (final r in [...others, rect])
+                    Positioned.fromRect(
+                        rect: r,
+                        child: GestureDetector(
+                            onPanUpdate: r != rect
+                                ? null
+                                : (d) => setState(() {
+                                      previous = drop;
+                                      final p = rect.topLeft + d.delta;
+                                      point = Offset(
+                                          p.dx.clamp(4.0, area.right - 44),
+                                          p.dy.clamp(4.0, area.bottom - 44));
+                                    }),
+                            onPanEnd: (_) => setState(() {
+                                  point = drop;
+                                  previous = null;
+                                }),
+                            child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                    color: const Color(0xff384351),
+                                    borderRadius: BorderRadius.circular(
+                                        r.width == 44 ? 22 : 12)),
+                                child: Icon(
+                                    r == rect
+                                        ? Icons.open_with
+                                        : Icons.more_horiz,
+                                    color: Colors.white70,
+                                    size: 18)))),
+                  Positioned.fill(
+                      child: IgnorePointer(
+                          child: widget.landing
+                              ? ControlLanding(
+                                  drop & rect.size,
+                                  rect,
+                                  contacts.isNotEmpty,
+                                  {...style, 'landing': 'always'},
+                                  false)
+                              : CustomPaint(
+                                  painter: ControlOutlinePainter(
+                                      drop & rect.size,
+                                      rect,
+                                      contacts,
+                                      Color(style['outlineColor'] ?? 0xfff4b95f)
+                                          .withOpacity(
+                                              (style['outlineAlpha'] ?? 65) /
+                                                  100),
+                                      (style['outlineWidth'] ?? 1.5).toDouble(),
+                                      4,
+                                      false,
+                                      style,
+                                      const {}))))
+                ])));
+      }));
+}
+
+Future<void> showBatchControls(
+    BuildContext context, ControlPadSettings pad) async {
+  final layout = pad.layout.copy();
+  final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+  final ids = <int>{};
+  final names = {
+    for (final p in layout.panels) p.id: p.name,
+    for (final k in layout.keys) k.id: _controlLabel(layout, k.command)
+  };
+  final presets =
+      Map<String, dynamic>.from(pad.appearance['appearancePresets'] ?? {});
+
+  Map<String, dynamic> style(int id) =>
+      layout.panel(id)?.style ?? layout.key(id).style;
+  void apply(Map<String, dynamic> changes) {
+    for (final id in ids) {
+      final p = layout.panel(id);
+      if (p != null) {
+        p.style = {...p.style, ...changes};
+      } else {
+        layout.key(id).style = {...style(id), ...changes};
+      }
+    }
+  }
+
+  final accepted = await rdSheet<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+            final first = ids.isEmpty ? <String, dynamic>{} : style(ids.first);
+            void change(String key, dynamic value) => refresh(() {
+                  apply({key: value});
+                });
+            return SafeArea(
+                child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                  Row(children: [
+                    const Expanded(
+                        child: Text('批量编辑', style: RdStyle.panelTitle)),
+                    TextButton(
+                        onPressed: () => refresh(() {
+                              if (ids.length == names.length) {
+                                ids.clear();
+                              } else {
+                                ids.addAll(names.keys);
+                              }
+                            }),
+                        child:
+                            Text(ids.length == names.length ? '取消全选' : '全选')),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('完成'))
+                  ]),
+                  Wrap(spacing: 6, children: [
+                    for (final item in names.entries)
+                      FilterChip(
+                          label: Text(item.value),
+                          selected: ids.contains(item.key),
+                          onSelected: (v) => refresh(() {
+                                if (v) {
+                                  ids.add(item.key);
+                                } else {
+                                  ids.remove(item.key);
+                                }
+                              }))
+                  ]),
+                  if (ids.isNotEmpty) ...[
+                    ListTile(
+                        title: const Text('移动与对齐'),
+                        trailing: const Icon(Icons.open_with),
+                        onTap: () => _arrange(ctx, layout, ids, wide, pad)),
+                    RdSlider(
+                        title: '大小',
+                        min: 32,
+                        max: 64,
+                        value: (first['size'] ?? pad.buttonSize).toDouble(),
+                        unit: 'dp',
+                        onChanged: (v) => change('size', v.round())),
+                    RdSlider(
+                        title: '不透明度',
+                        min: 10,
+                        max: 100,
+                        value:
+                            (first['opacity'] ?? pad.defaultOpacity).toDouble(),
+                        unit: '%',
+                        onChanged: (v) => change('opacity', v.round())),
+                    for (final key in ['color', 'ink'])
+                      ListTile(
+                          title: Text(key == 'color' ? '底色' : '图标颜色'),
+                          trailing: RdSelect(
+                              value: (first[key] ??
+                                      (key == 'color'
+                                          ? 0xff20262e
+                                          : 0xffffffff))
+                                  .toString(),
+                              options: {
+                                for (final color in [
+                                  0xff20262e,
+                                  0xffffffff,
+                                  0xff77bafa,
+                                  0xff255743,
+                                  0xfff4b95f
+                                ])
+                                  color.toString(): const {
+                                    0xff20262e: '深灰',
+                                    0xffffffff: '白色',
+                                    0xff77bafa: '浅蓝',
+                                    0xff255743: '松绿',
+                                    0xfff4b95f: '琥珀'
+                                  }[color]!,
+                                if (first[key] != null)
+                                  first[key].toString(): '当前颜色'
+                              },
+                              onChanged: (v) => change(key, int.parse(v)))),
+                    for (final key in ['border', 'fade'])
+                      RdSwitchTile(
+                          title: Text(key == 'border' ? '边框' : '指针经过时淡化'),
+                          value: first[key] ?? true,
+                          onChanged: (v) => change(key, v)),
+                    RdTile(Icons.bookmark_add_outlined, '保存首个选中项的外观', () async {
+                      var name = '';
+                      final result = await showDialog<String>(
+                          context: ctx,
+                          builder: (dialog) => AlertDialog(
+                                  scrollable: true,
+                                  title: const Text('保存外观预设'),
+                                  content: TextField(
+                                      autofocus: true,
+                                      maxLength: 32,
+                                      onChanged: (v) => name = v.trim()),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () => Navigator.pop(dialog),
+                                        child: const Text('取消')),
+                                    TextButton(
+                                        onPressed: () {
+                                          if (name.isNotEmpty)
+                                            Navigator.pop(dialog, name);
+                                        },
+                                        child: const Text('保存'))
+                                  ]));
+                      if (result == null || !ctx.mounted) return;
+                      if (presets.containsKey(result) &&
+                          !await _confirmLayout(ctx, '覆盖外观预设？', result)) return;
+                      if (ctx.mounted)
+                        refresh(() {
+                          presets[result] = {
+                            'size': pad.buttonSize,
+                            'opacity': pad.defaultOpacity,
+                            'border': rdEffects.frame('pad'),
+                            'fade': pad.overlayBehavior == 'fade',
+                            'color': 0xff20262e,
+                            'ink': 0xffffffff,
+                            for (final k in [
+                              'size',
+                              'opacity',
+                              'border',
+                              'fade',
+                              'color',
+                              'ink'
+                            ])
+                              if (first.containsKey(k)) k: first[k]
+                          };
+                        });
+                    }),
+                  ],
+                  for (final name in presets.keys.toList())
+                    ListTile(
+                        title: Text(name),
+                        leading: TextButton(
+                            onPressed: ids.isEmpty
+                                ? null
+                                : () => refresh(() => apply(
+                                    Map<String, dynamic>.from(presets[name]))),
+                            child: const Text('应用')),
+                        trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                refresh(() => presets.remove(name)))),
+                ]));
+          }));
+  if (accepted == true) {
+    await pad.saveLayout(layout);
+    if (jsonEncode(presets) !=
+        jsonEncode(pad.appearance['appearancePresets'] ?? {}))
+      await pad.updateStyle('appearancePresets', presets);
+  }
+}
+
+Future<void> _arrange(BuildContext context, ControlLayout layout, Set<int> ids,
+    bool wide, ControlPadSettings pad) async {
+  final area = MediaQuery.sizeOf(context);
+  final origins = <int, Offset>{};
+  final sizes = <int, Size>{};
+  for (final id in ids) {
+    final p = layout.panel(id);
+    final rect = pad.editBounds[id];
+    final k = p == null ? layout.key(id) : null;
+    final v =
+        (wide ? p?.landscape ?? k?.landscape : p?.portrait ?? k?.portrait) ??
+            const Offset(.5, .5);
+    final side =
+        (p?.style['size'] ?? k?.style['size'] ?? pad.buttonSize).toDouble();
+    sizes[id] = rect?.size ?? Size.square(side);
+    origins[id] = rect?.topLeft ??
+        Offset((area.width - side) * v.dx, (area.height - side) * v.dy);
+  }
+  final points = Map<int, Offset>.of(origins);
+  void align(bool x, double anchor) {
+    double value(int id) => x
+        ? points[id]!.dx + sizes[id]!.width * anchor
+        : points[id]!.dy + sizes[id]!.height * anchor;
+    final target = value(ids.first);
+    for (final id in ids) {
+      final delta = target - value(id);
+      points[id] = points[id]! + (x ? Offset(delta, 0) : Offset(0, delta));
+    }
+  }
+
+  void distribute(bool x) {
+    double pos(int id) => x ? points[id]!.dx : points[id]!.dy;
+    double length(int id) => x ? sizes[id]!.width : sizes[id]!.height;
+    final order = ids.toList()..sort((a, b) => pos(a).compareTo(pos(b)));
+    final gap = ((pos(order.last) +
+                length(order.last) -
+                pos(order.first) -
+                order.fold<double>(0, (s, i) => s + length(i))) /
+            (order.length - 1))
+        .clamp(0.0, double.infinity);
+    var at = pos(order.first);
+    for (final id in order) {
+      final d = at - pos(id);
+      points[id] = points[id]! + (x ? Offset(d, 0) : Offset(0, d));
+      at += length(id) + gap;
+    }
+  }
+
+  final accept = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, refresh) => AlertDialog(
+                  scrollable: true,
+                  title: const Text('移动与对齐'),
+                  content: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(
+                        width: 260,
+                        height: 200,
+                        child: FittedBox(
+                            child: SizedBox.fromSize(
+                                size: area,
+                                child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onPanUpdate: (d) => refresh(() {
+                                          final bounds = ids
+                                              .map(
+                                                  (i) => points[i]! & sizes[i]!)
+                                              .reduce((a, b) =>
+                                                  a.expandToInclude(b));
+                                          final delta = Offset(
+                                              bounds.width >= area.width
+                                                  ? 0.0
+                                                  : d.delta.dx.clamp(
+                                                      -bounds.left,
+                                                      area.width -
+                                                          bounds.right),
+                                              bounds.height >= area.height
+                                                  ? 0.0
+                                                  : d.delta.dy.clamp(
+                                                      -bounds.top,
+                                                      area.height -
+                                                          bounds.bottom));
+                                          for (final i in ids) {
+                                            points[i] = points[i]! + delta;
+                                          }
+                                        }),
+                                    child: ColoredBox(
+                                        color: Theme.of(ctx)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                        child: Stack(children: [
+                                          for (final i in ids)
+                                            Positioned.fromRect(
+                                                rect: points[i]! & sizes[i]!,
+                                                child: Container(
+                                                    decoration: BoxDecoration(
+                                                        color: Theme.of(ctx)
+                                                            .colorScheme
+                                                            .primary
+                                                            .withOpacity(.7),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12)),
+                                                    alignment: Alignment.center,
+                                                    child: Text((ids
+                                                                .toList()
+                                                                .indexOf(i) +
+                                                            1)
+                                                        .toString())))
+                                        ])))))),
+                    if (ids.length > 1)
+                      Wrap(children: [
+                        for (final x in [true, false])
+                          for (final a in [0.0, .5, 1.0])
+                            IconButton(
+                                icon: Icon((x
+                                    ? [
+                                        Icons.align_horizontal_left,
+                                        Icons.align_horizontal_center,
+                                        Icons.align_horizontal_right
+                                      ]
+                                    : [
+                                        Icons.align_vertical_top,
+                                        Icons.align_vertical_center,
+                                        Icons.align_vertical_bottom
+                                      ])[(a * 2).round()]),
+                                onPressed: () => refresh(() => align(x, a))),
+                        if (ids.length > 2)
+                          for (final x in [true, false])
+                            TextButton(
+                                onPressed: () => refresh(() => distribute(x)),
+                                child: Text(x ? '水平等距' : '垂直等距'))
+                      ])
+                  ]),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消')),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('应用'))
+                  ])));
+  if (accept != true) return;
+  for (final id in ids) {
+    final p = layout.panel(id);
+    final margin = p == null ? 10.0 : 4.0;
+    final pos = points[id]!, size = sizes[id]!;
+    double fraction(double v, double extent) =>
+        extent <= 0 ? 0.0 : ((v - margin) / extent).clamp(0.0, 1.0);
+    final v = Offset(fraction(pos.dx, area.width - size.width - 2 * margin),
+        fraction(pos.dy, area.height - size.height - 2 * margin));
+    if (p != null) {
+      p.dock = 'free';
+      if (wide) {
+        p.landscape = v;
+      } else {
+        p.portrait = v;
+      }
+    } else {
+      final k = layout.key(id);
+      if (wide) {
+        k.landscape = v;
+      } else {
+        k.portrait = v;
+      }
+    }
+  }
 }

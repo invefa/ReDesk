@@ -92,6 +92,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   final _fixedGroups = <int, Rect>{};
   List<Rect> _obstacles = const [];
   Rect? _groupLanding;
+  Offset? _lastDrop;
+  final _directions = <Rect, Offset>{};
   Rect? _requested;
   bool _snapped = false;
   Duration? _lastSample;
@@ -107,6 +109,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _guideX = _guideY = null;
     _dragOrigin = null;
     _groupLanding = null;
+    _lastDrop = null;
+    _directions.clear();
     _requested = null;
     _snapped = false;
     _obstacles = const [];
@@ -206,11 +210,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _snapped = edgeSnap ||
         (_settings.appearance['magnet'] != false &&
             (_guideX != null || _guideY != null));
-    final free = nearestOverlayPosition(target, size, area,
-        _obstacles.map((r) => r.inflate(threshold)).toList());
-    if (free == null || (free - target).distance > size.shortestSide * 1.5)
-      return _dragOrigin;
-    return free;
+    final occupied = _obstacles.map((r) => r.inflate(threshold)).toList();
+    final free = stableControlDrop(target, size, area, occupied, _lastDrop);
+    return _lastDrop = free ?? _dragOrigin;
   }
 
   void _beginMove(int id, Offset origin) {
@@ -654,7 +656,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   void _finishButtonDrag(int slot, Size viewport) {
     if (_viewport != viewport || _moving != slot) return;
-    final p = _landing(slot, viewport);
+    final p = _lastDrop ?? _landing(slot, viewport);
     setState(() {
       _clearGuides();
       _moving = null;
@@ -777,11 +779,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _positions.clear();
         _layout(viewport);
       }
+      if (!_settings.locked && widget.ffi != null) {
+        _settings.editBounds
+          ..clear()
+          ..addAll(_groupRects)
+          ..addAll({
+            for (final id in _positions.keys)
+              id: _positions[id]! & Size(_width(id), _height(id))
+          });
+      }
       final controls = _controlRects(_positions, bounds);
       widget.onBounds?.call(controls, bounds.firstOrNull);
       if (widget.ffi != null) _updateBlockedRects(controls);
       final moving = _moving;
-      final landing = moving == null ? null : _landing(moving, viewport);
+      final landing = moving == null ? null : _lastDrop;
       return Stack(key: ValueKey(viewport), children: [
         for (final slot in _positions.keys)
           Positioned(
@@ -845,6 +856,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         for (final other in _obstacles)
           if (requested.overlaps(other.inflate(spacing))) other
     ];
+    if (requested != null) {
+      for (final other in contacts) {
+        final direction = other.center - requested.center;
+        if (direction.distance > 1) _directions[other] = direction;
+      }
+    }
     final edge = requested != null &&
         (requested.left <= margin + .01 ||
             requested.top <= margin + .01 ||
@@ -867,6 +884,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         child: landing == null || requested == null
             ? const SizedBox.shrink()
             : Stack(key: const ValueKey('drag-feedback'), children: [
+                ControlLanding(
+                    landing, requested, contacts.isNotEmpty, style, edit),
                 if (guides)
                   CustomPaint(
                       size: Size.infinite,
@@ -875,7 +894,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           _guideY,
                           primary.withOpacity(
                               (edit ? .6 : .3) * (_snapped ? 1 : .65)),
-                          edit && style['equalSpacing'] != false
+                          edit &&
+                                  style['showGaps'] != false &&
+                                  style['equalSpacing'] != false
                               ? _obstacles
                               : const [],
                           landing)),
@@ -887,14 +908,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         : CustomPaint(
                             key: const ValueKey('drag-outline'),
                             size: Size.infinite,
-                            painter: _OutlinePainter(
+                            painter: ControlOutlinePainter(
                                 landing,
                                 requested,
                                 contacts,
                                 tint.withOpacity(alpha),
                                 _option('outlineWidth', 1.5),
                                 margin,
-                                mode == 'always'))),
+                                mode == 'always',
+                                style,
+                                Map.of(_directions)))),
               ]));
   }
 
@@ -1850,20 +1873,101 @@ class _PadAction {
   final String? command;
 }
 
-class _OutlinePainter extends CustomPainter {
+Offset? stableControlDrop(Offset target, Size size, Rect area,
+    List<Rect> occupied, Offset? previous) {
+  final best = nearestOverlayPosition(target, size, area, occupied);
+  if (best == null || previous == null || best == target) return best;
+  final old = previous & size;
+  if (!occupied.any(old.overlaps) &&
+      area.intersect(old) == old &&
+      (previous - target).distance <= (best - target).distance + 3 &&
+      (best - previous).distance > 8) return previous;
+  return best;
+}
+
+class ControlLanding extends StatelessWidget {
+  const ControlLanding(
+      this.landing, this.requested, this.blocked, this.style, this.edit,
+      {super.key});
+  final Rect landing, requested;
+  final bool blocked, edit;
+  final Map<String, dynamic> style;
+  @override
+  Widget build(BuildContext context) {
+    final mode =
+        style[edit ? 'editLanding' : 'landing'] ?? (edit ? 'shift' : 'off');
+    final moved = (landing.topLeft - requested.topLeft).distance > 1;
+    if (mode == 'off' ||
+        mode == 'shift' && !moved ||
+        mode == 'blocked' && (!blocked || !moved))
+      return const SizedBox.shrink();
+    final tint = style['landingColor'] == null
+        ? Theme.of(context).colorScheme.primary
+        : Color(style['landingColor']);
+    return CustomPaint(
+        key: const ValueKey('landing-preview'),
+        size: Size.infinite,
+        painter: _LandingPainter(
+            landing,
+            tint.withOpacity((style['landingAlpha'] ?? 55) / 100),
+            (style['landingWidth'] ?? 1.5).toDouble(),
+            style['dashed'] != false));
+  }
+}
+
+RRect _contour(Rect box) => RRect.fromRectAndRadius(
+    box,
+    Radius.circular(
+        box.longestSide - box.shortestSide < 2 ? box.shortestSide / 2 : 12));
+
+class _LandingPainter extends CustomPainter {
+  _LandingPainter(this.rect, this.color, this.width, this.dashed);
+  final Rect rect;
+  final Color color;
+  final double width;
+  final bool dashed;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    final shape = _contour(rect.inflate(width / 2));
+    if (!dashed) {
+      canvas.drawRRect(shape, pen);
+      return;
+    }
+    final metric = (Path()..addRRect(shape)).computeMetrics().first;
+    for (double d = 0; d < metric.length; d += 8) {
+      canvas.drawPath(metric.extractPath(d, d + 4), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LandingPainter old) =>
+      old.rect != rect ||
+      old.color != color ||
+      old.width != width ||
+      old.dashed != dashed;
+}
+
+class ControlOutlinePainter extends CustomPainter {
   final Rect landing, requested;
   final List<Rect> contacts;
   final Color color;
   final double width, margin;
   final bool full;
-  _OutlinePainter(this.landing, this.requested, this.contacts, this.color,
-      this.width, this.margin, this.full);
+  final Map<String, dynamic> style;
+  final Map<Rect, Offset> directions;
+  ControlOutlinePainter(this.landing, this.requested, this.contacts, this.color,
+      this.width, this.margin, this.full, this.style, this.directions);
   @override
   void paint(Canvas canvas, Size size) {
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round;
+    final weights = <Rect, List<double>>{};
     void stroke(Rect rect, Offset direction, double strength) {
       pen.color = color.withOpacity(color.opacity * strength);
       final box = rect.deflate(width / 2);
@@ -1871,7 +1975,42 @@ class _OutlinePainter extends CustomPainter {
           ? rect.shortestSide / 2
           : 12);
       canvas.save();
-      if (direction != Offset.zero) {
+      if (direction != Offset.zero &&
+          style['highlightShape'] != 'fixed' &&
+          style['highlightShape'] != 'full') {
+        final metric = (Path()..addRRect(_contour(box))).computeMetrics().first;
+        final count = (metric.length / 3).ceil();
+        final step = metric.length / count;
+        final values = weights.putIfAbsent(box, () => List.filled(count, 0.0));
+        final center = box.center;
+        final target = center + direction;
+        final reach = math.min(metric.length * .45,
+                box.shortestSide * math.pi * (style['arcLength'] ?? 35) / 100) *
+            (.45 + .55 * strength);
+        var best = double.infinity;
+        var closest = 0;
+        for (int i = 0; i < count; i++) {
+          final p = metric.getTangentForOffset(i * step)!.position;
+          final distance = (p - target).distanceSquared;
+          if (distance < best) {
+            best = distance;
+            closest = i;
+          }
+        }
+        for (int i = 0; i < count; i++) {
+          final delta = (closest - i).abs();
+          final ratio = math.min(delta, count - delta) * step / reach;
+          if (ratio > 1) continue;
+          final intensity = strength *
+              (style['gradient'] == false
+                  ? 1.0
+                  : math.pow(math.cos(ratio * math.pi / 2), 2).toDouble());
+          values[i] = math.max(values[i], intensity);
+        }
+        canvas.restore();
+        return;
+      }
+      if (direction != Offset.zero && style['highlightShape'] != 'full') {
         final horizontal = direction.dx.abs() >= direction.dy.abs();
         final offset = horizontal
             ? Offset(direction.dx.sign * box.width / 2, 0)
@@ -1887,8 +2026,8 @@ class _OutlinePainter extends CustomPainter {
 
     for (final other in contacts) {
       final delta = other.center - requested.center;
-      final direction =
-          delta == Offset.zero ? other.center - landing.center : delta;
+      final direction = directions[other] ??
+          (delta == Offset.zero ? const Offset(1, 0) : delta);
       final intensity = .45 +
           .55 *
               ((requested.topLeft - landing.topLeft).distance / 20)
@@ -1903,14 +2042,26 @@ class _OutlinePainter extends CustomPainter {
       if (requested.bottom >= size.height - margin - .01) const Offset(0, 1)
     ];
     for (final side in sides) {
-      stroke(requested, side, .6);
+      stroke(requested, side * requested.longestSide, .6);
     }
     if (full || (contacts.isEmpty && sides.isEmpty))
       stroke(landing, Offset.zero, 1);
+    for (final entry in weights.entries) {
+      final metric =
+          (Path()..addRRect(_contour(entry.key))).computeMetrics().first;
+      final step = metric.length / entry.value.length;
+      pen.strokeCap = StrokeCap.butt;
+      for (int i = 0; i < entry.value.length; i++) {
+        if (entry.value[i] <= 0) continue;
+        pen.color = color.withOpacity(color.opacity * entry.value[i]);
+        canvas.drawPath(
+            metric.extractPath(i * step, (i + 1) * step + .15), pen);
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(_OutlinePainter old) => true;
+  bool shouldRepaint(ControlOutlinePainter old) => true;
 }
 
 class _GuidePainter extends CustomPainter {

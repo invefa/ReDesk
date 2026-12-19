@@ -1,3 +1,4 @@
+import 'dart:ui' show Rect;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'pad_keys.dart';
 import 'dart:convert';
@@ -518,10 +519,58 @@ class ControlPadSettings extends ChangeNotifier {
   bool align = true;
   Map<String, dynamic> appearance = {};
   ControlLayout layout = ControlLayout.standard();
+  final editBounds = <int, Rect>{};
   int generation = 0;
+  ControlLayout? _original;
+  final _past = <ControlLayout>[];
+  final _future = <ControlLayout>[];
+  bool get canRewind => _past.isNotEmpty;
+  bool get canRedo => _future.isNotEmpty;
+  void _remember(ControlLayout next) {
+    if (_original == null || jsonEncode(next) == jsonEncode(layout)) return;
+    _past.add(layout.copy());
+    if (_past.length > 60) _past.removeAt(0);
+    _future.clear();
+  }
+
+  void rewind({bool redo = false}) {
+    final source = redo ? _future : _past;
+    if (source.isEmpty || locked) return;
+    (redo ? _past : _future).add(layout.copy());
+    layout = source.removeLast();
+    _history.clear();
+    generation++;
+    notifyListeners();
+  }
+
+  void cancelEdit() {
+    if (_original == null) return;
+    layout = _original!;
+    generation++;
+    _endEdit();
+    notifyListeners();
+  }
+
+  void _endEdit() {
+    locked = true;
+    editBounds.clear();
+    _original = null;
+    _past.clear();
+    _future.clear();
+    _history.clear();
+  }
+
   Future<void> saveLayout(ControlLayout next, {bool reset = false}) async {
     final text = jsonEncode(next);
     final checked = ControlLayout.decode(text);
+    if (_original != null) {
+      _remember(checked);
+      layout = checked;
+      _history.clear();
+      generation++;
+      notifyListeners();
+      return;
+    }
     await _apply('control-layout', text, () {
       layout = checked;
       if (reset) {
@@ -590,8 +639,16 @@ class ControlPadSettings extends ChangeNotifier {
   ];
   String keyboardMode = 'both';
   Future<void> setLocked(bool value) async {
-    locked = value;
-    if (value) _history.clear();
+    if (locked == value) return;
+    if (value) {
+      final snapshot = layout;
+      await _writer?.call('control-layout', jsonEncode(snapshot));
+      if (layout != snapshot) return;
+      _endEdit();
+    } else {
+      _original = layout.copy();
+      locked = false;
+    }
     notifyListeners();
   }
 
@@ -642,8 +699,10 @@ class ControlPadSettings extends ChangeNotifier {
     _placing = true;
     try {
       final current = layout;
-      await _writer?.call('control-layout', jsonEncode(next));
+      if (_original == null)
+        await _writer?.call('control-layout', jsonEncode(next));
       if (current != layout) return;
+      _remember(next);
       layout = next;
       final stack = _history.putIfAbsent(wide, () => []);
       if (undo) {
@@ -721,6 +780,8 @@ class ControlPadSettings extends ChangeNotifier {
         'control-components', jsonEncode(next), () => _components = next);
   }
 
+  ControlLayout componentPreset(String name) =>
+      ControlLayout.decode(_components[name]!);
   Future<void> insertComponent(String name) => saveLayout(
       layout.copy()..appendComponent(ControlLayout.decode(_components[name]!)));
 
@@ -735,7 +796,7 @@ class ControlPadSettings extends ChangeNotifier {
     } on FormatException {
       _presets = {};
     }
-    _history.clear();
+    _endEdit();
     String read(String key) => _reader?.call(key) ?? '';
     overlayBehavior = read('pad-overlay-behavior');
     if (!['normal', 'fade', 'avoid'].contains(overlayBehavior)) {

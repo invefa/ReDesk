@@ -96,6 +96,30 @@ void main() {
     expect(pad.movable(0), true);
     expect(pad.diameter(0), 52);
   });
+  test('layout drafts undo, redo, cancel and commit full replacements',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.saveLayout(ControlLayout.standard());
+    final original = store.read('control-layout');
+    await pad.setLocked(false);
+    await pad.saveLayout(ControlLayout()..addMouse(), reset: true);
+    expect(pad.locked, isFalse);
+    expect(store.read('control-layout'), original);
+    pad.rewind();
+    expect(pad.layout.panels, isNotEmpty);
+    pad.rewind(redo: true);
+    expect(pad.layout.panels, isEmpty);
+    pad.cancelEdit();
+    expect(pad.layout.panels, isNotEmpty);
+    await pad.setLocked(false);
+    await pad.saveLayout(ControlLayout());
+    await pad.setLocked(true);
+    pad.load();
+    expect(pad.layout.panels, isEmpty);
+  });
   test('position undo isolates rotations, restores resets and ends at lock',
       () async {
     final store = _Store();
