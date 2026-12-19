@@ -111,6 +111,27 @@ class ControlPadSettings extends ChangeNotifier {
     return value is Map<String, dynamic> ? value : {};
   }
 
+  int defaultOpacity = 100;
+  bool defaultMovable = true;
+  Future<void> setDefaultOpacity(int value) {
+    final next = value.clamp(10, 100);
+    return _apply(
+        'pad-default-opacity', next.toString(), () => defaultOpacity = next);
+  }
+
+  Future<void> setDefaultMovable(bool value) => _apply(
+      'pad-default-movable', value ? 'Y' : 'N', () => defaultMovable = value);
+  bool flag(int id, String name, bool fallback) {
+    final value = styleFor(id)[name];
+    return value is bool ? value : fallback;
+  }
+
+  bool movable(int id) => flag(id, 'movable', defaultMovable);
+  int opacityFor(int id) {
+    final value = styleFor(id)['opacity'];
+    return value is int ? value.clamp(10, 100) : defaultOpacity;
+  }
+
   double diameter(int id) {
     final size = styleFor(id)['size'];
     return (size is num ? size : buttonSize)
@@ -296,6 +317,9 @@ class ControlPadSettings extends ChangeNotifier {
     if (!['normal', 'fade', 'avoid'].contains(overlayBehavior)) {
       overlayBehavior = 'fade';
     }
+    defaultOpacity =
+        (int.tryParse(read('pad-default-opacity')) ?? 100).clamp(10, 100);
+    defaultMovable = read('pad-default-movable') != 'N';
     buttonSize = (int.tryParse(read('pad-button-size')) ?? defaultButtonSize)
         .clamp(minButtonSize, maxButtonSize);
     keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);
@@ -434,6 +458,8 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   Future<void> restoreDefaults() async {
+    await setDefaultOpacity(100);
+    await setDefaultMovable(true);
     await _apply('pad-appearance', '{}', () => appearance = {});
     await setButtonSize(defaultButtonSize);
     await setKeyboardMargin(12);

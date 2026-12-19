@@ -346,15 +346,10 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
               builder: (context, _) {
                 final wide =
                     MediaQuery.orientationOf(context) == Orientation.landscape;
-                Future<void> edit([int? id]) async {
-                  final command =
-                      await _chooseAction(context, keyboard: keyboard);
-                  if (command == null) return;
-                  if (id != null && id < 6) {
-                    await pad.setCommand(id, command);
-                  } else {
-                    await pad.editButton(id, command);
-                  }
+                Future<void> edit() async {
+                  final command = await _chooseAction(context, keyboard: false);
+                  if (command != null && context.mounted)
+                    await _editAppearance(context, pad, null, initial: command);
                 }
 
                 final actions = {
@@ -443,13 +438,28 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                             onChanged: (v) => pad.setButtonSize(v.round()),
                           ),
                         ),
+                        Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: RdSlider(
+                                stacked: true,
+                                title: '默认不透明度',
+                                unit: '%',
+                                min: 10,
+                                max: 100,
+                                value: pad.defaultOpacity.toDouble(),
+                                onChanged: (v) =>
+                                    pad.setDefaultOpacity(v.round()))),
+                        RdSwitchTile(
+                            title: const Text('默认允许移动'),
+                            value: pad.defaultMovable,
+                            onChanged: pad.setDefaultMovable),
                         RdSwitchTile(
                             secondary:
                                 Icon(pad.locked ? Icons.lock : Icons.lock_open),
-                            title: const Text('锁定位置'),
-                            subtitle: const Text('解锁后拖动按钮调整位置，锁定后操作电脑'),
-                            value: pad.locked,
-                            onChanged: pad.setLocked),
+                            title: const Text('编辑布局'),
+                            subtitle: const Text('编辑时可拖动未固定的控制键'),
+                            value: !pad.locked,
+                            onChanged: (v) => pad.setLocked(!v)),
                         RdSwitchTile(
                             title: const Text('对齐辅助线与吸附'),
                             value: pad.align,
@@ -539,41 +549,24 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                   subtitle: pad.styleFor(e.key)['label'] != null
                                       ? Text(_labels[e.value] ?? e.value)
                                       : null,
-                                  onTap: () async {
-                                    final wheel = e.key == 3 &&
-                                        e.value == 'scrollUp' &&
-                                        actions[4] == 'scrollDown';
-                                    final action = await rdAnchoredChoice(row, {
-                                      'style': '外观与大小',
-                                      'action': wheel ? '上滑动作' : '绑定动作',
-                                      if (wheel) 'down': '下滑动作',
-                                      if (e.key >= 6) 'delete': '删除控制键'
-                                    });
-                                    if (!context.mounted) return;
-                                    if (action == 'style')
-                                      await _editAppearance(
-                                          context, pad, e.key);
-                                    if (action == 'action') await edit(e.key);
-                                    if (action == 'down') await edit(4);
-                                    if (action == 'delete')
-                                      await pad.editButton(e.key, null);
-                                  },
+                                  onTap: () =>
+                                      _editAppearance(context, pad, e.key),
                                   trailing: e.key < 6
-                                      ? RdSwitch(
-                                          value: visibility[e.key],
-                                          onChanged: toggles[e.key])
-                                      : const Icon(Icons.chevron_right,
-                                          size: 18))),
+                                      ? RdSwitch(value: visibility[e.key], onChanged: toggles[e.key])
+                                      : const Icon(Icons.chevron_right, size: 18))),
                     ]);
               })));
 }
 
 Future<void> _editAppearance(
-    BuildContext context, ControlPadSettings pad, int id) async {
-  final style = pad.styleFor(id);
-  final wheel = id == 3 &&
-      pad.commandAt(3) == 'scrollUp' &&
-      pad.commandAt(4) == 'scrollDown';
+    BuildContext context, ControlPadSettings pad, int? slot,
+    {String? initial}) async {
+  final id = slot ?? (pad.slots.reduce((a, b) => a > b ? a : b) + 1);
+  final style = Map<String, dynamic>.of(pad.styleFor(id));
+  var command = initial ?? pad.commandAt(id);
+  var down = pad.commandAt(4);
+  final wheel = id == 3 && command == 'scrollUp' && down == 'scrollDown';
+  bool remove = false;
   String? icon = style['icon'];
   String label = style['label'] ?? '';
   int? size = style['size'];
@@ -602,7 +595,7 @@ Future<void> _editAppearance(
                         child: const Text('取消')),
                     const Expanded(
                         child: Center(
-                            child: Text('外观与大小', style: RdStyle.panelTitle))),
+                            child: Text('编辑控制键', style: RdStyle.panelTitle))),
                     TextButton(
                         onPressed: mode == 1 && icon == null ||
                                 mode == 2 && label.trim().isEmpty
@@ -611,19 +604,46 @@ Future<void> _editAppearance(
                         child: const Text('保存'))
                   ]),
                   Center(
-                      child: CircleAvatar(
-                          radius: diameter / 2,
-                          child: mode == 1
-                              ? Icon(padIcons[icon] ?? Icons.add,
-                                  size: diameter * .53)
-                              : Padding(
-                                  padding: const EdgeInsets.all(5),
-                                  child: FittedBox(
-                                      child: Text(mode == 2
-                                          ? label
-                                          : (_labels[pad.commandAt(id)] ??
-                                              pad.commandAt(id))))))),
-                  if (!wheel) ...[
+                      child: Opacity(
+                          opacity: ((style['opacity'] as int?) ??
+                                  pad.defaultOpacity) /
+                              100,
+                          child: CircleAvatar(
+                              radius: diameter / 2,
+                              child: mode == 1
+                                  ? Icon(padIcons[icon] ?? Icons.add,
+                                      size: diameter * .53)
+                                  : Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: FittedBox(
+                                          child: Text(mode == 2
+                                              ? label
+                                              : (_labels[command] ??
+                                                  command))))))),
+                  for (final secondary in [false, if (wheel) true])
+                    ListTile(
+                        title: Text(secondary
+                            ? '下滑动作'
+                            : wheel
+                                ? '上滑动作'
+                                : '绑定动作'),
+                        trailing: Text(_labels[secondary ? down : command] ??
+                            (secondary ? down : command)),
+                        onTap: () async {
+                          final selected =
+                              await _chooseAction(ctx, keyboard: false);
+                          if (selected != null && ctx.mounted)
+                            refresh(() {
+                              if (secondary) {
+                                down = selected;
+                              } else {
+                                command = selected;
+                              }
+                            });
+                        }),
+                  if (!wheel ||
+                      command != 'scrollUp' ||
+                      down != 'scrollDown') ...[
                     RdSegments(
                         options: const ['自动', '图标', '文字'],
                         index: mode,
@@ -658,22 +678,78 @@ Future<void> _editAppearance(
                       ])
                     ]
                   ],
-                  RdSwitchTile(
-                      title: const Text('跟随全局大小'),
-                      value: size == null,
-                      onChanged: (v) =>
-                          refresh(() => size = v ? null : pad.buttonSize)),
-                  if (size != null)
-                    RdSlider(
-                        stacked: true,
-                        title: '按钮大小',
-                        unit: 'dp',
-                        min: 32,
-                        max: 64,
-                        value: diameter,
-                        onChanged: (v) => refresh(() => size = v.round())),
+                  const Divider(height: 24),
+                  for (final isSize in [true, false])
+                    Row(children: [
+                      Expanded(
+                          child: RdSlider(
+                              stacked: true,
+                              title: (isSize ? '大小' : '不透明度') +
+                                  ((isSize ? size : style['opacity']) == null
+                                      ? ' · 跟随默认'
+                                      : ''),
+                              unit: isSize ? 'dp' : '%',
+                              min: isSize ? 32 : 10,
+                              max: isSize ? 64 : 100,
+                              value: isSize
+                                  ? diameter
+                                  : ((style['opacity'] as int?) ??
+                                          pad.defaultOpacity)
+                                      .toDouble(),
+                              onChanged: (v) => refresh(() {
+                                    if (isSize) {
+                                      size = v.round();
+                                    } else {
+                                      style['opacity'] = v.round();
+                                    }
+                                  }))),
+                      IconButton(
+                          tooltip: '恢复继承',
+                          icon: const Icon(Icons.restore, size: 18),
+                          onPressed: (isSize ? size : style['opacity']) == null
+                              ? null
+                              : () => refresh(() {
+                                    if (isSize) {
+                                      size = null;
+                                    } else {
+                                      style.remove('opacity');
+                                    }
+                                  }))
+                    ]),
+                  for (final e in const {
+                    'border': '显示边框',
+                    'fade': '指针经过时淡化',
+                    'movable': '允许移动'
+                  }.entries)
+                    ListTile(
+                        title: Text(e.value),
+                        trailing: RdSelect(
+                            value: style[e.key]?.toString() ?? 'auto',
+                            options: const {
+                              'auto': '跟随默认',
+                              'true': '开启',
+                              'false': '关闭'
+                            },
+                            onChanged: (v) => refresh(() {
+                                  if (v == 'auto') {
+                                    style.remove(e.key);
+                                  } else {
+                                    style[e.key] = v == 'true';
+                                  }
+                                }))),
+                  if (slot != null && id >= 6)
+                    TextButton(
+                        onPressed: () {
+                          remove = true;
+                          Navigator.pop(ctx, true);
+                        },
+                        child: Text('删除控制键',
+                            style: TextStyle(
+                                color: Theme.of(ctx).colorScheme.error))),
                   TextButton(
                       onPressed: () => refresh(() {
+                            style.remove('border');
+                            style.remove('opacity');
                             mode = 0;
                             size = null;
                             icon = null;
@@ -683,7 +759,19 @@ Future<void> _editAppearance(
                 ]);
           }));
   if (result != true) return;
+  if (remove) {
+    await pad.editButton(id, null);
+    return;
+  }
+  if (id < 6) {
+    if (command != pad.commandAt(id)) await pad.setCommand(id, command);
+  } else {
+    await pad.editButton(id, command);
+  }
+  if (wheel && down != pad.commandAt(4)) await pad.setCommand(4, down);
   await pad.updateStyle(id.toString(), {
+    for (final key in ['border', 'fade', 'movable', 'opacity'])
+      if (style.containsKey(key)) key: style[key],
     if (mode == 1) 'icon': icon,
     if (mode == 2) 'label': label.trim(),
     if (size != null) 'size': size

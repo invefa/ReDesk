@@ -10,6 +10,23 @@ class _Store {
 }
 
 void main() {
+  test('per-key overrides inherit unrelated defaults independently', () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.updateStyle('0', {'size': 36, 'movable': false});
+    await pad.setDefaultOpacity(70);
+    await pad.setButtonSize(52);
+    pad.load();
+    expect(pad.opacityFor(0), 70);
+    expect(pad.movable(0), false);
+    expect(pad.diameter(0), 36);
+    expect(pad.diameter(1), 52);
+    await pad.updateStyle('0', null);
+    expect(pad.movable(0), true);
+    expect(pad.diameter(0), 52);
+  });
   test('position undo isolates rotations, restores resets and ends at lock',
       () async {
     final store = _Store();

@@ -436,6 +436,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   void onSoftKeyboardChanged(bool visible) {
     if (!mounted) return;
     _restoreImmersive();
+    if (_editingControls) return;
     _tuckToolbar = visible;
     if (!visible) {
       // [pi.version.isNotEmpty] -> check ready or not, avoid login without soft-keyboard
@@ -587,6 +588,20 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       char = 'VK_SPACE';
     }
     inputModel.inputKey(char);
+  }
+
+  bool _editingControls = false;
+  Future<void> _editControls() async {
+    if (_editingControls) return;
+    _editingControls = true;
+    try {
+      await gFFI.invokeMethod('enable_soft_keyboard', true);
+      if (mounted) await showSessionControls(context, gFFI);
+    } finally {
+      _editingControls = false;
+      if (mounted && !_showEdit && !gFFI.chatModel.inputNode.hasFocus)
+        await gFFI.invokeMethod('enable_soft_keyboard', false);
+    }
   }
 
   void openKeyboard({bool panelOnly = false}) {
@@ -959,8 +974,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                               Icons.sports_esports_outlined),
                                           tooltip: toolbarActions['controls'],
                                           onPressed: () async {
-                                            await showSessionControls(
-                                                context, gFFI);
+                                            await _editControls();
                                             _updateToolbar(() {});
                                           },
                                         ),
@@ -1389,8 +1403,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                 tooltip: '编辑按钮与大小',
                                                 icon: const Icon(Icons.tune),
                                                 onPressed: () =>
-                                                    showSessionControls(
-                                                        context, gFFI)),
+                                                    _editControls()),
                                             IconButton(
                                                 tooltip: '对齐辅助线',
                                                 isSelected: _pad.align,

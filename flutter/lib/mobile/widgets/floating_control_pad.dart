@@ -295,8 +295,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   void _layout(Size viewport) {
     final occupied = <Rect>[];
-    for (final slot
-        in [3, 0, 2, 1, 5, 4, ..._settings.custom.keys].where(_slotVisible)) {
+    final slots =
+        [3, 0, 2, 1, 5, 4, ..._settings.custom.keys].where(_slotVisible);
+    for (final slot in [
+      ...slots.where((id) => !_settings.movable(id)),
+      ...slots.where(_settings.movable)
+    ]) {
       final point = _nearest(slot, viewport,
           _limit(slot, viewport, _initialPosition(slot, viewport)), occupied);
       if (point == null) continue;
@@ -354,7 +358,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _editable(int slot, Size viewport, Widget child) {
-    if (_settings.locked) return child;
+    if (_settings.locked)
+      return Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
+    if (!_settings.movable(slot))
+      return AbsorbPointer(
+          child: Stack(children: [
+        child,
+        const Positioned(
+            right: 0,
+            top: 0,
+            child: Icon(Icons.lock, size: 15, color: Colors.white))
+      ]));
     return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanUpdate: (d) => _move(slot, viewport, d.delta),
@@ -439,7 +453,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _fade(int slot, Widget child) {
-    if (_settings.overlayBehavior != 'fade' || !_settings.locked) return child;
+    if (!_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade') ||
+        !_settings.locked) return child;
     final cursor = widget.ffi.cursorModel;
     final canvas = widget.ffi.canvasModel;
     return Builder(
@@ -516,7 +531,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 color: _padColor,
                 borderRadius: BorderRadius.circular(_width(3) / 2),
                 border: Border.all(
-                    color: rdEffects.frame('pad')
+                    color: _settings.flag(3, 'border', rdEffects.frame('pad'))
                         ? Colors.white24
                         : Colors.transparent)),
             child: Column(children: [
@@ -589,7 +604,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 : _padColor,
         shape: BoxShape.circle,
         border: Border.all(
-          color: !rdEffects.frame('pad')
+          color: !_settings.flag(slot, 'border', rdEffects.frame('pad'))
               ? Colors.transparent
               : active
                   ? _padActiveColor

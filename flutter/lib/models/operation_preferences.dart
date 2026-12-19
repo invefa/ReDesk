@@ -174,7 +174,11 @@ class OperationPreferences {
               v is! int) {
             throw const FormatException();
           } else if (int.tryParse(item.key) != null &&
-              (v is! Map || (v['size'] != null && v['size'] is! num))) {
+              (v is! Map ||
+                  (v['size'] != null && v['size'] is! num) ||
+                  (v['opacity'] != null && v['opacity'] is! int) ||
+                  ['movable', 'border', 'fade']
+                      .any((key) => v[key] != null && v[key] is! bool))) {
             throw const FormatException();
           }
         }
