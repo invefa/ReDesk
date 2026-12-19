@@ -67,6 +67,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('F8'), findsOneWidget);
     expect(find.byTooltip('添加按键').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('F8'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑按键'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText).last, '预览键');
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: find.byType(PanelKeyFace), matching: find.text('预览键')),
+        findsOneWidget);
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(find.text('F8'), findsOneWidget);
+    expect(find.text('预览键'), findsNothing);
     await tester.tap(find.byTooltip('添加按键'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('连续添加'));

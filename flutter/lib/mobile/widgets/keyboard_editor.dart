@@ -77,6 +77,145 @@ Map<String, dynamic> panelData(ControlPadSettings settings) {
 
 String panelSlot(Map data, bool wide) =>
     wide && data['shared'] == false ? 'landscape' : 'portrait';
+Future<String?> _editPanelKey(BuildContext context, Map key, double size,
+    {required bool existing}) {
+  final icons = {...padIcons, ...panelIcons};
+  return rdSheet<String>(
+      context: context,
+      kind: RdSheetKind.editor,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+            final command = key['key'] as String;
+            final automatic = panelKey(command);
+            final valid = (key['label'] as String).trim().isNotEmpty;
+            final repeatable = !panelModifiers.contains(command) &&
+                !const [
+                  'left',
+                  'middle',
+                  'right',
+                  '固定',
+                  '切换布局',
+                  '设置',
+                  '收起',
+                  '键盘'
+                ].contains(command);
+            return Padding(
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+                child: SafeArea(
+                    top: false,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Row(children: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('取消')),
+                        Expanded(
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(children: [
+                                  const Text('编辑按键', style: RdStyle.panelTitle),
+                                  const SizedBox(width: 12),
+                                  DecoratedBox(
+                                      decoration: BoxDecoration(
+                                          color: const Color(0xff202731),
+                                          borderRadius:
+                                              BorderRadius.circular(6)),
+                                      child: PanelKeyFace(key, size: size))
+                                ]))),
+                        FilledButton(
+                            onPressed:
+                                valid ? () => Navigator.pop(ctx, 'save') : null,
+                            child: const Text('保存'))
+                      ]),
+                      Flexible(
+                          child: SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(children: [
+                                ListTile(
+                                    title: const Text('绑定动作'),
+                                    trailing: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                            maxWidth:
+                                                MediaQuery.sizeOf(ctx).width *
+                                                    .48),
+                                        child: Text(automatic['label'],
+                                            overflow: TextOverflow.ellipsis)),
+                                    onTap: () async {
+                                      final value = await _chooseAction(ctx,
+                                          keyboard: true);
+                                      if (value == null || !ctx.mounted) return;
+                                      final next = panelKey(value);
+                                      update(() {
+                                        for (final field in [
+                                          'label',
+                                          'icon',
+                                          'repeat'
+                                        ]) {
+                                          if (key[field] == automatic[field])
+                                            key[field] = next[field];
+                                        }
+                                        key['key'] = value;
+                                      });
+                                    }),
+                                RdFormField(
+                                    label: '显示名称',
+                                    child: RdInput(
+                                        key: ValueKey(command),
+                                        initialValue: key['label'],
+                                        onChanged: (v) =>
+                                            update(() => key['label'] = v))),
+                                ListTile(
+                                    title: const Text('显示方式'),
+                                    trailing: RdSelect(
+                                        value: key['icon'],
+                                        icons: icons,
+                                        options: {
+                                          '': '显示文字',
+                                          for (final name in icons.keys)
+                                            name: name
+                                        },
+                                        onChanged: (v) =>
+                                            update(() => key['icon'] = v))),
+                                RdSlider(
+                                    stacked: true,
+                                    title: '按键宽度',
+                                    unit: '倍',
+                                    digits: 1,
+                                    min: .5,
+                                    max: 3,
+                                    value: (key['width'] as num).toDouble(),
+                                    onChanged: (v) =>
+                                        update(() => key['width'] = v)),
+                                if (repeatable)
+                                  RdSwitchTile(
+                                      title: const Text('长按连续触发'),
+                                      value: key['repeat'],
+                                      onChanged: (v) =>
+                                          update(() => key['repeat'] = v)),
+                                if (existing)
+                                  Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        TextButton(
+                                            onPressed: valid
+                                                ? () =>
+                                                    Navigator.pop(ctx, 'copy')
+                                                : null,
+                                            child: const Text('复制到行末')),
+                                        TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, 'delete'),
+                                            child: Text('删除按键',
+                                                style: TextStyle(
+                                                    color: Theme.of(ctx)
+                                                        .colorScheme
+                                                        .error)))
+                                      ])
+                              ])))
+                    ])));
+          }));
+}
+
 Future<void> showKeyboardEditor(
     BuildContext context, ControlPadSettings pad) async {
   var data = panelData(pad);
@@ -126,81 +265,9 @@ Future<void> showKeyboardEditor(
               } else {
                 key = Map.of(row[at]);
               }
-              final result = await showDialog<String>(
-                  context: context,
-                  builder: (dialog) => StatefulBuilder(
-                      builder: (dialog, update) => AlertDialog(
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16)),
-                              insetPadding: const EdgeInsets.symmetric(
-                                  horizontal: 18, vertical: 16),
-                              scrollable: true,
-                              title: Text(key['key']),
-                              content: SingleChildScrollView(
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                    RdFormField(
-                                        label: '显示名称',
-                                        child: RdInput(
-                                            key: ValueKey(key['key']),
-                                            initialValue: key['label'],
-                                            onChanged: (v) =>
-                                                key['label'] = v)),
-                                    TextButton(
-                                        onPressed: () async {
-                                          final v = await _chooseAction(dialog,
-                                              keyboard: true);
-                                          if (v != null && dialog.mounted)
-                                            update(
-                                                () => key.addAll(panelKey(v)));
-                                        },
-                                        child: const Text('更换动作')),
-                                    ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: const Text('显示方式'),
-                                        trailing: RdSelect(
-                                            value: key['icon'],
-                                            icons: panelIcons,
-                                            options: {
-                                              '': '显示文字',
-                                              for (final name
-                                                  in panelIcons.keys)
-                                                name: name
-                                            },
-                                            onChanged: (v) =>
-                                                update(() => key['icon'] = v))),
-                                    RdSlider(
-                                        stacked: true,
-                                        title: '按键宽度',
-                                        unit: '倍',
-                                        digits: 1,
-                                        min: .5,
-                                        max: 3,
-                                        value: key['width'],
-                                        onChanged: (v) =>
-                                            update(() => key['width'] = v)),
-                                    RdSwitchTile(
-                                        title: const Text('长按连续触发'),
-                                        value: key['repeat'],
-                                        onChanged: (v) =>
-                                            update(() => key['repeat'] = v))
-                                  ])),
-                              actions: [
-                                if (at != null)
-                                  TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(dialog, 'delete'),
-                                      child: const Text('删除')),
-                                TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(dialog, 'copy'),
-                                    child: const Text('追加')),
-                                FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(dialog, 'save'),
-                                    child: const Text('确定'))
-                              ])));
+              final result = await _editPanelKey(
+                  context, key, (profile['size'] as num).toDouble(),
+                  existing: at != null);
               if (result == null || !context.mounted) return;
               refresh(() {
                 if (result == 'delete') {
@@ -650,7 +717,7 @@ class PanelKeyFace extends StatelessWidget {
   final bool active, locked;
   @override
   Widget build(BuildContext context) {
-    final icon = panelIcons[data['icon']];
+    final icon = panelIcons[data['icon']] ?? padIcons[data['icon']];
     final colors = Theme.of(context).colorScheme;
     return Semantics(
         label: data['label'],
