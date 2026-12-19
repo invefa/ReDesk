@@ -162,6 +162,19 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                   area,
                   widget.controls.map((rect) => rect.inflate(4)).toList()) ??
               preferredPosition;
+          Widget dataArea(Widget child) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onDoubleTap: () => settings(context),
+              child: child);
+          Widget action(String label, IconData icon, VoidCallback callback) =>
+              IconButton(
+                  tooltip: label,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 32, height: 30),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.standard,
+                  icon: Icon(icon, size: 16, color: Colors.white70),
+                  onPressed: callback);
           return Stack(children: [
             Positioned(
                 left: pos.dx,
@@ -170,7 +183,6 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                 height: height,
                 child: fade(GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onDoubleTap: () => settings(context),
                     onPanUpdate: locked
                         ? null
                         : (d) => setState(() {
@@ -205,7 +217,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                             padding: EdgeInsets.symmetric(
                                 horizontal: compact ? 7 : 10),
                             child: compact
-                                ? metrics
+                                ? dataArea(metrics)
                                 : Column(children: [
                                     SizedBox(
                                         height: 30,
@@ -220,14 +232,16 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                                       fontSize: 12,
                                                       fontWeight:
                                                           FontWeight.w600))),
-                                          Icon(
+                                          action(
+                                              locked ? '解锁位置' : '锁定位置',
                                               locked
                                                   ? Icons.lock_outline
-                                                  : Icons.tune,
-                                              size: 15,
-                                              color: Colors.white70)
+                                                  : Icons.lock_open_rounded,
+                                              () => change('lock', !locked)),
+                                          action('监测设置', Icons.tune,
+                                              () => settings(context))
                                         ])),
-                                    Expanded(child: metrics)
+                                    Expanded(child: dataArea(metrics))
                                   ]))))))
           ]);
         });
