@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/quality_float.dart';
@@ -121,6 +122,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final _togglePanel = ValueNotifier<int>(0);
   final _pad = ControlPadSettings.instance;
   final _panelKey = GlobalKey<_KeyHelpToolsState>();
+  final _controlBounds = ValueNotifier<List<Rect>>(const []);
   final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
   void _panelChanged(EdgeInsets height) {
     if (!mounted) return;
@@ -314,6 +316,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _immersiveTimer?.cancel();
     _timer?.cancel();
     _pad.panMode = false;
+    _controlBounds.dispose();
     _panelHeight.dispose();
     SessionOverlayState.instance.keyboardPanel.value = EdgeInsets.zero;
     SessionOverlayState.instance.updateToolbar(null, Size.zero);
@@ -906,7 +909,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       collapse:
                                           _tuckToolbar || _showGestureHelp,
                                       toggle: _togglePanel,
-                                      onBounds: (rect, size) {
+                                      onBounds: (controls, rect) {
+                                        if (!listEquals(
+                                            _controlBounds.value, controls)) {
+                                          WidgetsBinding.instance
+                                              .addPostFrameCallback((_) {
+                                            if (mounted)
+                                              _controlBounds.value = controls;
+                                          });
+                                        }
                                         final media = MediaQuery.of(ctx);
                                         _syncFloatingOverlay(
                                             rect?.translate(media.padding.left,
@@ -978,7 +989,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                           ])))
                               : const SizedBox.shrink()),
                       Positioned.fill(
-                          child: QualityFloat(gFFI.qualityMonitorModel)),
+                          child: ValueListenableBuilder<List<Rect>>(
+                              valueListenable: _controlBounds,
+                              builder: (_, controls, __) => QualityFloat(
+                                  gFFI.qualityMonitorModel,
+                                  controls: controls))),
                     ])))),
       ]);
 

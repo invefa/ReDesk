@@ -1,3 +1,4 @@
+import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../ui/cursor_fade.dart';
@@ -58,7 +59,7 @@ class FloatingControlPad extends StatefulWidget {
   final bool Function(String)? available;
   final void Function(String, BuildContext)? onAction;
   final ValueChanged<int>? onEdit;
-  final void Function(Rect?, Size)? onBounds;
+  final void Function(List<Rect>, Rect?)? onBounds;
   final bool unread, collapse;
   final ValueNotifier<int>? toggle;
   final FFI? ffi;
@@ -255,7 +256,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _blockedRects = const [];
   }
 
-  void _updateBlockedRects(Map<int, Offset> positions, List<Rect> bounds) {
+  List<Rect> _controlRects(Map<int, Offset> positions, List<Rect> bounds) {
     final next = <Rect>[...bounds];
     for (final slot in positions.keys) {
       if (_slotVisible(slot)) {
@@ -263,6 +264,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             _width(slot), _height(slot)));
       }
     }
+    return next;
+  }
+
+  void _updateBlockedRects(List<Rect> next) {
     for (final rect in _blockedRects) {
       if (!next.contains(rect)) widget.ffi!.cursorModel.removeBlockedRect(rect);
     }
@@ -411,26 +416,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final size = Size(_width(slot), _height(slot));
     if (size.height > viewport.height || size.width > viewport.width)
       return null;
-    final xs = {target.dx, _padMargin};
-    final ys = {target.dy, _padMargin};
-    for (final r in occupied) {
-      xs.addAll([r.left - size.width, r.right]);
-      ys.addAll([r.top - size.height, r.bottom]);
-    }
-    Offset? best;
-    var distance = double.infinity;
-    for (final x in xs) {
-      for (final y in ys) {
-        final point = _limit(slot, viewport, Offset(x, y));
-        final score = (point - target).distanceSquared;
-        if (score >= distance || occupied.any((r) => r.overlaps(point & size)))
-          continue;
-        best = point;
-        distance = score;
-        if (score == 0) return point;
-      }
-    }
-    return best;
+    final extent = _extent(slot, viewport);
+    return nearestOverlayPosition(
+        target,
+        size,
+        Rect.fromLTWH(_padMargin, _padMargin, extent.dx + size.width,
+            extent.dy + size.height),
+        occupied);
   }
 
   List<Rect> _panelBounds = const [];
@@ -574,8 +566,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _positions.clear();
         _layout(viewport);
       }
-      widget.onBounds?.call(bounds.firstOrNull, viewport);
-      if (widget.ffi != null) _updateBlockedRects(_positions, bounds);
+      final controls = _controlRects(_positions, bounds);
+      widget.onBounds?.call(controls, bounds.firstOrNull);
+      if (widget.ffi != null) _updateBlockedRects(controls);
       final moving = _moving;
       final landing = moving == null ? null : _landing(moving, viewport);
       return Stack(key: ValueKey(viewport), children: [

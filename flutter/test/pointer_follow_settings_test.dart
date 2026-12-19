@@ -11,6 +11,21 @@ class _Store {
 }
 
 void main() {
+  test('monitor clears multiple groups and returns to its preferred corner',
+      () {
+    const target = Offset(188, 8);
+    const size = Size(164, 110);
+    const area = Rect.fromLTWH(8, 8, 344, 260);
+    const controls = [
+      Rect.fromLTWH(180, 8, 172, 48),
+      Rect.fromLTWH(300, 60, 52, 160)
+    ];
+    expect(nearestOverlayPosition(target, size, area, controls),
+        const Offset(136, 56));
+    expect(nearestOverlayPosition(target, size, area, []), target);
+    expect(nearestOverlayPosition(target, size, area, [area]), isNull);
+  });
+
   test('chat respects docked panels with and without scaffold IME resizing',
       () {
     const safe = EdgeInsets.only(top: 24, bottom: 16);

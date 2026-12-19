@@ -64,6 +64,33 @@ Size mobileChatSpace(Size paddedBounds, double screenHeight, double imeHeight,
       paddedBounds.width, visibleHeight.clamp(0.0, paddedBounds.height));
 }
 
+// Candidate edges also cover diagonal gaps between separate groups.
+Offset? nearestOverlayPosition(
+    Offset target, Size size, Rect area, Iterable<Rect> occupied) {
+  if (size.width > area.width || size.height > area.height) return null;
+  final xs = {target.dx, area.left};
+  final ys = {target.dy, area.top};
+  for (final rect in occupied) {
+    xs.addAll([rect.left - size.width, rect.right]);
+    ys.addAll([rect.top - size.height, rect.bottom]);
+  }
+  Offset? best;
+  var distance = double.infinity;
+  for (final x in xs) {
+    for (final y in ys) {
+      final point = Offset(x.clamp(area.left, area.right - size.width),
+          y.clamp(area.top, area.bottom - size.height));
+      final score = (point - target).distanceSquared;
+      if (score >= distance || occupied.any((r) => r.overlaps(point & size)))
+        continue;
+      best = point;
+      distance = score;
+      if (score == 0) return point;
+    }
+  }
+  return best;
+}
+
 class SessionOverlayState {
   static final SessionOverlayState instance = SessionOverlayState();
   final keyboardPanel = ValueNotifier<EdgeInsets>(EdgeInsets.zero);

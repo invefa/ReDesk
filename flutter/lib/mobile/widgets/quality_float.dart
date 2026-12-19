@@ -1,3 +1,4 @@
+import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
 import '../ui/cursor_fade.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,8 @@ import '../../models/control_pad_settings.dart';
 import 'rd_ui.dart';
 
 class QualityFloat extends StatefulWidget {
-  const QualityFloat(this.monitor, {super.key});
+  const QualityFloat(this.monitor, {super.key, this.controls = const []});
+  final List<Rect> controls;
   final QualityMonitorModel monitor;
   @override
   State<QualityFloat> createState() => _QualityFloatState();
@@ -150,8 +152,16 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               saved is List && saved.length == 2 && saved[i] is num
                   ? (saved[i] as num).toDouble().clamp(0, 1)
                   : fallback;
-          final pos =
-              drag ?? Offset(8 + dx * fraction(0, 1), 8 + dy * fraction(1, 0));
+          final preferredPosition =
+              Offset(8 + dx * fraction(0, 1), 8 + dy * fraction(1, 0));
+          final area = (Offset.zero & size).deflate(8);
+          final pos = drag ??
+              nearestOverlayPosition(
+                  preferredPosition,
+                  Size(width, height),
+                  area,
+                  widget.controls.map((rect) => rect.inflate(4)).toList()) ??
+              preferredPosition;
           return Stack(children: [
             Positioned(
                 left: pos.dx,
