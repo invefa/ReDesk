@@ -10,7 +10,9 @@ import 'dart:convert';
 import '../../models/control_pad_settings.dart';
 import '../../models/model.dart';
 
+import 'dart:async';
 part 'keyboard_editor.dart';
+part 'keyboard_rows.dart';
 
 const _labels = {
   'left': '左键',
@@ -52,154 +54,221 @@ Future<String?> _chooseAction(BuildContext context,
               }
             }
 
-            return ConstrainedBox(
-                constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * .78),
-                child: ListView(
-                    shrinkWrap: true,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(14, 0, 14,
-                        MediaQuery.viewInsetsOf(context).bottom + 16),
-                    children: [
-                      if (onAdd != null)
-                        Row(children: [
-                          Expanded(
-                              child: RdSwitchTile(
-                                  title: Text(
-                                      added == 0 ? '连续添加' : '已添加 $added 个'),
-                                  value: continuous,
-                                  onChanged: (v) =>
-                                      refresh(() => continuous = v))),
-                          TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('完成'))
-                        ]),
-                      TextField(
-                          decoration: const InputDecoration(
-                              hintText: '搜索动作或按键',
-                              prefixIcon: Icon(Icons.search, size: 20)),
-                          onChanged: (v) =>
-                              refresh(() => query = v.trim().toLowerCase())),
-                      RdSegments(
-                          options: keyboard ? groups : groups.take(4).toList(),
-                          index: category,
-                          select: (i) => refresh(() => category = i)),
-                      if (category == 4) ...[
-                        RdInput(
-                            hint: '输入字符或短文本',
-                            maxLength: 128,
-                            onChanged: (v) => refresh(() => literal = v)),
-                        TextButton(
-                            onPressed: literal.isEmpty
-                                ? null
-                                : () => pick('text:' + literal),
-                            child: const Text('添加文本键')),
-                        Wrap(spacing: 4, runSpacing: 4, children: [
-                          for (final v in [
-                            ...r'''~!@#$%^&*()_+-={}[]|\:;"'<>,.?/，。！？、（）【】《》'''
-                                .split(''),
-                            String.fromCharCode(96),
-                            '->',
-                            '=>',
-                            '::',
-                            '==',
-                            '!=',
-                            '&&',
-                            '||',
-                            '/*',
-                            '*/',
-                            '//'
-                          ])
-                            if (matches(v))
-                              TextButton(
-                                  style: TextButton.styleFrom(
-                                      minimumSize: const Size(40, 36),
-                                      padding: const EdgeInsets.all(6)),
-                                  onPressed: () => pick('text:' + v),
-                                  child: Text(v))
-                        ])
-                      ],
-                      if (category == 0)
-                        Wrap(children: [
-                          for (final k in [
-                            'Ctrl+C',
-                            'Ctrl+V',
-                            'Ctrl+Z',
-                            'Ctrl+S',
-                            'Ctrl+A',
-                            'Ctrl+/',
-                            'Ctrl+Shift+P',
-                            'Alt+Tab',
-                            'Alt+F4',
-                            'Win+E',
-                            'Win+D'
-                          ])
-                            if (matches(k))
-                              TextButton(
-                                  onPressed: () => pick(k), child: Text(k))
-                        ]),
-                      if (keyboard && (category == 0 || category == 3))
-                        Wrap(spacing: 6, children: [
-                          for (final k in [
-                            'Ctrl',
-                            'Alt',
-                            'Shift',
-                            'Win',
-                            '空白',
-                            '分隔线',
-                            '切换布局',
-                            '收起',
-                            '输入法',
-                            '固定',
-                            '设置',
-                          ])
-                            if (matches(k))
-                              ActionChip(
-                                  label: Text(k), onPressed: () => pick(k))
-                        ]),
-                      Wrap(spacing: 6, children: [
-                        for (final e in _labels.entries)
-                          if ((!keyboard || e.key != 'dragLock') &&
-                              (category == 0 ||
-                                  category ==
-                                      (['chat', 'resetCanvas'].contains(e.key)
-                                          ? 3
-                                          : 1)) &&
-                              (matches(e.value) || matches(e.key)))
-                            ActionChip(
-                                label: Text(e.value),
-                                onPressed: () => pick(e.key))
-                      ]),
-                      if (category == 0 || category == 2) ...[
-                        const ListTile(
-                            title: Text('组合键'),
-                            subtitle: Text('可先选择修饰键，再点按目标键')),
-                        Wrap(spacing: 6, children: [
-                          for (final key in ['Ctrl', 'Alt', 'Shift', 'Win'])
-                            FilterChip(
-                                label: Text(key),
-                                selected: modifiers.contains(key),
-                                onSelected: (v) => refresh(() {
-                                      if (v) {
-                                        modifiers.add(key);
-                                      } else {
-                                        modifiers.remove(key);
-                                      }
-                                    }))
-                        ]),
-                        const Divider(),
-                        Wrap(spacing: 6, children: [
-                          for (final key in keys)
-                            if (matches(key) ||
-                                matches([...modifiers, key].join('+')))
-                              ActionChip(
-                                  label: Text(key),
-                                  onPressed: () =>
-                                      pick([...modifiers, key].join('+')))
-                        ])
-                      ]
-                    ]));
+            final theme = Theme.of(context);
+            final inset = MediaQuery.viewInsetsOf(context).bottom;
+            return Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: SafeArea(
+                    top: false,
+                    child: SizedBox(
+                        height: MediaQuery.sizeOf(context).height * .82,
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Column(children: [
+                              if (inset == 0)
+                                Row(children: [
+                                  Expanded(
+                                      child: Text(keyboard ? '添加按键' : '选择动作',
+                                          style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600))),
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: const Text('完成'))
+                                ]),
+                              TextField(
+                                  decoration: const InputDecoration(
+                                      hintText: '搜索动作或按键',
+                                      prefixIcon: Icon(Icons.search, size: 20)),
+                                  onChanged: (v) => refresh(
+                                      () => query = v.trim().toLowerCase())),
+                              RdSegments(
+                                  options: keyboard
+                                      ? groups
+                                      : groups.take(4).toList(),
+                                  index: category,
+                                  select: (i) => refresh(() {
+                                        if (category != i) literal = '';
+                                        category = i;
+                                      })),
+                              Expanded(
+                                  child: Theme(
+                                      data: theme.copyWith(
+                                          chipTheme: theme.chipTheme.copyWith(
+                                              side: BorderSide.none,
+                                              labelStyle: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w400,
+                                                  color: theme
+                                                      .colorScheme.onSurface)),
+                                          textButtonTheme: TextButtonThemeData(
+                                              style: TextButton.styleFrom(
+                                                  textStyle: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w400)))),
+                                      child:
+                                          ListView(key: ValueKey(category), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
+                                        if (category == 4) ...[
+                                          RdInput(
+                                              hint: '输入字符或短文本',
+                                              maxLength: 128,
+                                              onChanged: (v) =>
+                                                  refresh(() => literal = v)),
+                                          TextButton(
+                                              onPressed: literal.isEmpty
+                                                  ? null
+                                                  : () =>
+                                                      pick('text:' + literal),
+                                              child: const Text('添加文本键')),
+                                          Wrap(
+                                              spacing: 4,
+                                              runSpacing: 4,
+                                              children: [
+                                                for (final v in [
+                                                  ...r'''~!@#$%^&*()_+-={}[]|\:;"'<>,.?/，。！？、（）【】《》'''
+                                                      .split(''),
+                                                  String.fromCharCode(96),
+                                                  '->',
+                                                  '=>',
+                                                  '::',
+                                                  '==',
+                                                  '!=',
+                                                  '&&',
+                                                  '||',
+                                                  '/*',
+                                                  '*/',
+                                                  '//'
+                                                ])
+                                                  if (matches(v))
+                                                    TextButton(
+                                                        style: TextButton.styleFrom(
+                                                            minimumSize:
+                                                                const Size(
+                                                                    40, 36),
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .all(6)),
+                                                        onPressed: () =>
+                                                            pick('text:' + v),
+                                                        child: Text(v))
+                                              ])
+                                        ],
+                                        if (category == 0)
+                                          Wrap(children: [
+                                            for (final k in [
+                                              'Ctrl+C',
+                                              'Ctrl+V',
+                                              'Ctrl+Z',
+                                              'Ctrl+S',
+                                              'Ctrl+A',
+                                              'Ctrl+/',
+                                              'Ctrl+Shift+P',
+                                              'Alt+Tab',
+                                              'Alt+F4',
+                                              'Win+E',
+                                              'Win+D'
+                                            ])
+                                              if (matches(k))
+                                                TextButton(
+                                                    onPressed: () => pick(k),
+                                                    child: Text(k))
+                                          ]),
+                                        if (keyboard &&
+                                            (category == 0 || category == 3))
+                                          Wrap(spacing: 6, children: [
+                                            for (final k in [
+                                              'Ctrl',
+                                              'Alt',
+                                              'Shift',
+                                              'Win',
+                                              '空白',
+                                              '分隔线',
+                                              '切换布局',
+                                              '收起',
+                                              '输入法',
+                                              '固定',
+                                              '设置',
+                                            ])
+                                              if (matches(k))
+                                                ActionChip(
+                                                    label: Text(k),
+                                                    onPressed: () => pick(k))
+                                          ]),
+                                        Wrap(spacing: 6, children: [
+                                          for (final e in _labels.entries)
+                                            if ((!keyboard ||
+                                                    e.key != 'dragLock') &&
+                                                (category == 0 ||
+                                                    category ==
+                                                        (['chat', 'resetCanvas']
+                                                                .contains(e.key)
+                                                            ? 3
+                                                            : 1)) &&
+                                                (matches(e.value) ||
+                                                    matches(e.key)))
+                                              ActionChip(
+                                                  label: Text(e.value),
+                                                  onPressed: () => pick(e.key))
+                                        ]),
+                                        if (category == 0 || category == 2) ...[
+                                          const ListTile(
+                                              title: Text('组合键'),
+                                              subtitle: Text('可先选择修饰键，再点按目标键')),
+                                          Wrap(spacing: 6, children: [
+                                            for (final key in [
+                                              'Ctrl',
+                                              'Alt',
+                                              'Shift',
+                                              'Win'
+                                            ])
+                                              FilterChip(
+                                                  label: Text(key),
+                                                  selected:
+                                                      modifiers.contains(key),
+                                                  onSelected: (v) =>
+                                                      refresh(() {
+                                                        if (v) {
+                                                          modifiers.add(key);
+                                                        } else {
+                                                          modifiers.remove(key);
+                                                        }
+                                                      }))
+                                          ]),
+                                          const Divider(),
+                                          Wrap(spacing: 6, children: [
+                                            for (final key in keys)
+                                              if (matches(key) ||
+                                                  matches([...modifiers, key]
+                                                      .join('+')))
+                                                ActionChip(
+                                                    label: Text(key),
+                                                    onPressed: () => pick([
+                                                          ...modifiers,
+                                                          key
+                                                        ].join('+')))
+                                          ])
+                                        ]
+                                      ]))),
+                              if (onAdd != null && inset == 0) ...[
+                                const Divider(height: 1, thickness: 0),
+                                Row(children: [
+                                  FilterChip(
+                                      side: BorderSide.none,
+                                      label: const Text('连续添加',
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w400)),
+                                      selected: continuous,
+                                      onSelected: (v) =>
+                                          refresh(() => continuous = v)),
+                                  const Spacer(),
+                                  if (added > 0)
+                                    Text('已添加 $added 个',
+                                        style: const TextStyle(fontSize: 12))
+                                ])
+                              ]
+                            ])))));
           }));
 }
 
@@ -214,9 +283,8 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (context) => ConstrainedBox(
-          constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .76),
+      builder: (context) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * .80,
           child: ListenableBuilder(
               listenable: pad,
               builder: (context, _) {

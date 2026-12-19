@@ -66,4 +66,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(panelData(load())['profiles'].length, 6);
   });
+  testWidgets(
+      'drag keeps the selected row outside the panel and scrolls at the edge',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = <String, String>{};
+    final pad = ControlPadSettings()
+      ..configureStorage(
+          reader: (k) => store[k] ?? '',
+          writer: (k, v) async {
+            store[k] = v;
+          })
+      ..load();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () => showKeyboardEditor(context, pad),
+                    child: const Text('open'))))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('open'));
+    final title = tester.getTopLeft(find.text('电脑键盘布局'));
+    await tap(find.text('编程'));
+    expect(tester.getTopLeft(find.text('电脑键盘布局')), title);
+    await tap(find.byTooltip('预览布局'));
+    await tap(find.text('横屏预览'));
+    await tap(find.text('关闭预览'));
+    Future<TestGesture> start() async {
+      final g = await tester.startGesture(tester.getCenter(find.text('Esc')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      return g;
+    }
+
+    final cancel = await start();
+    await cancel.moveTo(tester.getCenter(find.text('取消拖拽')));
+    await cancel.up();
+    await tester.pumpAndSettle();
+    final move = await start();
+    final row = tester.getCenter(find.text('{'));
+    await move.moveTo(row);
+    await tester.pump();
+    await move.moveTo(Offset(28, row.dy + 105));
+    await move.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('Esc')).dy,
+        closeTo(tester.getCenter(find.text('{')).dy, 2));
+    await tap(find.byTooltip('撤销'));
+    final edge = await start();
+    await edge.moveTo(Offset(345, row.dy));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await edge.up();
+    await tester.pumpAndSettle();
+    await tap(find.text('保存'));
+    final rows = panelData(pad)['profiles'][1]['rows'];
+    expect(rows[1].last['key'], 'Esc');
+    expect(rows[0].first['key'], 'Tab');
+  });
 }
