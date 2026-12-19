@@ -400,8 +400,14 @@ impl Client {
                 }
             }
             Ok(x) => {
-                // Set x.2 to true only in the connect() function to indicate that direct_failures needs to be updated; everywhere else it should be set to false.
-                if x.2 {
+                // Only the winning transport may influence the initial codec offer.
+                #[cfg(target_os = "android")]
+                {
+                    let (_, direct, _, _, transport) = &x.0;
+                    interface.get_lch().write().unwrap().local_tcp =
+                        *direct && *transport == "TCP" && x.2 == Some(true);
+                }
+                if x.2.is_some() {
                     let direct_failures = interface.get_lch().read().unwrap().direct_failures;
                     let direct = x.0 .1;
                     if !interface.is_force_relay() && (direct_failures == 0) != direct {
@@ -431,7 +437,7 @@ impl Client {
             &'static str,
         ),
         (i32, String),
-        bool,
+        Option<bool>, // Locality of the winning punch, absent for other routes.
     )> {
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
@@ -448,7 +454,7 @@ impl Client {
                     "TCP",
                 ),
                 (0, "".to_owned()),
-                false,
+                None,
             ));
         }
         // Allow connect to {domain}:{port}
@@ -462,7 +468,7 @@ impl Client {
                     "TCP",
                 ),
                 (0, "".to_owned()),
-                false,
+                None,
             ));
         }
 
@@ -816,7 +822,7 @@ impl Client {
             &'static str,
         ),
         (i32, String),
-        bool,
+        Option<bool>, // Locality of the winning punch, absent for other routes.
     )> {
         // Wrap the offerer so any early return below (?/bail) or cancellation of this future by
         // the outer select_ok closes its pc instead of leaking it in SESSIONS. Disarmed via
@@ -1263,7 +1269,7 @@ impl Client {
                         return Ok((
                             (conn, direct, pk, kcp, typ),
                             (feedback, rendezvous_server),
-                            false,
+                            None,
                         ));
                     }
                     Some(rendezvous_message::Union::IceCandidate(ice)) => {
@@ -1391,7 +1397,7 @@ impl Client {
             )
             .await?,
             (feedback, rendezvous_server),
-            true,
+            Some(is_local),
         ))
     }
 
@@ -2868,6 +2874,8 @@ pub struct LoginConfigHandler {
     // The peer-scoped part of it, and the only part that may be written back to the peer.
     pub peer_relay: bool,
     pub direct: Option<bool>,
+    #[cfg(target_os = "android")]
+    local_tcp: bool,
     pub received: bool,
     switch_uuid: Option<String>,
     #[cfg(feature = "flutter")]
@@ -3441,12 +3449,28 @@ impl LoginConfigHandler {
     }
 
     pub fn get_supported_decoding(&self) -> SupportedDecoding {
-        Decoder::supported_decodings(
+        let decoding = Decoder::supported_decodings(
             Some(&self.id),
             use_texture_render(),
             self.adapter_luid,
             &self.mark_unsupported,
-        )
+        );
+        #[cfg(target_os = "android")]
+        {
+            use base::message_proto::supported_decoding::PreferCodec;
+            if self.local_tcp
+                && self.direct == Some(true)
+                && decoding.prefer == PreferCodec::Auto.into()
+                && decoding.prefer_chroma == Chroma::I420.into()
+                && decoding.ability_h264 > 0
+            {
+                return SupportedDecoding {
+                    prefer: PreferCodec::H264.into(),
+                    ..decoding
+                };
+            }
+        }
+        decoding
     }
 
     /// Parse the image quality option.
@@ -3903,12 +3927,7 @@ impl LoginConfigHandler {
     }
 
     pub fn update_supported_decodings(&self) -> Message {
-        let decoding = scrap::codec::Decoder::supported_decodings(
-            Some(&self.id),
-            use_texture_render(),
-            self.adapter_luid,
-            &self.mark_unsupported,
-        );
+        let decoding = self.get_supported_decoding();
         let mut misc = Misc::new();
         misc.set_option(OptionMessage {
             supported_decoding: hbb_common::protobuf::MessageField::some(decoding),
