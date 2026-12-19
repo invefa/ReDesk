@@ -198,11 +198,9 @@ class _PeerTabPageState extends State<PeerTabPage>
                       if (_showWebConsole(model)) _openWebConsole(),
                       if (model.currentTab == PeerTabIndex.ab.index)
                         _toggleTags(),
-                      PopupMenuButton<String>(
+                      RdMenu.button(context,
                           icon: const Icon(Icons.more_horiz, size: 22),
                           tooltip: '设备操作',
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
                           onSelected: (v) async {
                             if (v == 'select') {
                               model.setMultiSelectionMode(true);

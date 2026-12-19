@@ -330,13 +330,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
-  void _finishButtonDrag(int slot, Size viewport) {
-    if (_viewport != viewport || _moving != slot) return;
+  Offset? _landing(int slot, Size viewport) {
     final others = _positions.entries
         .where((e) => e.key != slot)
         .map((e) => e.value & Size(_width(e.key), _height(e.key)))
         .toList();
-    final p = _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
+    return _nearest(slot, viewport, _guide ?? _positions[slot]!, others);
+  }
+
+  void _finishButtonDrag(int slot, Size viewport) {
+    if (_viewport != viewport || _moving != slot) return;
+    final p = _landing(slot, viewport);
     setState(() {
       _guide = null;
       _moving = null;
@@ -390,7 +394,23 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       }
       if (_positions.isEmpty) _layout(viewport);
       _updateBlockedRects(_positions);
+      final moving = _moving;
+      final landing = moving == null ? null : _landing(moving, viewport);
       return Stack(key: ValueKey(viewport), children: [
+        if (moving != null && landing != null)
+          Positioned(
+              left: landing.dx,
+              top: landing.dy,
+              width: _width(moving),
+              height: _height(moving),
+              child: IgnorePointer(
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: _padActiveColor.withOpacity(.16),
+                          borderRadius:
+                              BorderRadius.circular(_width(moving) / 2),
+                          border:
+                              Border.all(color: _padActiveColor, width: 2))))),
         if (_guide != null) ...[
           Positioned(
               top: 0,

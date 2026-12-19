@@ -1319,23 +1319,56 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           builder: (context, _) => _pad.enabled && !_pad.locked
                               ? Align(
                                   alignment: Alignment.bottomCenter,
-                                  child: FilledButton.icon(
-                                      icon: const Icon(Icons.lock),
-                                      label: const Text('锁定位置'),
-                                      onPressed: () => _pad.setLocked(true)))
+                                  child: Material(
+                                      color:
+                                          Theme.of(context).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Wrap(
+                                          alignment: WrapAlignment.center,
+                                          children: [
+                                            IconButton(
+                                                tooltip: '编辑按钮与大小',
+                                                icon: const Icon(Icons.tune),
+                                                onPressed: () =>
+                                                    showSessionControls(
+                                                        context, gFFI)),
+                                            IconButton(
+                                                tooltip: '对齐辅助线',
+                                                isSelected: _pad.align,
+                                                icon:
+                                                    const Icon(Icons.grid_4x4),
+                                                onPressed: () =>
+                                                    _pad.setAlign(!_pad.align)),
+                                            IconButton(
+                                                tooltip: '重置位置',
+                                                icon: const Icon(
+                                                    Icons.restart_alt),
+                                                onPressed: () => _pad
+                                                    .resetPositions(MediaQuery
+                                                            .orientationOf(
+                                                                context) ==
+                                                        Orientation.landscape)),
+                                            FilledButton.icon(
+                                                icon: const Icon(Icons.lock),
+                                                label: const Text('锁定位置'),
+                                                onPressed: () =>
+                                                    _pad.setLocked(true))
+                                          ])))
                               : const SizedBox.shrink()),
                       Positioned.fill(
                         child: ValueListenableBuilder<int>(
                           valueListenable: _toolbarRevision,
                           builder: (context, _, __) {
                             final model = Provider.of<FfiModel>(context);
-                            if (!_toolbarSettings.floatingToolbar &&
-                                (!_showBar ||
-                                    _showGestureHelp ||
-                                    _tuckToolbar ||
-                                    (keyboardVisibilityController.isVisible &&
-                                        _showEdit) ||
-                                    model.pi.displays.isEmpty)) {
+                            if ((_pad.enabled && !_pad.locked) ||
+                                !_toolbarSettings.floatingToolbar &&
+                                    (!_showBar ||
+                                        _showGestureHelp ||
+                                        _tuckToolbar ||
+                                        (keyboardVisibilityController
+                                                .isVisible &&
+                                            _showEdit) ||
+                                        model.pi.displays.isEmpty)) {
                               _syncFloatingOverlay(null, Size.zero);
                               return const SizedBox.shrink();
                             }
