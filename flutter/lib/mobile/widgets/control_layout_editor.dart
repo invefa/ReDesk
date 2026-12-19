@@ -914,14 +914,6 @@ Future<void> _layoutEditor(
                                             200,
                                             ' ms'
                                           ),
-                                          (
-                                            'browseArc',
-                                            '扇形角度',
-                                            45,
-                                            240,
-                                            120,
-                                            '°'
-                                          )
                                         ])
                                           Padding(
                                               padding:
@@ -1017,19 +1009,30 @@ Future<void> _layoutEditor(
                                     (v) => change((p) => p.dock = v))
                               ]),
                               if (panel.axis == 'fan' ||
-                                  panel.axis == 'ring') ...[
-                                Builder(builder: (_) => previewGroup(panel)),
+                                  panel.axis == 'ring' ||
+                                  (panel.axis == 'stack' &&
+                                      const ['fan', 'ring']
+                                          .contains(style['browseShape']) &&
+                                      style['stackBrowse'] != 'off')) ...[
+                                if (panel.axis != 'stack')
+                                  Builder(builder: (_) => previewGroup(panel)),
                                 RdSection('展开范围', [
-                                  RdSwitchTile(
-                                      title: const Text('边缘融合'),
-                                      value: style['fuse'] == true,
-                                      onChanged: (v) => property('fuse', v)),
-                                  if (panel.axis == 'fan') ...[
+                                  if (panel.axis != 'stack')
+                                    RdSwitchTile(
+                                        title: const Text('边缘融合'),
+                                        value: style['fuse'] == true,
+                                        onChanged: (v) => property('fuse', v)),
+                                  if (panel.axis == 'fan' ||
+                                      (panel.axis == 'stack' &&
+                                          style['browseShape'] == 'fan')) ...[
                                     if ((style['heading'] ?? -1) >= 0 &&
                                         style['autoArc'] != true)
                                       FanAngleEditor(
                                           heading: style['heading'],
-                                          arc: style['arc'] ?? 180,
+                                          arc: style['arc'] ??
+                                              (panel.axis == 'stack'
+                                                  ? style['browseArc'] ?? 120
+                                                  : 180),
                                           onChanged: (heading, arc) =>
                                               change((p) {
                                                 p.style['heading'] = heading;
@@ -1082,7 +1085,11 @@ Future<void> _layoutEditor(
                                           ChoiceChip(
                                               label:
                                                   Text(angle.toString() + '°'),
-                                              selected: (style['arc'] ?? 180) ==
+                                              selected: (style['arc'] ??
+                                                      (panel.axis == 'stack'
+                                                          ? style['browseArc'] ??
+                                                              120
+                                                          : 180)) ==
                                                   angle,
                                               onSelected: (_) =>
                                                   property('arc', angle))
@@ -1091,7 +1098,10 @@ Future<void> _layoutEditor(
                                           '展开角度',
                                           30,
                                           360,
-                                          style['arc'] ?? 180,
+                                          style['arc'] ??
+                                              (panel.axis == 'stack'
+                                                  ? style['browseArc'] ?? 120
+                                                  : 180),
                                           (v) => property('arc', v),
                                           unit: '°')
                                     ]
@@ -1111,7 +1121,7 @@ Future<void> _layoutEditor(
                                         unit: '项'),
                                   slider('最小半径', 0, 240, style['radius'] ?? 0,
                                       (v) => property('radius', v)),
-                                  if (panel.foldable)
+                                  if (panel.foldable && panel.axis != 'stack')
                                     RdSwitchTile(
                                         title: const Text('长按滑动选择'),
                                         value: style['slide'] != false,

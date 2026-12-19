@@ -449,6 +449,69 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('stack fans open inward at corners and honor restricted headings', () {
+    const area = Rect.fromLTRB(28, 28, 372, 672);
+    for (final origin in [
+      area.topLeft,
+      area.topRight,
+      area.bottomLeft,
+      area.bottomRight
+    ]) {
+      final placement = RadialLayout.place(
+          origin: origin,
+          area: area,
+          side: 48,
+          count: 4,
+          ring: false,
+          style: const {'autoArc': true})!;
+      expect((placement.center - origin).distance, lessThan(.001));
+      expect(placement.points, hasLength(4));
+      for (final point in placement.points) {
+        expect(area.inflate(.001).contains(point), isTrue);
+      }
+    }
+    final fixed = RadialLayout.place(
+        origin: area.centerRight,
+        area: area,
+        side: 48,
+        count: 3,
+        ring: false,
+        style: const {'directions': 1, 'arc': 90})!;
+    expect(fixed.center.dx, lessThan(area.right));
+    expect(fixed.points.every((p) => p.dx > fixed.center.dx), isTrue);
+  });
+
+  testWidgets('shift spreads from the stack and retracts on cancellation',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final layout = ControlLayout()..addMouseGroup();
+    layout.panels.single
+      ..axis = 'stack'
+      ..style = {'stackEffect': 'shift'};
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final current = find.byKey(const ValueKey('mouse-left'));
+    final neighbor = find.byKey(const ValueKey('mouse-middle'));
+    final origin = tester.getCenter(current);
+    final drag = await tester.startGesture(origin);
+    await drag.moveBy(const Offset(-23, 0));
+    await tester.pump();
+    final initial =
+        (tester.getCenter(current) - tester.getCenter(neighbor)).distance;
+    await tester.pump(const Duration(milliseconds: 180));
+    expect((tester.getCenter(current) - tester.getCenter(neighbor)).distance,
+        greaterThan(initial + 10));
+    await drag.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(current), origin);
+    expect(neighbor, findsNothing);
+  });
+
   testWidgets(
       'swiping a stack changes the active key without pressing the mouse',
       (tester) async {

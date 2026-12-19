@@ -19,7 +19,79 @@ int expansionDirection(Offset position, int mask) {
   return result * 45;
 }
 
+Rect pointBounds(List<Offset> points) => points
+    .map((p) => Rect.fromPoints(p, p))
+    .reduce((a, b) => a.expandToInclude(b));
+
+Offset fitTranslation(Rect bounds, Rect area) => Offset(
+    math.max(0.0, area.left - bounds.left) -
+        math.max(0.0, bounds.right - area.right),
+    math.max(0.0, area.top - bounds.top) -
+        math.max(0.0, bounds.bottom - area.bottom));
+
 class RadialLayout {
+  static ({Offset center, List<Offset> points})? place(
+      {required Offset origin,
+      required Rect area,
+      required double side,
+      required int count,
+      required bool ring,
+      required Map<String, dynamic> style}) {
+    final heading = style['heading'] as int? ?? -1;
+    final mask = style['directions'] as int? ?? 255;
+    final position = Offset((origin.dx - area.left) / area.width,
+        (origin.dy - area.top) / area.height);
+    final preferred = expansionDirection(position, mask);
+    final corner =
+        math.min(origin.dx - area.left, area.right - origin.dx) < side &&
+            math.min(origin.dy - area.top, area.bottom - origin.dy) < side;
+    final arc = ring
+        ? 360
+        : style['autoArc'] == true
+            ? (corner ? 90 : 180)
+            : (style['arc'] as int? ?? style['browseArc'] as int? ?? 120)
+                .clamp(30, 360)
+                .toInt();
+    final headings = ring
+        ? [270]
+        : heading >= 0
+            ? [heading]
+            : [
+                for (var i = 0; i < 8; i++)
+                  if ((mask & (1 << i)) != 0) i * 45
+              ];
+    var best = double.infinity;
+    ({Offset center, List<Offset> points})? result;
+    for (final angle in headings) {
+      final layout = fit(
+          count: count,
+          side: side,
+          gap: 5,
+          viewport: area.size + Offset(side, side),
+          degrees: arc,
+          heading: angle,
+          mode: style['distribution'] ?? 'single',
+          perPage: style['perPage'] ?? 5,
+          page: 0,
+          radius: style['radius'] ?? 0);
+      if (layout == null) continue;
+      final offsets = layout.offsets;
+      final delta = fitTranslation(
+          pointBounds([origin, ...offsets.map((o) => origin + o)]), area);
+      final angleDiff = (angle - preferred).abs();
+      final score =
+          (count - offsets.length) * (area.size.longestSide * 2 + side) +
+              delta.distance +
+              math.min(angleDiff, 360 - angleDiff) * side / 360;
+      if (score >= best) continue;
+      best = score;
+      final center = origin + delta;
+      result =
+          (center: center, points: offsets.map((o) => center + o).toList());
+    }
+    return result;
+  }
+
   RadialLayout(this.offsets, this.bounds, this.pageSize);
   final List<Offset> offsets;
   final Rect bounds;

@@ -2251,6 +2251,7 @@ class _ControlDeckState extends State<_ControlDeck>
   int get count => widget.cards.length;
   Map<String, dynamic> get style => widget.style;
   bool? gestureAxis;
+  bool canceled = false;
   bool get vertical =>
       gestureAxis ??
       (style['stackAxis'] == null
@@ -2272,6 +2273,21 @@ class _ControlDeckState extends State<_ControlDeck>
   List<Offset> targets = [];
   int? lastChoice;
   double stagger = 0;
+  late final AnimationController reveal = AnimationController(vsync: this);
+  Offset shiftOrigin = Offset.zero;
+  Offset browseOrigin = Offset.zero;
+  double get pitch => widget.side + 5;
+  Rect usableArea(RenderBox box) {
+    final padding = MediaQuery.viewPaddingOf(context);
+    final ime = MediaQuery.viewInsetsOf(context);
+    final inset = widget.side / 2 + 3;
+    return Rect.fromLTRB(
+        math.max(padding.left, ime.left) + inset,
+        math.max(padding.top, ime.top) + inset,
+        box.size.width - math.max(padding.right, ime.right) - inset,
+        box.size.height - math.max(padding.bottom, ime.bottom) - inset);
+  }
+
   bool closing = false;
   Offset accumulated = Offset.zero;
   int get sign => style['stackReverse'] == true ? -1 : 1;
@@ -2291,11 +2307,15 @@ class _ControlDeckState extends State<_ControlDeck>
   @override
   void didUpdateWidget(_ControlDeck old) {
     super.didUpdateWidget(old);
-    if (old.enabled != widget.enabled ||
+    if (old.side != widget.side ||
+        old.enabled != widget.enabled ||
         old.cards.length != count ||
         List.generate(count, (i) => i)
             .any((i) => old.cards[i].id != widget.cards[i].id)) {
       dismiss();
+      reveal.reset();
+      returning.stop();
+      returningCard = false;
       motion.stop();
       motion.value = 0;
       destination = null;
@@ -2304,18 +2324,23 @@ class _ControlDeckState extends State<_ControlDeck>
     }
   }
 
+  bool disposing = false;
   void dismiss() {
     spreading.stop();
+    final wasOpen = browser != null;
     browser?.remove();
     browser?.dispose();
     browser = null;
     hover = null;
+    if (wasOpen && mounted && !disposing) setState(() {});
   }
 
   @override
   void dispose() {
+    disposing = true;
     dismiss();
     returning.dispose();
+    reveal.dispose();
     spreading.dispose();
     motion.dispose();
     super.dispose();
@@ -2328,7 +2353,19 @@ class _ControlDeckState extends State<_ControlDeck>
     if (style['stackTick'] == true) unawaited(HapticFeedback.selectionClick());
   }
 
+  void startDrag() {
+    shiftOrigin = Offset.zero;
+    if (browser != null) dismiss();
+    final partial = reveal.value;
+    interrupt();
+    if (rolling) {
+      reveal.duration = rdEffects.time(160);
+      reveal.forward(from: partial);
+    }
+  }
+
   void interrupt() {
+    reveal.reset();
     returning.stop();
     returningCard = false;
     motion.stop();
@@ -2345,6 +2382,17 @@ class _ControlDeckState extends State<_ControlDeck>
     if (browser != null) return;
     final next = at(step);
     destination = step == 0 ? null : next;
+    if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
+      final duration = rdEffects.time(150);
+      motion.animateTo(destination == null ? 0 : step.toDouble(),
+          duration: duration, curve: Curves.easeOutCubic);
+      reveal
+          .animateBack(0, duration: duration, curve: Curves.easeInOut)
+          .then((_) {
+        if (mounted) interrupt();
+      });
+      return;
+    }
     if (draw && accumulated != Offset.zero && !rdEffects.off) {
       returningCard = true;
       final extra =
@@ -2376,7 +2424,21 @@ class _ControlDeckState extends State<_ControlDeck>
       gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
     travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
     if (rolling) {
-      var steps = travel / (widget.side + 5);
+      if (motion.value == 0) {
+        final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+        final source = context.findRenderObject() as RenderBox;
+        final p = box.globalToLocal(
+            source.localToGlobal(source.size.center(Offset.zero)));
+        final area = usableArea(box);
+        final low = (vertical ? area.top : area.left) + pitch;
+        final high = (vertical ? area.bottom : area.right) - pitch;
+        final here = vertical ? p.dy : p.dx;
+        final delta = low <= high
+            ? here.clamp(low, high) - here
+            : (low + high) / 2 - here;
+        shiftOrigin = vertical ? Offset(0, delta) : Offset(delta, 0);
+      }
+      var steps = travel / pitch;
       if (style['stackLoop'] == false)
         steps = steps.clamp(-index.toDouble(), (count - 1 - index).toDouble());
       motion.value = steps;
@@ -2389,6 +2451,10 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void finish(DragEndDetails d) {
+    if (canceled) {
+      settle(0);
+      return;
+    }
     if (rolling) {
       settle(motion.value.round());
       return;
@@ -2414,16 +2480,15 @@ class _ControlDeckState extends State<_ControlDeck>
     final source = context.findRenderObject() as RenderBox;
     final p = box
         .globalToLocal(source.localToGlobal(source.size.center(Offset.zero)));
-    final safe = MediaQuery.paddingOf(context);
-    final area = Rect.fromLTRB(safe.left + 25, safe.top + 25,
-        box.size.width - safe.right - 25, box.size.height - safe.bottom - 25);
+    final area = usableArea(box);
+    if (area.isEmpty) return;
+    browseOrigin = p;
     final shape = style['browseShape'] ?? 'auto';
     final above = p.dy > area.center.dy;
     final row = shape == 'row' || (shape == 'auto' && area.width > area.height);
-    final cols = math.max(1, (area.width / 48).floor() + 1);
-    final rows = math.max(1, (area.height / 48).floor() + 1);
-    final grid = shape == 'grid';
-    browseColumns = grid
+    final cols = (area.width / pitch).floor() + 1;
+    final rows = (area.height / pitch).floor() + 1;
+    browseColumns = shape == 'grid'
         ? math.min(3, cols)
         : row
             ? cols
@@ -2432,99 +2497,114 @@ class _ControlDeckState extends State<_ControlDeck>
     first = 0;
     closing = false;
     lastChoice = null;
-    if (shape == 'ring' || shape == 'fan' || shape == 'stair')
-      capacity = math.min(count, math.min(rows, cols));
-    final arc = shape == 'ring'
-        ? 2 * math.pi
-        : (style['browseArc'] ?? 120) * math.pi / 180;
-    final steps = math.max(1, shape == 'ring' ? capacity : capacity - 1);
-    final radius =
-        math.max(60.0, 25 / math.sin(math.min(math.pi / 2, arc / (2 * steps))));
-    targets = List.generate(capacity, (i) {
-      if (shape == 'ring' || shape == 'fan')
+    if (shape == 'ring' || shape == 'fan') {
+      final placement = RadialLayout.place(
+          origin: p,
+          area: area,
+          side: widget.side,
+          count: count,
+          ring: shape == 'ring',
+          style: style);
+      if (placement == null) return;
+      browseOrigin = placement.center;
+      targets = placement.points;
+      capacity = targets.length;
+    } else {
+      if (shape == 'stair') capacity = math.min(count, math.min(rows, cols));
+      targets = List.generate(capacity, (i) {
+        final dx = shape == 'stair'
+            ? (i + 1) * pitch / 2 * (p.dx > area.center.dx ? -1 : 1)
+            : ((i % browseColumns) -
+                    (math.min(capacity, browseColumns) - 1) / 2) *
+                pitch;
         return p +
-            Offset.fromDirection(
-                (above ? -math.pi / 2 : math.pi / 2) -
-                    arc / 2 +
-                    arc * i / steps,
-                radius);
-      final dx = shape == 'stair'
-          ? (i + 1) * 24.0 * (p.dx > area.center.dx ? -1 : 1)
-          : ((i % browseColumns) -
-                  (math.min(capacity, browseColumns) - 1) / 2) *
-              48.0;
-      return p +
-          Offset(
-              dx,
-              (above ? -1 : 1) *
-                  (widget.side / 2 + 28 + (i ~/ browseColumns) * 48));
-    });
-    final bounds = targets
-        .map((v) => Rect.fromPoints(v, v))
-        .reduce((a, b) => a.expandToInclude(b));
-    final offset = Offset(
-        math.max(0.0, area.left - bounds.left) -
-            math.max(0.0, bounds.right - area.right),
-        math.max(0.0, area.top - bounds.top) -
-            math.max(0.0, bounds.bottom - area.bottom));
-    targets = targets.map((v) => v + offset).toList();
-    strip = bounds.shift(offset).inflate(24);
+            Offset(dx, (above ? -1 : 1) * (1 + i ~/ browseColumns) * pitch);
+      });
+      final bounds = pointBounds(targets);
+      final delta = fitTranslation(bounds, area);
+      targets = targets.map((v) => v + delta).toList();
+    }
+    strip = pointBounds(targets).inflate(pitch / 2);
     stagger =
         math.min(160.0, (style['browseGap'] ?? 30) * (capacity - 1) * 1.0);
     final order = List<int>.generate(capacity, (i) => i)
       ..sort((a, b) =>
-          (targets[b] - p).distance.compareTo((targets[a] - p).distance));
+          (targets[a] - p).distance.compareTo((targets[b] - p).distance));
+    final ranks = List.filled(capacity, 0);
+    for (var i = 0; i < capacity; i++) {
+      ranks[order[i]] = i;
+    }
     browser = OverlayEntry(
         builder: (ctx) => Positioned.fill(
             child: IgnorePointer(
-                child: AnimatedBuilder(
-                    animation: spreading,
-                    builder: (_, child) {
-                      final ms = closing
-                          ? style['browseClose'] ?? 200
-                          : style['browseOpen'] ?? 240;
-                      return Stack(children: [
-                        for (final i in order)
-                          Builder(builder: (_) {
-                            final rank = closing && i + first == lastChoice
-                                ? 0
-                                : order.indexOf(i);
+                child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                        animation: spreading,
+                        builder: (_, child) {
+                          final t =
+                              Curves.easeOutCubic.transform(spreading.value);
+                          final center = Offset.lerp(p, browseOrigin, t)!;
+                          final ms =
+                              math.max(1, style['browseOpen'] as int? ?? 240);
+                          final layers = <Widget>[];
+                          for (final i in order) {
+                            final id = first + i;
+                            final rank = ranks[i];
                             final local = ((spreading.value * (ms + stagger) -
                                         stagger *
                                             rank /
                                             math.max(1, capacity - 1)) /
                                     ms)
-                                .clamp(0.0, 1.0)
-                                .toDouble();
-                            final t = Curves.easeOutCubic.transform(local);
-                            final center = Offset.lerp(p, targets[i], t)!;
-                            return Positioned.fromRect(
-                                key: ValueKey(
-                                    'browse-card-' + (first + i).toString()),
+                                .clamp(0.0, 1.0);
+                            final progress =
+                                Curves.easeOutCubic.transform(local);
+                            final selected = closing &&
+                                id == lastChoice &&
+                                style['stackBrowse'] != 'run';
+                            final depth = selected
+                                ? 0.0
+                                : math.min(2, rank + 1) * (1 - progress);
+                            final path = targets[i] - p;
+                            final bend = Offset(-path.dy, path.dx) *
+                                (.24 * progress * (1 - progress));
+                            final point = p + path * progress + bend;
+                            final tile = Positioned.fromRect(
+                                key: ValueKey('browse-card-$id'),
                                 rect: Rect.fromCenter(
-                                    center: center, width: 44, height: 44),
+                                    center: point,
+                                    width: widget.side,
+                                    height: widget.side),
                                 child: Opacity(
-                                    opacity: t,
+                                    opacity:
+                                        selected || rank < 2 ? 1 : progress,
                                     child: Transform.scale(
-                                        scale: (.76 + .24 * t) *
-                                            (hover == first + i ? 1.1 : 1),
-                                        child: Material(
-                                            color: hover == first + i
-                                                ? Colors.blueGrey
-                                                : Color(widget.cards[first + i]
-                                                        .style['color'] ??
-                                                    style['color'] ??
-                                                    _padColor.value),
-                                            borderRadius:
-                                                BorderRadius.circular(11),
-                                            child: Center(
-                                                child: FittedBox(
-                                                    child: widget.face(
-                                                        widget.cards[first + i])))))));
-                          })
-                      ]);
-                    }))));
+                                        scale: hover == id ? 1.04 : 1,
+                                        child: card(id, depth,
+                                            content: true,
+                                            highlighted: hover == id))));
+                            if (selected) {
+                              layers.add(tile);
+                            } else {
+                              layers.insert(0, tile);
+                            }
+                          }
+                          final front = Positioned.fromRect(
+                              rect: Rect.fromCenter(
+                                  center: center,
+                                  width: widget.side,
+                                  height: widget.side),
+                              child: card(index, 0, content: true));
+                          layers.insert(
+                              closing &&
+                                      lastChoice != null &&
+                                      style['stackBrowse'] != 'run'
+                                  ? layers.length - 1
+                                  : layers.length,
+                              front);
+                          return Stack(children: layers);
+                        })))));
     overlay.insert(browser!);
+    setState(() {});
     spreading.duration =
         rdEffects.time((style['browseOpen'] ?? 240) + stagger.round());
     spreading.forward(from: 0);
@@ -2534,13 +2614,13 @@ class _ControlDeckState extends State<_ControlDeck>
     if (browser == null || closing) return;
     final p = (Overlay.of(context).context.findRenderObject() as RenderBox)
         .globalToLocal(d.globalPosition);
-    if (strip.height <= 48 ? p.dx < strip.left : p.dy < strip.top)
+    if (strip.height <= pitch + .01 ? p.dx < strip.left : p.dy < strip.top)
       first = math.max(0, first - 1);
-    if (strip.height <= 48 ? p.dx > strip.right : p.dy > strip.bottom)
+    if (strip.height <= pitch + .01 ? p.dx > strip.right : p.dy > strip.bottom)
       first = math.min(count - capacity, first + 1);
     hover = null;
     for (var i = 0; i < targets.length; i++) {
-      if ((targets[i] - p).distance < 24) {
+      if ((targets[i] - p).distance < pitch / 2) {
         hover = first + i;
         break;
       }
@@ -2549,6 +2629,7 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void commit(LongPressEndDetails d) {
+    if (browser == null || closing) return;
     final i = hover;
     lastChoice = i;
     closing = true;
@@ -2564,9 +2645,11 @@ class _ControlDeckState extends State<_ControlDeck>
     });
   }
 
-  Widget card(int i, double depth, {bool content = false}) {
+  Widget card(int i, double depth,
+      {bool content = false, bool highlighted = false}) {
     final key = widget.cards[i];
-    final amount = (style['stackGap'] ?? 3).toDouble() * depth;
+    final amount =
+        (style['stackGap'] ?? 3).toDouble() * depth * widget.side / 44;
     final corner = switch (style['stackCorner']) {
       'tr' => const Offset(1, -1),
       'tl' => const Offset(-1, -1),
@@ -2586,9 +2669,11 @@ class _ControlDeckState extends State<_ControlDeck>
                     100,
                 child: DecoratedBox(
                     decoration: BoxDecoration(
-                        color: Color(key.style['color'] ??
-                            style['color'] ??
-                            _padColor.value),
+                        color: Color.alphaBlend(
+                            highlighted ? Colors.white12 : Colors.transparent,
+                            Color(key.style['color'] ??
+                                style['color'] ??
+                                _padColor.value)),
                         borderRadius: BorderRadius.circular(11),
                         border: (style['border'] ?? rdEffects.frame('pad'))
                             ? Border.all(color: Colors.white24)
@@ -2599,27 +2684,31 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   Widget frame(BuildContext ctx, Widget? child) {
-    if (rolling && motion.value != 0 && !rdEffects.off) {
+    if (browser != null) return const SizedBox.expand();
+    if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
       final progress = motion.value;
       final center = progress.round();
-      final factor = (progress.abs() * 2).clamp(0.0, 1.0);
+      final t = Curves.easeOutCubic.transform(reveal.value);
       final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
       final layers = <Widget>[];
       final used = <int>{};
-      for (final step in [center, center - 1, center + 1]) {
+      for (final step in [center, center + 1, center - 1]) {
         final id = at(step);
         if (id == null || !used.add(id)) continue;
         final distance = step - progress;
-        final fade = (1.5 - distance.abs()).clamp(0.0, 1.0);
+        final depth = (step == center
+                ? 0
+                : step > center
+                    ? 1
+                    : 2) *
+            (1 - t);
+        final fade = ((1.5 - distance.abs()) * 2).clamp(0.0, 1.0);
         layers.insert(
             0,
             Transform.translate(
-                offset: axis * (distance * (widget.side + 5) * sign * factor),
+                offset: (shiftOrigin + axis * (distance * pitch * sign)) * t,
                 child: Opacity(
-                    opacity: fade * (1 - .25 * distance.abs().clamp(0.0, 1.0)),
-                    child: Transform.scale(
-                        scale: 1 - .09 * distance.abs(),
-                        child: card(id, 0, content: true)))));
+                    opacity: fade, child: card(id, depth, content: true))));
       }
       return IgnorePointer(
           child: Stack(
@@ -2643,7 +2732,7 @@ class _ControlDeckState extends State<_ControlDeck>
     final depth = math.min(count, style['stackDepth'] as int? ?? 3);
     final layers = <Widget>[];
     for (int i = depth - 1; i > 0; i--) {
-      final member = at(i * dir);
+      final member = at(rolling && i == 2 ? -1 : i * dir);
       if (member != null && !(i == 1 && t > 0)) layers.add(card(member, i - t));
     }
     Widget front = card(index, 0, content: true);
@@ -2744,42 +2833,50 @@ class _ControlDeckState extends State<_ControlDeck>
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.activate(widget.cards[index]),
           child: frame(context, null));
-    return Semantics(
-        label: '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
-        onIncrease: () => settle(1),
-        onDecrease: () => settle(-1),
-        child: ControlHold(
-            delay: widget.delay,
-            onLongPressStart: browseEnabled ? browse : null,
-            onLongPressMoveUpdate: point,
-            onLongPressEnd: commit,
-            onLongPressCancel: dismiss,
-            child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onTap: () {
-                  interrupt();
-                  widget.activate(widget.cards[index]);
-                },
-                onPanStart: both ? (_) => interrupt() : null,
-                onPanUpdate: both ? update : null,
-                onPanEnd: both ? finish : null,
-                onPanCancel: both ? () => settle(0) : null,
-                onHorizontalDragStart:
-                    !both && !vertical ? (_) => interrupt() : null,
-                onHorizontalDragUpdate: !both && !vertical ? update : null,
-                onHorizontalDragEnd: !both && !vertical ? finish : null,
-                onHorizontalDragCancel:
-                    !both && !vertical ? () => settle(0) : null,
-                onVerticalDragStart:
-                    !both && vertical ? (_) => interrupt() : null,
-                onVerticalDragUpdate: !both && vertical ? update : null,
-                onVerticalDragEnd: !both && vertical ? finish : null,
-                onVerticalDragCancel:
-                    !both && vertical ? () => settle(0) : null,
-                child: AnimatedBuilder(
-                    animation: Listenable.merge([motion, returning]),
-                    builder: frame))));
+    return Listener(
+        onPointerDown: (_) => canceled = false,
+        onPointerCancel: (_) {
+          canceled = true;
+          if (rolling && (reveal.value > 0 || reveal.isAnimating)) settle(0);
+        },
+        child: Semantics(
+            label:
+                '第' + (index + 1).toString() + '个，共' + count.toString() + '个',
+            onIncrease: () => settle(1),
+            onDecrease: () => settle(-1),
+            child: ControlHold(
+                delay: widget.delay,
+                onLongPressStart: browseEnabled ? browse : null,
+                onLongPressMoveUpdate: point,
+                onLongPressEnd: commit,
+                onLongPressCancel: dismiss,
+                child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onTap: () {
+                      interrupt();
+                      widget.activate(widget.cards[index]);
+                    },
+                    onPanStart: both ? (_) => startDrag() : null,
+                    onPanUpdate: both ? update : null,
+                    onPanEnd: both ? finish : null,
+                    onPanCancel: both ? () => settle(0) : null,
+                    onHorizontalDragStart:
+                        !both && !vertical ? (_) => startDrag() : null,
+                    onHorizontalDragUpdate: !both && !vertical ? update : null,
+                    onHorizontalDragEnd: !both && !vertical ? finish : null,
+                    onHorizontalDragCancel:
+                        !both && !vertical ? () => settle(0) : null,
+                    onVerticalDragStart:
+                        !both && vertical ? (_) => startDrag() : null,
+                    onVerticalDragUpdate: !both && vertical ? update : null,
+                    onVerticalDragEnd: !both && vertical ? finish : null,
+                    onVerticalDragCancel:
+                        !both && vertical ? () => settle(0) : null,
+                    child: AnimatedBuilder(
+                        animation:
+                            Listenable.merge([motion, returning, reveal]),
+                        builder: frame)))));
   }
 }
 
