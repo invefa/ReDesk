@@ -192,7 +192,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData.dark(),
-        home: const TouchGestureSettingsPage(section: '显示与画面')));
+        home: const TouchGestureSettingsPage(section: '画面与显示')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(Slider), findsWidgets);

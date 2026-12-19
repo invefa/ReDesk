@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/toolbar_actions.dart';
 import 'package:flutter_hbb/models/toolbar_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +13,13 @@ class _Store {
 }
 
 void main() {
+  test('mixed legacy and current toolbar ids retain order without duplicates',
+      () {
+    final ids = toolbarOrder(['更多', '控制', 'controls', 'unknown', '键盘']);
+    expect(ids.take(3), ['more', 'controls', 'keyboard']);
+    expect(ids.length, toolbarActions.length);
+    expect(toolbarOrder(ids), ids);
+  });
   test('toolbar buttons default to visible', () {
     final settings = ToolbarSettings();
     settings.load();

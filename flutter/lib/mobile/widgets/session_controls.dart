@@ -329,7 +329,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                         bottom: MediaQuery.paddingOf(context).bottom + 10),
                     children: [
                       ListTile(
-                          title: Text(keyboard ? '电脑按键' : '控制按钮',
+                          title: Text(keyboard ? '扩展键盘' : '控制键',
                               style: RdStyle.panelTitle),
                           trailing: IconButton(
                               icon: const Icon(Icons.done),
@@ -372,7 +372,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                 Navigator.pop(context);
                               }),
                         RdSwitchTile(
-                            title: const Text('显示控制按钮'),
+                            title: const Text('显示控制键'),
                             value: pad.enabled,
                             onChanged: pad.setEnabled),
                         const ListTile(
@@ -382,7 +382,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: RdSlider(
                             stacked: true,
-                            title: '控制按钮大小',
+                            title: '控制键大小',
                             unit: 'dp',
                             min: ControlPadSettings.minButtonSize.toDouble(),
                             max: ControlPadSettings.maxButtonSize.toDouble(),
@@ -407,7 +407,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                             onTap: () => pad.resetPositions(wide)),
                         ListTile(
                             leading: const Icon(Icons.keyboard),
-                            title: const Text('电脑按键与输入方式'),
+                            title: const Text('扩展键盘与输入方式'),
                             onTap: () => showSessionControls(context, ffi,
                                 keyboard: true)),
                         if (ffi != null)
@@ -420,7 +420,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                 Navigator.pop(context);
                               }),
                         ListTile(
-                            title: const Text('鼠标经过控制按钮'),
+                            title: const Text('指针经过控制键'),
                             trailing: RdSelect(
                                 value: pad.overlayBehavior,
                                 options: const {
@@ -431,11 +431,11 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                 onChanged: pad.setOverlayBehavior)),
                         if (ffi != null) ...[
                           RdSwitchTile(
-                              title: const Text('紧凑工具栏'),
+                              title: const Text('紧凑布局'),
                               value: pad.compact,
                               onChanged: pad.setCompact),
                           ListTile(
-                              title: const Text('画面自由移动'),
+                              title: const Text('自由平移'),
                               trailing: RdSelect(
                                   value: pad.freePan,
                                   options: const {
@@ -453,7 +453,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                                   const EdgeInsets.symmetric(horizontal: 16),
                               child: RdSlider(
                                   stacked: true,
-                                  title: '键盘上下留边',
+                                  title: '键盘避让余量',
                                   unit: 'dp',
                                   min: 0,
                                   max: 80,
@@ -465,7 +465,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                       const Divider(),
                       ListTile(
                           leading: const Icon(Icons.add),
-                          title: Text(keyboard ? '添加按键' : '添加控制按钮'),
+                          title: Text(keyboard ? '添加按键' : '添加控制键'),
                           onTap: () => edit()),
                       for (final e in actions.entries)
                         if (!(e.key == 4 &&

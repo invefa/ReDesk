@@ -12,11 +12,9 @@ class QualityFloat extends StatefulWidget {
   State<QualityFloat> createState() => _QualityFloatState();
 }
 
-class _QualityFloatState extends State<QualityFloat> {
+mixin class MonitorOptions {
   final pad = ControlPadSettings.instance;
-  static const labels = ['延迟', '帧率', '接收速率', '编码', '目标码率', '色度', '分辨率'];
-  Offset? drag;
-  Size? viewport;
+  final labels = ['延迟', '帧率', '接收速率', '编码', '目标码率', '色度', '分辨率'];
   Map<String, dynamic> get options =>
       pad.appearance['monitor'] is Map<String, dynamic>
           ? Map.of(pad.appearance['monitor'])
@@ -33,7 +31,7 @@ class _QualityFloatState extends State<QualityFloat> {
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
-  void settings() {
+  void settings(BuildContext context) {
     rdSheet<void>(
         context: context,
         builder: (ctx) => SafeArea(
@@ -46,14 +44,12 @@ class _QualityFloatState extends State<QualityFloat> {
                         children: [
                           Row(children: [
                             const Expanded(
-                                child: Text('质量监测', style: RdStyle.panelTitle)),
+                                child: Text('连接监测', style: RdStyle.panelTitle)),
                             CloseButton()
                           ]),
                           ListTile(
                               title: const Text('窗口边框'),
-                              trailing: RdFrameChoice('quality', onChanged: () {
-                                if (mounted) setState(() {});
-                              })),
+                              trailing: RdFrameChoice('quality')),
                           RdSwitchTile(
                               title: const Text('紧凑模式'),
                               value: compact,
@@ -90,10 +86,14 @@ class _QualityFloatState extends State<QualityFloat> {
                               child: const Text('重置当前方向的位置'))
                         ]))));
   }
+}
 
+class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
+  Offset? drag;
+  Size? viewport;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: Listenable.merge([widget.monitor, pad]),
+      listenable: Listenable.merge([widget.monitor, pad, rdEffects]),
       builder: (context, _) {
         if (!widget.monitor.show) return const SizedBox.shrink();
         final key = MediaQuery.orientationOf(context) == Orientation.landscape
@@ -149,7 +149,7 @@ class _QualityFloatState extends State<QualityFloat> {
                 height: height,
                 child: fade(GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: settings,
+                    onTap: () => settings(context),
                     onPanUpdate: locked
                         ? null
                         : (d) => setState(() {
@@ -198,7 +198,7 @@ class _QualityFloatState extends State<QualityFloat> {
                                         height: 30,
                                         child: Row(children: [
                                           const Expanded(
-                                              child: Text('质量监测',
+                                              child: Text('连接监测',
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

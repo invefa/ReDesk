@@ -228,7 +228,7 @@ Future<void> showKeyboardEditor(
                                     style: RdStyle.panelAction)),
                             const Expanded(
                                 child: Center(
-                                    child: Text('电脑键盘布局',
+                                    child: Text('扩展键盘布局',
                                         style: RdStyle.panelTitle))),
                             TextButton(
                                 onPressed: () async {
@@ -250,8 +250,8 @@ Future<void> showKeyboardEditor(
                                         value: mode,
                                         options: const {
                                           'both': '组合输入',
-                                          'ime': '仅输入法',
-                                          'panel': '仅电脑按键'
+                                          'ime': '仅系统键盘',
+                                          'panel': '仅扩展键盘'
                                         },
                                         onChanged: (v) =>
                                             refresh(() => mode = v))),

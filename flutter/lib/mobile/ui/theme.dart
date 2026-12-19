@@ -43,6 +43,15 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         onPrimary: dark ? const Color(0xff092651) : Colors.white),
     scaffoldBackgroundColor: page,
     cardColor: surface,
+    tooltipTheme: TooltipThemeData(
+        waitDuration: const Duration(milliseconds: 400),
+        showDuration: const Duration(milliseconds: 1500),
+        verticalOffset: 26,
+        preferBelow: false,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        textStyle: TextStyle(fontSize: 13, color: surface),
+        decoration: BoxDecoration(
+            color: ink.withOpacity(.94), borderRadius: RdStyle.controlRadius)),
     dividerColor: border,
     textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
     appBarTheme: theme.appBarTheme.copyWith(

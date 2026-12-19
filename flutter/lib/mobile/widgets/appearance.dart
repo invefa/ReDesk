@@ -1,20 +1,42 @@
+import '../../models/control_pad_settings.dart';
 import 'package:flutter/material.dart';
 import 'rd_ui.dart';
 import '../ui/effects.dart';
 
 class AppearancePage extends StatelessWidget {
-  const AppearancePage({super.key});
+  const AppearancePage({super.key, required this.onTheme});
+  final VoidCallback onTheme;
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('外观与动效')),
       body: ListenableBuilder(
-          listenable: rdEffects,
+          listenable:
+              Listenable.merge([rdEffects, ControlPadSettings.instance]),
           builder: (context, _) {
             Widget toggle(String key, String label) => RdSwitchTile(
                 title: Text(label),
                 value: rdEffects.enabled(key),
                 onChanged: (v) => rdEffects.set(key, v));
+            final pad = ControlPadSettings.instance;
             return ListView(children: [
+              RdSection('主题', [
+                RdTile(Icons.brightness_6_outlined, '主题模式', onTheme),
+                ListTile(
+                    leading: Icon(Icons.color_lens_outlined,
+                        size: 21, color: Theme.of(context).colorScheme.primary),
+                    title: const Text('主题色'),
+                    trailing: RdSelect(
+                        value: (pad.appearance['accent'] ?? 0).toString(),
+                        options: const {
+                          '0': '默认蓝',
+                          '4278218099': '青绿',
+                          '4284437943': '紫罗兰',
+                          '4289618944': '琥珀',
+                          '4289734520': '玫红'
+                        },
+                        onChanged: (v) => pad.updateStyle(
+                            'accent', v == '0' ? null : int.parse(v)))),
+              ]),
               RdSection('界面动效', [
                 toggle('motion', '开启动效'),
                 ListTile(

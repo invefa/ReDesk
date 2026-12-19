@@ -1,3 +1,4 @@
+import '../ui/toolbar_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/quality_float.dart';
 import '../../models/operation_preferences.dart';
@@ -790,19 +791,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ? const Color(0xff253550)
           : toolbar.iconColor;
   List<Widget> _orderedButtons(List<Widget> buttons) {
-    final order = _pad.appearance['order'];
-    if (order is! List) return buttons;
-    int rank(Widget w) {
-      final key = w.key;
-      final name = key == _chatKey
-          ? '聊天'
-          : key == _actionsKey
-              ? '更多'
-              : key is ValueKey<String>
-                  ? key.value
-                  : '旋转';
-      final i = order.indexOf(name);
-      return i < 0 ? order.length : i;
+    final order = toolbarOrder(_pad.appearance['order']);
+    int rank(Widget button) {
+      final key = button.key;
+      if (key == _chatKey) return order.indexOf('chat');
+      if (key == _actionsKey) return order.indexOf('more');
+      return order.indexOf(key is ValueKey<String> ? key.value : 'rotate');
     }
 
     return buttons..sort((a, b) => rank(a).compareTo(rank(b)));
@@ -857,9 +851,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       direction: direction,
                       children: _orderedButtons(<Widget>[
                             IconButton(
-                              key: const ValueKey('退出'),
+                              key: const ValueKey('disconnect'),
                               color: _toolbarInk(toolbar),
-                              tooltip: '断开连接',
+                              tooltip: toolbarActions['disconnect'],
                               icon: Icon(Icons.logout_rounded),
                               onPressed: () {
                                 clientClose(sessionId, gFFI);
@@ -871,9 +865,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                             kOptionHideToolbarDisplaySettings) !=
                                     'Y')
                               IconButton(
-                                key: const ValueKey('画面'),
+                                key: const ValueKey('display'),
                                 color: _toolbarInk(toolbar),
-                                tooltip: '画面设置',
+                                tooltip: toolbarActions['display'],
                                 icon: Icon(Icons.desktop_windows_outlined),
                                 onPressed: () {
                                   setState(() => _showEdit = false);
@@ -890,14 +884,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   ? [
                                       if (toolbar.showKeyboard)
                                         IconButton(
-                                            key: const ValueKey('键盘'),
-                                            tooltip: '键盘',
+                                            key: const ValueKey('keyboard'),
+                                            tooltip: toolbarActions['keyboard'],
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode)
                                         IconButton(
-                                          key: const ValueKey('控制'),
+                                          key: const ValueKey('controls'),
                                           color: _toolbarInk(toolbar),
                                           tooltip: '安卓控制',
                                           icon: const Icon(Icons.build),
@@ -909,8 +903,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   : [
                                       if (toolbar.showKeyboard)
                                         IconButton(
-                                            key: const ValueKey('键盘'),
-                                            tooltip: '键盘',
+                                            key: const ValueKey('keyboard'),
+                                            tooltip: toolbarActions['keyboard'],
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
@@ -920,11 +914,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                                       kOptionHideToolbarKeyboardSettings) !=
                                               'Y')
                                         IconButton(
-                                          key: const ValueKey('控制'),
+                                          key: const ValueKey('controls'),
                                           color: _toolbarInk(toolbar),
                                           icon: const Icon(
                                               Icons.sports_esports_outlined),
-                                          tooltip: '控制按钮',
+                                          tooltip: toolbarActions['controls'],
                                           onPressed: () async {
                                             await showSessionControls(
                                                 context, gFFI);
@@ -938,7 +932,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   if (toolbar.showChat)
                                     IconButton(
                                       key: _chatKey,
-                                      tooltip: _voiceAvailable ? '聊天与通话' : '聊天',
+                                      tooltip: _voiceAvailable
+                                          ? toolbarActions['chat']
+                                          : '聊天',
                                       color: _toolbarInk(toolbar),
                                       icon: Obx(() => Badge(
                                           isLabelVisible:
@@ -961,7 +957,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             IconButton(
                               color: _toolbarInk(toolbar),
                               key: _actionsKey,
-                              tooltip: '更多操作',
+                              tooltip: toolbarActions['more'],
                               icon: Icon(Icons.more_horiz_rounded),
                               onPressed: () {
                                 setState(() => _showEdit = false);
@@ -1057,7 +1053,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         foregroundDecoration: BoxDecoration(
             borderRadius: BorderRadius.circular(round ? 40 : 14),
             border: !rdEffects.frame(
-                    _toolbarSettings.floatingToolbar ? 'float' : 'fixed',
+                    round
+                        ? 'ball'
+                        : _toolbarSettings.floatingToolbar
+                            ? 'float'
+                            : 'fixed',
                     legacy: prefs['border'] != false)
                 ? null
                 : Border.all(

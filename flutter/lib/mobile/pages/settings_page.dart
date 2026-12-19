@@ -1,3 +1,4 @@
+import '../widgets/quality_float.dart' show MonitorOptions;
 import '../widgets/appearance.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../../models/operation_preferences.dart';
@@ -28,7 +29,6 @@ import '../../consts.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../widgets/deploy_dialog.dart';
-import '../../models/shortcut_model.dart';
 import '../widgets/dialog.dart';
 import 'home_page.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
@@ -326,38 +326,24 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           builder: (context, _) => ListView(children: [
                 if (!incomingOnly)
                   RdSection('远程控制', [
-                    RdTile(Icons.desktop_windows_outlined, '显示与画面',
-                        () => remote('显示与画面')),
+                    RdTile(Icons.desktop_windows_outlined, '画面与显示',
+                        () => remote('画面与显示')),
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
                     RdTile(Icons.keyboard_outlined, '键盘与输入',
                         () => showKeyboardEditor(context, pad)),
-                    RdTile(Icons.gamepad_outlined, '控制按钮',
+                    RdTile(Icons.gamepad_outlined, '控制键',
                         () => showSessionControls(context, null),
                         value: pad.enabled ? '开启' : '关闭'),
                     RdTile(Icons.view_week_outlined, '工具栏', () => remote('工具栏'),
                         value: pad.compact ? '紧凑' : '标准'),
+                    RdTile(Icons.monitor_heart_outlined,'连接监测',()=>MonitorOptions().settings(context)),
                     RdTile(Icons.tune, '进阶手势', () => remote('进阶手势'))
                   ]),
                 RdSection('应用', [
-                  ListTile(
-                      leading: Icon(Icons.color_lens_outlined,
-                          size: 21,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: const Text('主题色'),
-                      trailing: RdSelect(
-                          value: (pad.appearance['accent'] ?? 0).toString(),
-                          options: const {
-                            '0': '默认蓝',
-                            '4278218099': '青绿',
-                            '4284437943': '紫罗兰',
-                            '4289618944': '琥珀',
-                            '4289734520': '玫红'
-                          },
-                          onChanged: (v) => pad.updateStyle(
-                              'accent', v == '0' ? null : int.parse(v)))),
-                  RdTile(Icons.animation, '外观与动效', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppearancePage()))),
-                  RdTile(Icons.palette_outlined, '外观与语言', () => open('外观与语言')),
+                  RdTile(Icons.animation, '外观与动效', () => Navigator.push(context, MaterialPageRoute(builder: (_) => AppearancePage(onTheme:()=>showThemeSettings(gFFI.dialogManager))))),
+                  RdTile(Icons.translate, '语言', () => showLanguageSettings(gFFI.dialogManager)),
+                  if(!bind.isDisableSettings()) RdTile(Icons.keyboard_command_key,'键盘快捷键',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const MobileKeyboardShortcutsPage()))),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
                   if (kDebugMode)
                     RdTile(
@@ -398,7 +384,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         context: context,
                         builder: (ctx) => AlertDialog(
                                 title: const Text('导入操作配置？'),
-                                content: const Text('将覆盖全局控制按钮、键盘布局、手势与工具栏设置。'),
+                                content: const Text('将覆盖全局控制键、键盘布局、手势与工具栏设置。'),
                                 actions: [
                                   TextButton(
                                       onPressed: () => Navigator.pop(ctx),
@@ -1043,45 +1029,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                           _enableWebrtc = newValue;
                         });
                       },
-              ),
-          ]),
-        if (show('外观与语言'))
-          SettingsSection(tiles: [
-            SettingsTile(
-                title: Text(translate('Language')),
-                leading: Icon(Icons.translate),
-                onPressed: (context) {
-                  showLanguageSettings(gFFI.dialogManager);
-                }),
-            SettingsTile(
-              title: Text(translate(
-                  Theme.of(context).brightness == Brightness.light
-                      ? 'Light Theme'
-                      : 'Dark Theme')),
-              leading: Icon(Theme.of(context).brightness == Brightness.light
-                  ? Icons.dark_mode
-                  : Icons.light_mode),
-              onPressed: (context) {
-                showThemeSettings(gFFI.dialogManager);
-              },
-            ),
-            if (!disabledSettings)
-              SettingsTile.navigation(
-                leading: Icon(Icons.keyboard_outlined),
-                title: Text(translate('Keyboard shortcuts')),
-                description: Text(ShortcutModel.isEnabled()
-                    ? translate('On')
-                    : translate('Off')),
-                trailing: Icon(Icons.arrow_forward_ios),
-                onPressed: (context) {
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const MobileKeyboardShortcutsPage(),
-                      )).then((_) {
-                    if (mounted) setState(() {});
-                  });
-                },
               ),
           ]),
         if (show('第三方服务') && !bind.isDisableAccount())

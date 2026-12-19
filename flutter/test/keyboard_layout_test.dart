@@ -91,9 +91,9 @@ void main() {
     }
 
     await tap(find.text('open'));
-    final title = tester.getTopLeft(find.text('电脑键盘布局'));
+    final title = tester.getTopLeft(find.text('扩展键盘布局'));
     await tap(find.text('编程'));
-    expect(tester.getTopLeft(find.text('电脑键盘布局')), title);
+    expect(tester.getTopLeft(find.text('扩展键盘布局')), title);
     await tap(find.byTooltip('预览布局'));
     await tap(find.text('横屏预览'));
     await tap(find.text('关闭预览'));

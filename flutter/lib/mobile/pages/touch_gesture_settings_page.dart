@@ -1,3 +1,4 @@
+import '../ui/toolbar_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
@@ -102,20 +103,14 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
   }
 
   Future<void> _orderToolbar(ControlPadSettings pad) async {
-    const defaults = ['退出', '画面', '键盘', '控制', '聊天', '旋转', '更多'];
-    final items = {
-      ...(pad.appearance['order'] as List? ?? [])
-          .whereType<String>()
-          .where(defaults.contains),
-      ...defaults
-    }.toList();
+    final items = toolbarOrder(pad.appearance['order']);
     final save = await rdSheet<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
             builder: (ctx, refresh) =>
                 Column(mainAxisSize: MainAxisSize.min, children: [
                   ListTile(
-                      title: const Text('工具栏排序'),
+                      title: const Text('工具栏按钮排序'),
                       trailing: TextButton(
                           onPressed: () => Navigator.pop(ctx, true),
                           child: const Text('保存'))),
@@ -129,7 +124,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         for (final name in items)
                           ListTile(
                               key: ValueKey(name),
-                              title: Text(name),
+                              title: Text(toolbarActions[name]!),
                               trailing: ReorderableDragStartListener(
                                   index: items.indexOf(name),
                                   child: const Icon(Icons.drag_handle)))
@@ -248,12 +243,12 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
       ),
       body: RdSettingsList(
         sections: [
-          if (widget.section == '显示与画面')
+          if (widget.section == '画面与显示')
             SettingsSection(tiles: [
               SettingsTile(
-                  title: const Text('键盘上下留边'),
+                  title: const Text('键盘避让余量'),
                   trailing: RdSlider(
-                      title: '键盘上下留边',
+                      title: '键盘避让余量',
                       unit: 'dp',
                       min: 0,
                       max: 80,
@@ -263,14 +258,14 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         if (mounted) setState(() {});
                       })),
               SettingsTile(
-                  title: const Text('画面自由移动'),
+                  title: const Text('自由平移'),
                   value: Text(const {
                     'keyboard': '键盘展开时',
                     'always': '始终开启',
                     'off': '关闭'
                   }[controlPad.freePan]!),
                   onPressed: (_) => _choose<String>(
-                      title: '画面自由移动',
+                      title: '自由平移',
                       current: controlPad.freePan,
                       choices: const [
                         _GestureChoice('keyboard', '键盘展开时'),
@@ -282,7 +277,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
           if (widget.section == '工具栏')
             SettingsSection(tiles: [
               SettingsTile.switchTile(
-                  title: const Text('紧凑工具栏'),
+                  title: const Text('紧凑布局'),
                   initialValue: controlPad.compact,
                   onToggle: (v) async {
                     await controlPad.setCompact(v);
@@ -401,7 +396,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 ),
               ],
             ),
-          if (widget.section == null || widget.section == '显示与画面')
+          if (widget.section == null || widget.section == '画面与显示')
             SettingsSection(
               title: Text(translateGesture('Canvas gestures')),
               tiles: [
@@ -473,14 +468,14 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 SettingsTile.switchTile(
                   initialValue: toolbar.snapToEdge,
                   title: const Text('自动靠边'),
-                  description: const Text('松手后，悬浮工具栏和悬浮球贴近最近的屏幕边缘'),
+                  description: const Text('松手后，悬浮工具栏和工具球贴近最近的屏幕边缘'),
                   onToggle: (value) async {
                     await toolbar.setSnapToEdge(value);
                     if (mounted) setState(() {});
                   },
                 ),
                 SettingsTile(
-                    title: const Text('工具栏排序'),
+                    title: const Text('工具栏按钮排序'),
                     onPressed: (_) => _orderToolbar(controlPad)),
                 if (toolbar.floatingToolbar)
                   SettingsTile(
@@ -496,23 +491,27 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                             await controlPad.updateStyle('axis', v);
                             if (mounted) setState(() {});
                           })),
-                for (final entry
-                    in const {'fixed': '固定工具栏边框', 'float': '悬浮工具栏边框'}.entries)
+                for (final entry in const {
+                  'fixed': '固定工具栏边框',
+                  'float': '悬浮工具栏边框',
+                  'ball': '工具球边框'
+                }.entries)
                   SettingsTile(
                       title: Text(entry.value),
                       trailing: RdFrameChoice(entry.key,
                           legacy: controlPad.appearance['border'] != false,
                           onChanged: () async {
                         if (controlPad.appearance['border'] == false) {
-                          final other =
-                              entry.key == 'fixed' ? 'float' : 'fixed';
-                          if (rdEffects.mode(other) == 'auto')
-                            rdEffects.set(other, false);
+                          for (final other in ['fixed', 'float', 'ball']) {
+                            if (other != entry.key &&
+                                rdEffects.mode(other) == 'auto')
+                              rdEffects.set(other, false);
+                          }
                           await controlPad.updateStyle('border', null);
                           if (mounted) setState(() {});
                         }
                       })),
-                for (final e in const {'fade': '鼠标经过时淡化'}.entries)
+                for (final e in const {'fade': '指针经过时淡化'}.entries)
                   SettingsTile.switchTile(
                       title: Text(e.value),
                       initialValue: controlPad.appearance[e.key] != false,
@@ -588,14 +587,14 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         })),
               ],
             ),
-          if (widget.section == null || widget.section == '控制按钮')
+          if (widget.section == null || widget.section == '控制键')
             SettingsSection(tiles: [
               SettingsTile(
-                  title: const Text('管理控制按钮'),
+                  title: const Text('管理控制键'),
                   value: Text('共 ${controlPad.slots.length} 个绑定'),
                   onPressed: (_) => showSessionControls(context, null))
             ]),
-          if (widget.section == null || widget.section == '显示与画面')
+          if (widget.section == null || widget.section == '画面与显示')
             SettingsSection(
               title: Text(translateGesture('Pointer following')),
               tiles: [
@@ -807,10 +806,10 @@ class RemotePreferencesPage extends StatelessWidget {
                     children: [
                       for (final group in const [
                         [
-                          ('显示与画面', Icons.desktop_windows_outlined),
+                          ('画面与显示', Icons.desktop_windows_outlined),
                           ('鼠标与触控', Icons.mouse_outlined),
                           ('键盘与输入', Icons.keyboard_outlined),
-                          ('控制按钮', Icons.gamepad_outlined),
+                          ('控制键', Icons.gamepad_outlined),
                           ('工具栏', Icons.view_week_outlined)
                         ],
                         [('进阶手势', Icons.tune), ('恢复默认', Icons.restore)]
@@ -837,9 +836,9 @@ class RemotePreferencesPage extends StatelessWidget {
                                                   switch (entry.$1) {
                                                     '工具栏' =>
                                                       pad.compact ? '紧凑' : '标准',
-                                                    '控制按钮' =>
+                                                    '控制键' =>
                                                       pad.enabled ? '开启' : '关闭',
-                                                    '显示与画面' =>
+                                                    '画面与显示' =>
                                                       '留边 ${pad.keyboardMargin} dp',
                                                     _ => ''
                                                   },
