@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../ui/cursor_fade.dart';
 import '../ui/pad_icons.dart';
@@ -6,7 +7,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../common/widgets/remote_input.dart' show padMouseHeld;
-import '../../common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -206,19 +206,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           }
           _dragLocked = _held.containsKey(-1);
         }, command: 'dragLock');
-      case 'chat':
-        return _PadAction(
-            Icons.chat,
-            'Chat',
-            () => widget.ffi.shortcutModel
-                .onTriggered(kShortcutActionToggleChat));
-      case 'resetCanvas':
-        return _PadAction(
-            Icons.fit_screen,
-            'Reset canvas',
-            () => widget.ffi.shortcutModel
-                .onTriggered(kShortcutActionResetCanvas));
       default:
+        final sessionAction = sessionActions[command];
+        if (sessionAction != null) {
+          return _PadAction(sessionAction.icon, sessionAction.label,
+              () => widget.ffi.shortcutModel.onTriggered(sessionAction.id));
+        }
         return _PadAction(
             Icons.keyboard, command, () => _input.sendPadKey(command));
     }
@@ -522,7 +515,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             decoration: BoxDecoration(
                 color: _padColor,
                 borderRadius: BorderRadius.circular(_width(3) / 2),
-                border: Border.all(color: rdEffects.frame('pad')?Colors.white24:Colors.transparent)),
+                border: Border.all(
+                    color: rdEffects.frame('pad')
+                        ? Colors.white24
+                        : Colors.transparent)),
             child: Column(children: [
               for (final direction in [1, -1]) ...[
                 if (direction == -1)
@@ -593,7 +589,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 : _padColor,
         shape: BoxShape.circle,
         border: Border.all(
-          color: !rdEffects.frame('pad')?Colors.transparent:active ? _padActiveColor : Colors.white24,
+          color: !rdEffects.frame('pad')
+              ? Colors.transparent
+              : active
+                  ? _padActiveColor
+                  : Colors.white24,
           width: sustained ? 3 : 1,
         ),
       ),

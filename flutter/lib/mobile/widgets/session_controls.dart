@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pad_keys.dart';
 import '../../models/operation_preferences.dart';
@@ -15,7 +16,7 @@ import 'dart:async';
 part 'keyboard_editor.dart';
 part 'keyboard_rows.dart';
 
-const _labels = {
+final _labels = {
   'left': '左键',
   'middle': '中键',
   'right': '右键',
@@ -25,8 +26,7 @@ const _labels = {
   'scrollDown': '向下滚动',
   'scrollRight': '向右滚动',
   'scrollLeft': '向左滚动',
-  'resetCanvas': '重置画面',
-  'chat': '聊天'
+  for (final entry in sessionActions.entries) entry.key: entry.value.label
 };
 
 Future<String?> _chooseAction(BuildContext context,
@@ -197,22 +197,75 @@ Future<String?> _chooseAction(BuildContext context,
                                                     label: Text(k),
                                                     onPressed: () => pick(k))
                                           ]),
-                                        Wrap(spacing: 6, children: [
-                                          for (final e in _labels.entries)
-                                            if ((!keyboard ||
-                                                    e.key != 'dragLock') &&
-                                                (category == 0 ||
-                                                    category ==
-                                                        (['chat', 'resetCanvas']
-                                                                .contains(e.key)
-                                                            ? 3
-                                                            : 1)) &&
-                                                (matches(e.value) ||
-                                                    matches(e.key)))
-                                              ActionChip(
-                                                  label: Text(e.value),
-                                                  onPressed: () => pick(e.key))
-                                        ]),
+                                        if (category == 0 || category == 1)
+                                          Wrap(spacing: 6, children: [
+                                            for (final e in _labels.entries)
+                                              if ((!keyboard ||
+                                                      e.key != 'dragLock') &&
+                                                  (!sessionActions
+                                                          .containsKey(e.key) ||
+                                                      category == 0 &&
+                                                          [
+                                                            'chat',
+                                                            'resetCanvas'
+                                                          ].contains(e.key)) &&
+                                                  (matches(e.value) ||
+                                                      matches(e.key)))
+                                                ActionChip(
+                                                    label: Text(e.value),
+                                                    onPressed: () =>
+                                                        pick(e.key))
+                                          ]),
+                                        if (category == 3 ||
+                                            category == 0 && query.isNotEmpty)
+                                          for (final group in [
+                                            '画面',
+                                            '显示器',
+                                            '会话',
+                                            '工具栏'
+                                          ])
+                                            Builder(builder: (ctx) {
+                                              final actions = sessionActions
+                                                  .entries
+                                                  .where((e) =>
+                                                      e.value.group == group &&
+                                                      (category == 3 ||
+                                                          ![
+                                                            'chat',
+                                                            'resetCanvas'
+                                                          ].contains(e.key)) &&
+                                                      (matches(e.value.label) ||
+                                                          matches(group) ||
+                                                          matches(e.value.id)));
+                                              if (actions.isEmpty)
+                                                return const SizedBox.shrink();
+                                              return Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .only(
+                                                                top: 12,
+                                                                bottom: 4),
+                                                        child: Text(group,
+                                                            style: Theme.of(ctx)
+                                                                .textTheme
+                                                                .labelSmall)),
+                                                    Wrap(spacing: 6, children: [
+                                                      for (final e in actions)
+                                                        ActionChip(
+                                                            avatar: Icon(
+                                                                e.value.icon,
+                                                                size: 16),
+                                                            label: Text(
+                                                                e.value.label),
+                                                            onPressed: () =>
+                                                                pick(e.key))
+                                                    ])
+                                                  ]);
+                                            }),
                                         if (category == 0 || category == 2) ...[
                                           const ListTile(
                                               title: Text('组合键'),

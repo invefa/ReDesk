@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/models/session_actions.dart';
 import '../ui/toolbar_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/quality_float.dart';
@@ -272,6 +273,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         // Mobile has no DesktopTabController, so tab-switch shortcuts will
         // log a no-handler debug line if a user binds one.
         registerSessionShortcutActions(gFFI);
+        gFFI.shortcutModel.register(kShortcutActionToggleToolbar, () {
+          if (!mounted) return;
+          _updateToolbar(() {
+            _showBar = !_showBar || _tuckToolbar || _showGestureHelp;
+            _tuckToolbar = false;
+            _showGestureHelp = false;
+          });
+        });
         _registerMobileChatShortcut();
         registerToolbarShortcuts(context, widget.id, gFFI);
       }
@@ -1901,12 +1910,6 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
       case '输入法':
         widget.onIme();
         break;
-      case 'resetCanvas':
-        gFFI.shortcutModel.onTriggered(kShortcutActionResetCanvas);
-        break;
-      case 'chat':
-        gFFI.shortcutModel.onTriggered(kShortcutActionToggleChat);
-        break;
       case 'doubleClick':
         input.tap(MouseButtons.left);
         input.tap(MouseButtons.left);
@@ -1920,7 +1923,12 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
         input.scroll(0, x: key == 'scrollLeft' ? -1 : 1);
         break;
       default:
-        input.sendPadKey(key);
+        final sessionAction = sessionActions[key];
+        if (sessionAction != null) {
+          gFFI.shortcutModel.onTriggered(sessionAction.id);
+        } else {
+          input.sendPadKey(key);
+        }
     }
     for (final k in once) {
       if (!held.containsValue(k)) modifier(k, false);
@@ -1956,7 +1964,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           } else {
             if (item['repeat'] == true &&
                 ControlPadSettings.validCommand(key) &&
-                !['chat', 'resetCanvas'].contains(key)) {
+                !sessionActions.containsKey(key)) {
               timers[id] = Timer(const Duration(milliseconds: 380), () {
                 repeated.add(id);
                 action(key, data, slot);

@@ -1,3 +1,7 @@
+import '../widgets/rd_ui.dart';
+import '../widgets/session_controls.dart';
+import '../../models/control_pad_settings.dart';
+import '../../models/platform_model.dart';
 // flutter/lib/mobile/pages/mobile_keyboard_shortcuts_page.dart
 //
 // Mobile shell for the Keyboard Shortcuts configuration page. Mirrors
@@ -40,7 +44,7 @@ class _MobileKeyboardShortcutsPageState
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(translate('Keyboard shortcuts')),
+        title: const Text('外接键盘快捷键'),
         actions: [
           IconButton(
             tooltip: translate('Reset to defaults'),
@@ -79,8 +83,7 @@ class _PhysicalKeyboardHintBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline,
-              size: 18, color: theme.colorScheme.primary),
+          Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -92,4 +95,30 @@ class _PhysicalKeyboardHintBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> showKeyboardInputSettings(BuildContext context) async {
+  await rdSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const ListTile(title: Text('键盘与输入', style: RdStyle.panelTitle)),
+            ListTile(
+                leading: const Icon(Icons.keyboard_outlined),
+                title: const Text('扩展键盘与输入方式'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    showKeyboardEditor(ctx, ControlPadSettings.instance)),
+            if (!bind.isDisableSettings())
+              ListTile(
+                  leading: const Icon(Icons.keyboard_command_key),
+                  title: const Text('外接键盘快捷键'),
+                  subtitle: const Text('用蓝牙或 USB 键盘操作远控会话'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                      ctx,
+                      MaterialPageRoute(
+                          builder: (_) => const MobileKeyboardShortcutsPage())))
+          ])));
 }

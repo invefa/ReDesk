@@ -1,3 +1,4 @@
+import 'mobile_keyboard_shortcuts_page.dart';
 import '../widgets/quality_float.dart' show MonitorOptions;
 import '../widgets/appearance.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -31,7 +32,6 @@ import '../../models/platform_model.dart';
 import '../widgets/deploy_dialog.dart';
 import '../widgets/dialog.dart';
 import 'home_page.dart';
-import 'mobile_keyboard_shortcuts_page.dart';
 import 'scan_page.dart';
 import 'touch_gesture_settings_page.dart';
 
@@ -331,7 +331,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
                     RdTile(Icons.keyboard_outlined, '键盘与输入',
-                        () => showKeyboardEditor(context, pad)),
+                        () => showKeyboardInputSettings(context)),
                     RdTile(Icons.gamepad_outlined, '控制键',
                         () => showSessionControls(context, null),
                         value: pad.enabled ? '开启' : '关闭'),
@@ -343,7 +343,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 RdSection('应用', [
                   RdTile(Icons.animation, '外观与动效', () => Navigator.push(context, MaterialPageRoute(builder: (_) => AppearancePage(onTheme:()=>showThemeSettings(gFFI.dialogManager))))),
                   RdTile(Icons.translate, '语言', () => showLanguageSettings(gFFI.dialogManager)),
-                  if(!bind.isDisableSettings()) RdTile(Icons.keyboard_command_key,'键盘快捷键',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const MobileKeyboardShortcutsPage()))),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
                   if (kDebugMode)
                     RdTile(

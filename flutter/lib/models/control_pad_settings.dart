@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/models/session_actions.dart';
 import 'pad_keys.dart';
 import 'dart:convert';
 import 'dart:ui' show Offset, Size;
@@ -283,7 +284,7 @@ class ControlPadSettings extends ChangeNotifier {
 
   static bool validCommand(String value) =>
       kPadCommands.contains(value) ||
-      const ['chat', 'resetCanvas'].contains(value) ||
+      sessionActions.containsKey(value) ||
       padKeyCatalog.contains(
           value.replaceFirst(RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)+'), '')) ||
       RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*F(1[3-9]|2[0-4])$')

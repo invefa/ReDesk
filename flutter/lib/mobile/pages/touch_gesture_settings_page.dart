@@ -1,3 +1,4 @@
+import 'mobile_keyboard_shortcuts_page.dart';
 import '../ui/toolbar_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/rd_ui.dart';
@@ -850,7 +851,7 @@ class RemotePreferencesPage extends StatelessWidget {
                                             ]),
                                         onTap: () {
                                           if (entry.$1 == '键盘与输入') {
-                                            showKeyboardEditor(context, pad);
+                                            showKeyboardInputSettings(context);
                                           } else {
                                             Navigator.push(
                                                 context,

@@ -5,6 +5,13 @@ import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  test('session actions survive pad validation and share keyboard labels', () {
+    expect(
+        ControlPadSettings.validCommand('session:switch_display_next'), isTrue);
+    expect(ControlPadSettings.validCommand('session:unknown'), isFalse);
+    expect(panelKey('session:switch_display_next')['label'], '下一台显示器');
+    expect(panelKey('resetCanvas')['label'], '重置画面');
+  });
   test('punctuation chords and keypad retain their distinct mappings', () {
     expect(decodePadKey('Ctrl++').name, 'VK_PLUS');
     expect(decodePadKey('Ctrl++').modifiers, containsAll(['Ctrl', 'Shift']));
