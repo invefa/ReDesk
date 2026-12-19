@@ -145,12 +145,13 @@ void main() {
     await drag.moveBy(origin - tester.getCenter(handle));
     await tester.pump();
     expect(outline, findsOneWidget);
-    final contact = tester.getCenter(handle);
-    expect(contact.dx, lessThan(origin.dx - 35));
-    await drag.moveBy(const Offset(8, 20));
+    expect(tester.getCenter(handle).dx, closeTo(origin.dx, 1));
+    await drag.moveBy(const Offset(70, 20));
     await tester.pump();
-    expect(tester.getCenter(handle).dx, closeTo(contact.dx, .1));
-    expect(tester.getCenter(handle).dy, closeTo(contact.dy + 20, .1));
+    expect(tester.getCenter(handle).dx, closeTo(origin.dx + 70, 1));
+    expect(tester.getCenter(handle).dy, closeTo(origin.dy + 20, 1));
+    await drag.moveBy(const Offset(-70, -20));
+    await tester.pump();
     expect(tester.getCenter(fixed), origin);
     await drag.up();
     await tester.pumpAndSettle();
