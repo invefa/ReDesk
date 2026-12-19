@@ -82,6 +82,52 @@ class ControlPanel {
       };
 }
 
+enum LayoutPreset {
+  minimal('极简', '环形工具栏'),
+  mouse('鼠标操作', '工具栏、鼠标三键和滚轮'),
+  office('办公', '工具栏、鼠标三键和编辑快捷键'),
+  leftHand('左手操作', '左侧扇形快捷键和鼠标三键'),
+  rightHand('右手操作', '右侧扇形快捷键和鼠标三键');
+
+  const LayoutPreset(this.title, this.description);
+  final String title, description;
+  ControlLayout create() {
+    final layout = ControlLayout.standard();
+    final toolbar = layout.panels.single;
+    switch (this) {
+      case minimal:
+        toolbar
+          ..axis = 'ring'
+          ..visible = false;
+        break;
+      case mouse:
+        layout.addMouseGroup();
+        layout.keys.add(ControlKey(layout.nextId, 'wheel',
+            portrait: const Offset(0, .5), landscape: const Offset(0, .5)));
+        break;
+      case office:
+        layout
+          ..addMouseGroup()
+          ..addEditingStack();
+        break;
+      case leftHand:
+      case rightHand:
+        final x = this == leftHand ? 0.0 : 1.0;
+        toolbar
+          ..axis = 'fan'
+          ..visible = false
+          ..portrait = Offset(x, .55)
+          ..landscape = Offset(x, .48);
+        layout.addMouseGroup();
+        layout.panels.last
+          ..portrait = Offset(x, .86)
+          ..landscape = Offset(x, .9);
+        break;
+    }
+    return layout;
+  }
+}
+
 class ControlLayout {
   ControlLayout({List<ControlKey>? keys, List<ControlPanel>? panels})
       : keys = keys ?? [],

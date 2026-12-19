@@ -95,6 +95,8 @@ void main() {
                     onPressed: () => showSessionControls(ctx, null),
                     child: const Text('open'))))));
     Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }
@@ -323,6 +325,8 @@ void main() {
                     onPressed: () => editControlKey(ctx, pad, 0),
                     child: const Text('edit'))))));
     Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }
@@ -415,6 +419,8 @@ void main() {
                     onPressed: () => showSessionControls(ctx, null),
                     child: const Text('open'))))));
     Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }

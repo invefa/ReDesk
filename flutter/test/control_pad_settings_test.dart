@@ -11,6 +11,20 @@ class _Store {
 
 void main() {
   test(
+      'built-in layouts are editable copies with independent orientation defaults',
+      () {
+    for (final preset in LayoutPreset.values) {
+      final layout = preset.create().copy();
+      expect(layout.panels.first.name, '工具栏');
+      layout.panels.first.keys.clear();
+      expect(preset.create().panels.first.keys, isNotEmpty);
+    }
+    expect(LayoutPreset.leftHand.create().panels.first.portrait!.dx, 0);
+    expect(LayoutPreset.rightHand.create().panels.first.landscape!.dx, 1);
+    expect(LayoutPreset.mouse.create().keys.single.command, 'wheel');
+  });
+
+  test(
       'saved layouts survive reload and remain independent of edits and deletion',
       () async {
     final store = _Store();

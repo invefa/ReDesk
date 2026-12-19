@@ -504,7 +504,7 @@ Future<void> _layoutEditor(
                                           }))
                               ]),
                             if (tab == 2 && panel == null)
-                              RdSection('布局预设', [
+                              RdSection('添加组件', [
                                 RdTile(
                                     Icons.layers_outlined,
                                     '添加堆叠编辑键',
@@ -525,6 +525,23 @@ Future<void> _layoutEditor(
                                     '添加鼠标控制键',
                                     () => pad
                                         .saveLayout(layout.copy()..addMouse())),
+                              ]),
+                            if (tab == 2 && panel == null)
+                              RdSection('替换完整布局', [
+                                for (final preset in LayoutPreset.values)
+                                  ListTile(
+                                      title: Text(preset.title),
+                                      subtitle: Text(preset.description),
+                                      trailing: const Icon(Icons.chevron_right,
+                                          size: 18),
+                                      onTap: () async {
+                                        if (await _confirmLayout(
+                                            ctx,
+                                            '应用「' + preset.title + '」？',
+                                            '当前键组和独立控制键将被替换。'))
+                                          await pad.saveLayout(preset.create(),
+                                              reset: true);
+                                      }),
                                 RdTile(Icons.restore, '恢复默认布局',
                                     () => restoreControlLayout(ctx, pad)),
                                 RdTile(Icons.clear_all, '清空布局', () async {
