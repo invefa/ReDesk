@@ -112,7 +112,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           rect == null ? null : '${rect.width.round()} × ${rect.height.round()}'
         ];
         final rows = [
-          for (int i = 0; i < labels.length; i++)
+          for (final i in const [0, 1, 2, 4, 3, 5, 6])
             if (mask & (1 << i) != 0) i
         ];
         return LayoutBuilder(builder: (context, box) {
@@ -123,10 +123,27 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           }
           if (size.width < 48 || size.height < 48)
             return const SizedBox.shrink();
-          final width = (size.width - 16).clamp(32.0, compact ? 126.0 : 164.0);
-          final height =
-              (compact ? 8.0 + rows.length * 15 : 34.0 + rows.length * 21)
-                  .clamp(32.0, size.height - 16);
+          final split = rows.indexWhere((i) => i == 3 || i == 5 || i == 6);
+          final gap = split > 0 ? (compact ? 3.0 : 6.0) : 0.0;
+          final simple = rows.every((i) => i < 2);
+          final preferred =
+              compact ? (simple ? 86.0 : 126.0) : (simple ? 114.0 : 164.0);
+          final width = (size.width - 16).clamp(32.0, preferred);
+          final fullHeight =
+              (compact ? 10.0 : 36.0) + rows.length * (compact ? 15 : 20) + gap;
+          final height = fullHeight.clamp(32.0, size.height - 16);
+          final metrics = ListView(
+              primary: false,
+              physics: height >= fullHeight
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              padding: EdgeInsets.symmetric(vertical: compact ? 5 : 0),
+              children: [
+                for (final i in rows) ...[
+                  if (split > 0 && i == rows[split]) SizedBox(height: gap),
+                  metric(i, values[i])
+                ]
+              ]);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
           double fraction(int i, double fallback) =>
@@ -143,7 +160,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                 height: height,
                 child: fade(GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => settings(context),
+                    onDoubleTap: () => settings(context),
                     onPanUpdate: locked
                         ? null
                         : (d) => setState(() {
@@ -176,17 +193,9 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                     : Colors.transparent)),
                         child: Padding(
                             padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 6 : 9),
+                                horizontal: compact ? 7 : 10),
                             child: compact
-                                ? ListView(
-                                    primary: false,
-                                    itemExtent: 15,
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 4),
-                                    children: [
-                                        for (final i in rows)
-                                          metric(i, values[i])
-                                      ])
+                                ? metrics
                                 : Column(children: [
                                     SizedBox(
                                         height: 30,
@@ -208,17 +217,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                               size: 15,
                                               color: Colors.white70)
                                         ])),
-                                    Expanded(
-                                        child: ListView(
-                                            padding: EdgeInsets.zero,
-                                            physics: height >=
-                                                    34 + rows.length * 21
-                                                ? const NeverScrollableScrollPhysics()
-                                                : null,
-                                            children: [
-                                          for (final i in rows)
-                                            metric(i, values[i])
-                                        ]))
+                                    Expanded(child: metrics)
                                   ]))))))
           ]);
         });
@@ -269,34 +268,37 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
         fontSize: compact ? 10 : 12,
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    final muted = TextStyle(fontSize: compact ? 10 : 11, color: Colors.white70);
-    final numeric = [0, 1, 2, 4].contains(i);
+    final label = compact
+        ? const ['延迟', '帧率', '速率', '编码', '码率', '色度', '分辨率'][i]
+        : labels[i];
+    final suffix = i == 4 && unit.isEmpty && n != null ? 'kb' : unit;
     return SizedBox(
-        height: compact ? 15 : 21,
+        height: compact ? 15 : 20,
         child: Row(children: [
           Expanded(
               flex: 4,
               child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(labels[i], style: muted))),
+                  alignment: Alignment.centerRight,
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: compact ? 10 : 12,
+                          color: const Color(0xffa6afbd))))),
+          SizedBox(width: compact ? 7 : 10),
           Expanded(
-              flex: numeric ? 3 : 6,
+              flex: 6,
               child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment:
-                      numeric ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Text(number, style: digits))),
-          if (numeric)
-            Expanded(
-                flex: 3,
-                child: Padding(
-                    padding: const EdgeInsets.only(left: 3),
-                    child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(i == 4 && unit.isEmpty ? 'kb' : unit,
-                            style: muted))))
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(
+                      TextSpan(text: number, style: digits, children: [
+                    if (suffix.isNotEmpty && number != '—')
+                      TextSpan(
+                          text: ' $suffix',
+                          style: TextStyle(
+                              fontSize: compact ? 9 : 11,
+                              color: const Color(0xff929ca9)))
+                  ]))))
         ]));
   }
 }
