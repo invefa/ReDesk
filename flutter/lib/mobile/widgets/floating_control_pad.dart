@@ -85,7 +85,119 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   final _sustained = <int>{};
   final _timers = <int, Timer>{};
   int? _moving;
-  Offset? _guide;
+  double? _guideX, _guideY;
+  Offset? _dragOrigin;
+  final _groupRects = <int, Rect>{};
+  final _fixedGroups = <int, Rect>{};
+  List<Rect> _obstacles = const [];
+  Rect? _groupLanding;
+  void _clearGuides() {
+    _guideX = _guideY = null;
+    _dragOrigin = null;
+    _groupLanding = null;
+    _obstacles = const [];
+    _fixedGroups.clear();
+  }
+
+  double _option(String name, double fallback) {
+    final value = _settings.appearance[name];
+    return value is num ? value.toDouble().clamp(0, 32) : fallback;
+  }
+
+  double? _alignAxis(double position, double length, double edge,
+      bool horizontal, double? previous) {
+    final threshold = _option('snapDistance', 6);
+    if (previous != null && (previous - position).abs() <= threshold + 4)
+      return previous;
+    final candidates = <double>{};
+    if (_settings.appearance['edges'] != false)
+      candidates.addAll([
+        edge,
+        (horizontal ? _viewport!.width : _viewport!.height) - length - edge
+      ]);
+    final intervals = <(double, double)>[];
+    for (final rect in _obstacles) {
+      final start = horizontal ? rect.left : rect.top;
+      final end = horizontal ? rect.right : rect.bottom;
+      candidates.addAll([start, end - length, (start + end - length) / 2]);
+      intervals.add((start, end));
+    }
+    if (_settings.appearance['equalSpacing'] != false) {
+      intervals.sort((a, b) => a.$1.compareTo(b.$1));
+      for (var i = 1; i < intervals.length; i++) {
+        final a = intervals[i - 1], b = intervals[i];
+        final gap = b.$1 - a.$2;
+        if (gap <= 0) continue;
+        candidates.addAll(
+            [a.$1 - gap - length, b.$2 + gap, (a.$2 + b.$1 - length) / 2]);
+      }
+    }
+    double? best;
+    for (final candidate in candidates) {
+      final distance = (candidate - position).abs();
+      if (distance <= threshold &&
+          (best == null || distance < (best - position).abs()))
+        best = candidate;
+    }
+    return best;
+  }
+
+  Offset? _resolveDrop(Rect rect, double margin, {bool edgeSnap = false}) {
+    final size = rect.size;
+    final area = (Offset.zero & _viewport!).deflate(margin);
+    final threshold = _option('spacing', 4);
+    _guideX = _alignAxis(rect.left, size.width, margin, true, _guideX);
+    _guideY = _alignAxis(rect.top, size.height, margin, false, _guideY);
+    var target = rect.topLeft;
+    if (_settings.appearance['magnet'] != false)
+      target = Offset(_guideX ?? rect.left, _guideY ?? rect.top);
+    if (edgeSnap)
+      target = area.topLeft +
+          _snap(target - area.topLeft,
+              Offset(area.width - size.width, area.height - size.height));
+    final free = nearestOverlayPosition(target, size, area,
+        _obstacles.map((r) => r.inflate(threshold)).toList());
+    if (free == null || (free - target).distance > size.shortestSide * 1.5)
+      return _dragOrigin;
+    return free;
+  }
+
+  void _beginMove(int id, Offset origin) {
+    _clearGuides();
+    _dragOrigin = origin;
+    _fixedGroups.addAll(_groupRects);
+    _fixedGroups.remove(id);
+    _obstacles = [
+      for (final entry in _groupRects.entries)
+        if (entry.key != id) entry.value,
+      for (final entry in _positions.entries)
+        if (entry.key != id)
+          entry.value & Size(_width(entry.key), _height(entry.key))
+    ];
+  }
+
+  void _moveGroup(int id, Offset origin, Offset delta,
+      Offset Function(Offset) limit, bool snap) {
+    if (_moving != null || (_drag.isNotEmpty && !_drag.containsKey(id))) return;
+    final rect = _groupRects[id];
+    if (rect == null) return;
+    if (!_drag.containsKey(id)) _beginMove(id, rect.topLeft);
+    final next = limit((_drag[id] ?? origin) + delta);
+    final moved = rect.shift(next - (_drag[id] ?? origin));
+    final landing = _resolveDrop(moved, 4, edgeSnap: snap) ?? rect.topLeft;
+    setState(() {
+      _drag[id] = next;
+      _groupLanding = landing & rect.size;
+    });
+  }
+
+  Offset _groupDrop(int id, Offset origin) {
+    final current = _drag[id] ?? origin;
+    final rect = _groupRects[id];
+    if (rect == null || _groupLanding == null) return current;
+    return current + (_groupLanding!.topLeft - rect.topLeft);
+  }
+
   bool get _wide => MediaQuery.orientationOf(context) == Orientation.landscape;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -244,7 +356,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _anchors.removeWhere((id, _) => _settings.layout.panel(id) == null);
     _drag.clear();
     _moving = null;
-    _guide = null;
+    _clearGuides();
     _releaseAll();
     _clearBlockedRects();
     _positions.clear();
@@ -468,43 +580,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   void _move(int slot, Size viewport, Offset delta) {
-    if (_viewport != viewport || !_positions.containsKey(slot)) return;
+    if (_viewport != viewport ||
+        !_positions.containsKey(slot) ||
+        _drag.isNotEmpty ||
+        (_moving != null && _moving != slot)) return;
+    if (_moving == null) _beginMove(slot, _positions[slot]!);
     setState(() {
       _moving = slot;
-      final p =
-          _positions[slot] = _limit(slot, viewport, _positions[slot]! + delta);
-      _guide = null;
-      if (!_settings.align) return;
-      var x = p.dx;
-      var y = p.dy;
-      for (final entry in _positions.entries) {
-        if (entry.key == slot) continue;
-        if ((entry.value.dx - p.dx).abs() < 5) x = entry.value.dx;
-        if ((entry.value.dy - p.dy).abs() < 5) y = entry.value.dy;
-      }
-      _guide = Offset(x, y);
+      _positions[slot] = _limit(slot, viewport, _positions[slot]! + delta);
     });
   }
 
-  Offset? _landing(int slot, Size viewport) {
-    final others = _positions.entries
-        .where((e) => e.key != slot)
-        .map((e) => e.value & Size(_width(e.key), _height(e.key)))
-        .toList();
-    return _nearest(slot, viewport, _guide ?? _positions[slot]!,
-        [...others, ..._panelBounds]);
-  }
+  Offset? _landing(int slot, Size viewport) => _resolveDrop(
+      _positions[slot]! & Size(_width(slot), _height(slot)), _padMargin,
+      edgeSnap: _settings.flag(slot, 'snap', false));
 
   void _finishButtonDrag(int slot, Size viewport) {
     if (_viewport != viewport || _moving != slot) return;
-    if (_settings.flag(slot, 'snap', false)) {
-      final p = _positions[slot]!;
-      final extent = _extent(slot, viewport);
-      _guide = _snap(p - const Offset(10, 10), extent) + const Offset(10, 10);
-    }
     final p = _landing(slot, viewport);
     setState(() {
-      _guide = null;
+      _clearGuides();
       _moving = null;
       if (p == null) {
         _positions.clear();
@@ -525,7 +620,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (mounted)
       setState(() {
         _positions.clear();
-        _guide = null;
+        _clearGuides();
         _moving = null;
       });
   }
@@ -571,7 +666,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           if (mounted)
             setState(() {
               _positions.clear();
-              _guide = null;
+              _clearGuides();
               _moving = null;
             });
         },
@@ -603,19 +698,25 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _drag.clear();
         _releaseAll();
         _moving = null;
-        _guide = null;
+        _clearGuides();
         _viewport = viewport;
         _positions.clear();
       }
 
+      _groupRects.clear();
       final panels = <Widget>[];
       final bounds = <Rect>[];
       for (final panel in _settings.layout.panels) {
-        if (panel.foldable || _open(panel) || !_settings.locked)
+        if (panel.foldable || _open(panel) || !_settings.locked) {
+          final first = bounds.length;
           panels.add(_panel(panel, viewport, bounds));
+          if (bounds.length > first)
+            _groupRects[panel.id] =
+                bounds.skip(first).reduce((a, b) => a.expandToInclude(b));
+        }
       }
       _panelBounds = bounds;
-      if (_moving == null) {
+      if (_moving == null && _drag.isEmpty) {
         _positions.clear();
         _layout(viewport);
       }
@@ -639,21 +740,32 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                               BorderRadius.circular(_width(moving) / 2),
                           border:
                               Border.all(color: _padActiveColor, width: 2))))),
-        if (_guide != null) ...[
-          Positioned(
-              top: 0,
-              bottom: 0,
-              left: _guide!.dx,
-              width: 1,
-              child: const IgnorePointer(
-                  child: ColoredBox(color: _padActiveColor))),
-          Positioned(
-              left: 0,
-              right: 0,
-              top: _guide!.dy,
-              height: 1,
-              child: const IgnorePointer(
-                  child: ColoredBox(color: _padActiveColor)))
+        if (_drag.isNotEmpty && _groupLanding != null)
+          Positioned.fromRect(
+              rect: _groupLanding!,
+              child: IgnorePointer(
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border:
+                              Border.all(color: _padActiveColor, width: 2))))),
+        if (_settings.align && (_moving != null || _drag.isNotEmpty)) ...[
+          if (_guideX != null)
+            Positioned(
+                top: 0,
+                bottom: 0,
+                left: _guideX!,
+                width: 1,
+                child: const IgnorePointer(
+                    child: ColoredBox(color: _padActiveColor))),
+          if (_guideY != null)
+            Positioned(
+                left: 0,
+                right: 0,
+                top: _guideY!,
+                height: 1,
+                child: const IgnorePointer(
+                    child: ColoredBox(color: _padActiveColor)))
         ],
         for (final slot in _positions.keys)
           Positioned(
@@ -750,13 +862,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         Offset(p.dx.clamp(min.dx, max.dx), p.dy.clamp(min.dy, max.dy));
     final resting = _drag[group.id] ?? desired;
     var point = limit(resting);
-    if (bounds.isNotEmpty && !_drag.containsKey(group.id)) {
+    if (bounds.isNotEmpty && _drag.isEmpty) {
       final origin = footprint.topLeft + const Offset(4, 4);
       final free = nearestOverlayPosition(point + origin, footprint.size,
           (Offset.zero & viewport).deflate(4), bounds);
       if (free != null) point = limit(free - origin);
     }
     final fused = !expanded && style['fuse'] == true;
+    final frozen = _fixedGroups[group.id];
+    if (frozen != null)
+      point = frozen.topLeft - footprint.topLeft - const Offset(4, 4);
     final center = fused
         ? Offset(
             point.dx == 0
@@ -900,13 +1015,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       style['slide'] == false &&
                       _settings.defaultMovable))))
         handle = GestureDetector(
-            onPanUpdate: (d) => setState(() =>
-                _drag[group.id] = limit((_drag[group.id] ?? point) + d.delta)),
-            onPanCancel: () => setState(() => _drag.remove(group.id)),
+            onPanUpdate: (d) =>
+                _moveGroup(group.id, point, d.delta, limit, group.snap),
+            onPanCancel: () => setState(() {
+                  _drag.remove(group.id);
+                  _clearGuides();
+                }),
             onPanEnd: (_) {
-              final current = _drag[group.id] ?? point;
-              final dest =
-                  group.snap ? min + _snap(current - min, max - min) : current;
+              final dest = limit(_groupDrop(group.id, point));
               _settings.position(
                   group.id,
                   _wide,
@@ -1133,7 +1249,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final point = limit(_drag[panel.id] ??
         (bar && anchor == null ? handleOrigin - shift : start));
     var rect = (point + const Offset(4, 4)) & displaySize;
-    if (bounds.any(rect.overlaps) && !_drag.containsKey(panel.id)) {
+    if (bounds.any(rect.overlaps) && _drag.isEmpty) {
       final options = [
         for (final other in bounds) ...[
           Offset(rect.left, other.top - height - 6),
@@ -1154,6 +1270,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         }
       }
     }
+    rect = _fixedGroups[panel.id] ?? rect;
     // A collapsed control uses only the handle for docking.
     if (!expanded) {
       keys.clear();
@@ -1207,8 +1324,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                     dimension: side,
                                     child: IconButton(
                                         padding: EdgeInsets.zero,
-                                        tooltip: (expanded ? '收起' : '展开') +
-                                            panel.name,
+                                        tooltip: _settings
+                                                    .appearance['holdLabels'] !=
+                                                true
+                                            ? null
+                                            : (expanded ? '收起' : '展开') +
+                                                panel.name,
                                         icon: Icon(
                                             expanded
                                                 ? Icons.expand_more
@@ -1262,14 +1383,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             ]))))));
     if (movable)
       body = GestureDetector(
-          onPanUpdate: (e) => setState(() => _drag[panel.id] =
-              limit((_drag[panel.id] ?? dragOrigin) + e.delta)),
-          onPanCancel: () => setState(() => _drag.remove(panel.id)),
+          onPanUpdate: (e) =>
+              _moveGroup(panel.id, dragOrigin, e.delta, limit, panel.snap),
+          onPanCancel: () => setState(() {
+                _drag.remove(panel.id);
+                _clearGuides();
+              }),
           onPanEnd: (_) {
-            final current = _drag[panel.id] ?? dragOrigin;
+            final current = limit(_groupDrop(panel.id, dragOrigin));
             final range = bar ? handleExtent : extent;
             final handle = current + shift;
-            final dest = panel.snap ? _snap(handle, range) : handle;
+            final dest = handle;
             _settings.position(
                 panel.id,
                 _wide,
@@ -1441,7 +1565,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final command = _settings.commandAt(slot);
     final action = _actionFor(command, ctx, slot);
     final pressed = _pressed.containsValue(slot);
-    final sustained = _sustained.any((id) => _pressed[id] == slot);
+    final sustained = _settings.appearance['holdFeedback'] != false &&
+        _sustained.any((id) => _pressed[id] == slot);
     final active = pressed || (action.command == 'dragLock' && _dragLocked);
     final style = _settings.styleFor(slot);
     final icon = padIcons[style['icon']];
@@ -1519,11 +1644,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPointerUp: (e) => _up(e.pointer),
           onPointerCancel: (e) => _up(e.pointer),
           child: AnimatedScale(
-              scale: sustained
-                  ? 1.05
-                  : pressed
-                      ? 0.88
-                      : 1,
+              scale: _settings.appearance['pressFeedback'] == false
+                  ? 1
+                  : sustained
+                      ? 1.05
+                      : pressed
+                          ? 0.88
+                          : 1,
               duration: rdEffects.time(110),
               child: content));
     } else if (action.scrollDirection != null) {
@@ -1546,8 +1673,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       );
     }
     if (command == 'conversation' && widget.unread) child = Badge(child: child);
+    final name =
+        label is String && label.isNotEmpty ? label : action.semanticsLabel;
+    final showLabel = _settings.appearance['holdLabels'] == true &&
+        movementConflict(command, style) == null;
     return Tooltip(
-        message: action.semanticsLabel,
+        message: name,
+        triggerMode: showLabel
+            ? TooltipTriggerMode.longPress
+            : TooltipTriggerMode.manual,
         child: Semantics(button: true, child: child));
   }
 }

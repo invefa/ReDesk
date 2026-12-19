@@ -390,10 +390,10 @@ Future<void> _layoutEditor(
                               ]),
                               if (panel == null)
                                 RdSection('位置', [
-                                  RdSwitchTile(
-                                      title: const Text('对齐辅助线与吸附'),
-                                      value: pad.align,
-                                      onChanged: pad.setAlign),
+                                  RdTile(Icons.align_horizontal_center, '对齐与吸附',
+                                      () => _layoutOptions(ctx, pad, false)),
+                                  RdTile(Icons.touch_app_outlined, '操作反馈',
+                                      () => _layoutOptions(ctx, pad, true)),
                                   RdTile(
                                       Icons.restart_alt,
                                       wide ? '重置横屏位置' : '重置竖屏位置',
@@ -835,4 +835,52 @@ Future<void> _layoutEditor(
                           ]))
                     ]));
               })));
+}
+
+Future<void> _layoutOptions(
+    BuildContext context, ControlPadSettings pad, bool feedback) async {
+  await rdSheet<void>(
+      context: context,
+      builder: (ctx) => ListenableBuilder(
+          listenable: pad,
+          builder: (ctx, _) {
+            Widget toggle(String key, String label, bool fallback) =>
+                RdSwitchTile(
+                    title: Text(label),
+                    value: pad.appearance[key] ?? fallback,
+                    onChanged: (v) => pad.updateStyle(key, v));
+            Widget distance(String key, String label, int fallback) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: RdSlider(
+                    stacked: true,
+                    title: label,
+                    min: 0,
+                    max: 20,
+                    unit: 'dp',
+                    value: (pad.appearance[key] ?? fallback).toDouble(),
+                    onChanged: (v) => pad.updateStyle(key, v.round())));
+            return SafeArea(
+                top: false,
+                child: ListView(shrinkWrap: true, children: [
+                  ListTile(
+                      title: Text(feedback ? '操作反馈' : '对齐与吸附',
+                          style: RdStyle.panelTitle),
+                      trailing: const CloseButton()),
+                  if (feedback) ...[
+                    toggle('pressFeedback', '按下反馈', true),
+                    toggle('holdFeedback', '长按状态反馈', true),
+                    toggle('holdLabels', '长按显示名称', false)
+                  ] else ...[
+                    RdSwitchTile(
+                        title: const Text('显示对齐辅助线'),
+                        value: pad.align,
+                        onChanged: pad.setAlign),
+                    toggle('magnet', '自动吸附', true),
+                    toggle('equalSpacing', '等间距对齐', true),
+                    toggle('edges', '屏幕边缘吸附', true),
+                    distance('snapDistance', '吸附距离', 6),
+                    distance('spacing', '最小组件间距', 4)
+                  ]
+                ]));
+          }));
 }

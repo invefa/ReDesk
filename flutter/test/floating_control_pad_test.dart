@@ -119,6 +119,42 @@ void main() {
   });
 
   testWidgets(
+      'dragging a folded group over a fixed mouse key leaves that key in place',
+      (tester) async {
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..visible = false
+      ..landscape = const Offset(.2, .5);
+    layout.keys.add(ControlKey(layout.nextId, 'left',
+        style: {'movable': false}, landscape: const Offset(.6, .5)));
+    final settings = ControlPadSettings()..layout = layout;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final fixed = find.byKey(const ValueKey('mouse-left'));
+    final origin = tester.getCenter(fixed);
+    final handle = find.byIcon(Icons.widgets_outlined);
+    final drag = await tester.startGesture(tester.getCenter(handle));
+    await drag.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await drag.moveBy(origin - tester.getCenter(handle));
+    await tester.pump();
+    expect(tester.getCenter(fixed), origin);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(fixed), origin);
+    expect((tester.getCenter(handle) - origin).distance, greaterThan(35));
+    final hold = await tester.startGesture(origin);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text('Left click'), findsNothing);
+    await hold.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
       'mouse pairs share the right edge in portrait and split in landscape',
       (tester) async {
     tester.view.devicePixelRatio = 1;
