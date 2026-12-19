@@ -213,25 +213,19 @@ Future<void> showKeyboardEditor(
                       Row(children: [
                         TextButton(
                             onPressed: () => Navigator.pop(context),
-                            child: const Text('取消',
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500))),
+                            child:
+                                const Text('取消', style: RdStyle.panelAction)),
                         const Expanded(
                             child: Center(
-                                child: Text('电脑键盘布局',
-                                    style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w600)))),
+                                child:
+                                    Text('电脑键盘布局', style: RdStyle.panelTitle))),
                         TextButton(
                             onPressed: () async {
                               await pad.saveLayouts(data);
                               await pad.setKeyboardMode(mode);
                               if (context.mounted) Navigator.pop(context);
                             },
-                            child: const Text('保存',
-                                style: TextStyle(
-                                    fontSize: 14, fontWeight: FontWeight.w500)))
+                            child: const Text('保存', style: RdStyle.panelAction))
                       ]),
                       Flexible(
                           child: ListView(

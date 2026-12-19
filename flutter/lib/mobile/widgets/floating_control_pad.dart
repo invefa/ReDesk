@@ -430,11 +430,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final canvas = widget.ffi.canvasModel;
     final padding = MediaQuery.paddingOf(context);
     return CursorFade(
-      changes: Listenable.merge([cursor,canvas]),
-      opacity: _settings.fadeOpacity,
-      radius: _settings.fadeRadius,
-      position: () => cursor.getCursorViewportPosition(canvas.x, canvas.y + canvas.getAdjustY()) + Offset(padding.left,padding.top),
-      child: child);
+        changes: Listenable.merge([cursor, canvas]),
+        opacity: _settings.fadeOpacity,
+        radius: _settings.fadeRadius,
+        position: () =>
+            cursor.getCursorViewportPosition(
+                canvas.x, canvas.y + canvas.getAdjustY()) +
+            Offset(padding.left, padding.top),
+        child: child);
   }
 
   void _resetWheel(PointerEvent event) {
@@ -511,9 +514,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                   width: 16 * _factor(3),
                                   height: 30 * _factor(3),
                                   decoration: BoxDecoration(
-                                      color: Colors.white70,
+                                      color: _wheelPointer == null
+                                          ? const Color(0xff98caff)
+                                          : _padActiveColor,
                                       borderRadius: BorderRadius.circular(
-                                          8 * _factor(3))))))),
+                                          8 * _factor(3))),
+                                  child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        for (final offset in [-1, 0, 1])
+                                          Padding(
+                                              padding: EdgeInsets.only(
+                                                  top: offset == -1
+                                                      ? 0
+                                                      : 2 * _factor(3)),
+                                              child: Container(
+                                                  height: 1.4 * _factor(3),
+                                                  width: 8 * _factor(3),
+                                                  color: _padColor))
+                                      ]))))),
                 Listener(
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (_) => _startScrolling(direction),
@@ -569,7 +589,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   ? CustomPaint(
                       key: ValueKey('mouse-$command'),
                       size: Size(22 * _factor(slot), 24 * _factor(slot)),
-                      painter: _MouseButtonIcon(command))
+                      painter: _MouseButtonIcon(command,
+                          active ? _padActiveColor : const Color(0xff98caff)))
                   : action.icon == Icons.keyboard
                       ? Padding(
                           padding: const EdgeInsets.all(4),
@@ -625,7 +646,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 }
 
 class _MouseButtonIcon extends CustomPainter {
-  const _MouseButtonIcon(this.button);
+  const _MouseButtonIcon(this.button, this.highlight);
+  final Color highlight;
   final String button;
 
   @override
@@ -637,38 +659,30 @@ class _MouseButtonIcon extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.55
       ..strokeCap = StrokeCap.round;
-    final fill = Paint()..color = const Color(0xffa6d4ff);
     final shell = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(3, 1.4, 16, 21.2), const Radius.circular(7.4));
+        const Rect.fromLTWH(2.5, 1.3, 17, 21.4), const Radius.circular(7.5));
+    final fill = Paint()..color = highlight;
+    canvas.save();
+    canvas.clipRRect(shell);
     if (button == 'middle') {
       canvas.drawRRect(
-          RRect.fromRectAndRadius(const Rect.fromLTWH(8.8, 3.5, 4.4, 7),
-              const Radius.circular(2.2)),
+          RRect.fromRectAndRadius(const Rect.fromLTWH(8.6, 3.2, 4.8, 8),
+              const Radius.circular(2.4)),
           fill);
     } else {
-      canvas.save();
-      if (button == 'right') {
-        canvas.translate(22, 0);
-        canvas.scale(-1, 1);
-      }
-      final cap = Path()
-        ..moveTo(4.7, 10.1)
-        ..lineTo(4.7, 8.8)
-        ..quadraticBezierTo(4.7, 3.4, 10.1, 3.05)
-        ..lineTo(10.1, 10.1)
-        ..close();
-      canvas.drawPath(cap, fill);
-      canvas.restore();
-      canvas.drawLine(const Offset(11, 2), const Offset(11, 11.8), stroke);
+      canvas.drawRect(
+          Rect.fromLTWH(button == 'left' ? 2.5 : 11.9, 1.3, 7.6, 10.4), fill);
+      canvas.drawLine(const Offset(11, 1.4), const Offset(11, 11.7), stroke);
     }
-    canvas.drawLine(const Offset(3.2, 11.9), const Offset(18.8, 11.9), stroke);
+    canvas.restore();
+    canvas.drawLine(const Offset(2.6, 12.4), const Offset(19.4, 12.4), stroke);
     canvas.drawRRect(shell, stroke);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_MouseButtonIcon oldDelegate) =>
-      button != oldDelegate.button;
+      button != oldDelegate.button || highlight != oldDelegate.highlight;
 }
 
 class _PadAction {

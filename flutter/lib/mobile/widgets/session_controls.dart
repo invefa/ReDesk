@@ -204,7 +204,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                     children: [
                       ListTile(
                           title: Text(keyboard ? '电脑按键' : '控制按钮',
-                              style: Theme.of(context).textTheme.titleLarge),
+                              style: RdStyle.panelTitle),
                           trailing: IconButton(
                               icon: const Icon(Icons.done),
                               onPressed: () => Navigator.pop(context))),
@@ -419,7 +419,7 @@ Future<void> _editAppearance(
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('取消')),
-                    const Expanded(child: Center(child: Text('外观与大小'))),
+                    const Expanded(child: Center(child: Text('外观与大小',style: RdStyle.panelTitle))),
                     TextButton(
                         onPressed: mode == 1 && icon == null ||
                                 mode == 2 && label.trim().isEmpty

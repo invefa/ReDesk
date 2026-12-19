@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 class RdStyle {
+  static const panelTitle =
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+  static const panelAction =
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w500);
   static const menuRadius = BorderRadius.all(Radius.circular(11));
   static const controlRadius = BorderRadius.all(Radius.circular(8));
   static const dialogRadius = BorderRadius.all(Radius.circular(16));

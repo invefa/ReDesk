@@ -851,7 +851,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             IconButton(
                               key: const ValueKey('退出'),
                               color: _toolbarInk(toolbar),
-                              icon: Icon(Icons.clear),
+                              tooltip: '断开连接',
+                              icon: Icon(Icons.logout_rounded),
                               onPressed: () {
                                 clientClose(sessionId, gFFI);
                               },
@@ -864,7 +865,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               IconButton(
                                 key: const ValueKey('画面'),
                                 color: _toolbarInk(toolbar),
-                                icon: Icon(Icons.tv),
+                                tooltip: '画面设置',
+                                icon: Icon(Icons.desktop_windows_outlined),
                                 onPressed: () {
                                   setState(() => _showEdit = false);
                                   showOptions(
@@ -882,7 +884,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                         IconButton(
                                             key: const ValueKey('键盘'),
                                             color: _toolbarInk(toolbar),
-                                            icon: Icon(Icons.keyboard),
+                                            icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode)
                                         IconButton(
@@ -899,7 +901,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                         IconButton(
                                             key: const ValueKey('键盘'),
                                             color: _toolbarInk(toolbar),
-                                            icon: Icon(Icons.keyboard),
+                                            icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
                                       if (toolbar.showInputMode &&
                                           bind.mainGetBuildinOption(
@@ -947,7 +949,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             IconButton(
                               color: _toolbarInk(toolbar),
                               key: _actionsKey,
-                              icon: Icon(Icons.more_vert),
+                              tooltip: '更多操作',
+                              icon: Icon(Icons.more_horiz_rounded),
                               onPressed: () {
                                 setState(() => _showEdit = false);
                                 showActions(widget.id);

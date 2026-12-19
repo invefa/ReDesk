@@ -244,7 +244,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           final header = Row(children: [
                             Expanded(
                                 child: Text('添加设备',
-                                    style: theme.textTheme.titleMedium)),
+                                    style: RdStyle.panelTitle)),
                             CloseButton(onPressed: () => Navigator.pop(ctx))
                           ]);
                           final entry = Row(children: [
