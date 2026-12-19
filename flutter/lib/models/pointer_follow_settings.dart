@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
@@ -53,8 +54,19 @@ Offset clampCanvasOffsetToViewport({
   );
 }
 
+// The parent already subtracts docked panels. An IME may also have resized
+// the scaffold, so intersect the two limits instead of adding both insets.
+Size mobileChatSpace(Size paddedBounds, double screenHeight, double imeHeight,
+    EdgeInsets safeArea, EdgeInsets panel) {
+  final visibleHeight =
+      screenHeight - imeHeight - safeArea.vertical - panel.vertical;
+  return Size(
+      paddedBounds.width, visibleHeight.clamp(0.0, paddedBounds.height));
+}
+
 class SessionOverlayState {
   static final SessionOverlayState instance = SessionOverlayState();
+  final keyboardPanel = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
   Rect? toolbarRect;
   Rect? chatRect;
   Size screenSize = Size.zero;

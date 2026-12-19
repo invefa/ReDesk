@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'dart:ui';
 
 import 'package:flutter_hbb/models/pointer_follow_settings.dart';
@@ -10,6 +11,29 @@ class _Store {
 }
 
 void main() {
+  test('chat respects docked panels with and without scaffold IME resizing',
+      () {
+    const safe = EdgeInsets.only(top: 24, bottom: 16);
+    const dock = EdgeInsets.only(bottom: 48);
+    for (final height in [712.0, 432.0]) {
+      expect(mobileChatSpace(Size(360, height), 800, 280, safe, dock),
+          const Size(360, 432));
+    }
+    expect(mobileChatSpace(const Size(360, 712), 800, 0, safe, dock),
+        const Size(360, 712));
+    expect(mobileChatSpace(const Size(360, 760), 800, 0, safe, EdgeInsets.zero),
+        const Size(360, 760));
+    expect(
+        mobileChatSpace(const Size(696, 320), 360, 180, safe,
+            const EdgeInsets.only(left: 64)),
+        const Size(696, 140));
+    expect(
+        mobileChatSpace(const Size(696, 280), 360, 300, safe,
+                const EdgeInsets.only(top: 40))
+            .height,
+        0);
+  });
+
   test('edge inset defaults to sixty dp plus the pointer margin and restores',
       () async {
     final store = _Store();

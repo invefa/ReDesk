@@ -123,7 +123,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final _panelKey = GlobalKey<_KeyHelpToolsState>();
   final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
   void _panelChanged(EdgeInsets height) {
-    if (mounted) _panelHeight.value = height;
+    if (!mounted) return;
+    _panelHeight.value = height;
+    SessionOverlayState.instance.keyboardPanel.value = height;
   }
 
   void _restoreImmersive() {
@@ -313,6 +315,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _timer?.cancel();
     _pad.panMode = false;
     _panelHeight.dispose();
+    SessionOverlayState.instance.keyboardPanel.value = EdgeInsets.zero;
     SessionOverlayState.instance.updateToolbar(null, Size.zero);
     _togglePanel.dispose();
     _toolbarRevision.dispose();
