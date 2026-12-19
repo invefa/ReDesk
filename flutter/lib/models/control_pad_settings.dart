@@ -160,7 +160,30 @@ class ControlLayout {
   ControlKey key(int id) => allKeys.firstWhere((k) => k.id == id);
   ControlPanel? owner(int id) =>
       panels.where((p) => p.keys.any((k) => k.id == id)).firstOrNull;
-  Map<String, dynamic> toJson() => {'keys': keys, 'panels': panels};
+  final List<int> _order = [];
+  bool get hasCustomOrder => _order.isNotEmpty;
+  List<int> get componentIds {
+    final remaining = {...panels.map((p) => p.id), ...keys.map((k) => k.id)};
+    return [
+      for (final id in _order)
+        if (remaining.remove(id)) id,
+      ...remaining
+    ];
+  }
+
+  void reorderComponent(int from, int to) {
+    final ids = componentIds;
+    ids.insert(to > from ? to - 1 : to, ids.removeAt(from));
+    _order
+      ..clear()
+      ..addAll(ids);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'keys': keys,
+        'panels': panels,
+        if (_order.isNotEmpty) 'order': componentIds
+      };
   ControlLayout copy() => decode(jsonEncode(this));
   static ControlLayout standard({bool mouse = false}) {
     final layout = ControlLayout();
@@ -502,6 +525,9 @@ class ControlLayout {
             : !layoutCommands.containsKey(k.command) &&
                 !ControlPadSettings.validCommand(k.command))
           throw const FormatException();
+      }
+      if (data['order'] != null) {
+        result._order.addAll((data['order'] as List).cast<int>());
       }
       return result;
     } on TypeError {

@@ -10,6 +10,17 @@ class _Store {
 }
 
 void main() {
+  test('mixed component order survives a layout copy and excludes members', () {
+    final layout = ControlLayout.standard(mouse: true);
+    final group = layout.panels.single;
+    final keys = layout.keys.map((k) => k.id).toList();
+    layout.reorderComponent(0, 2);
+    final copy = layout.copy();
+    expect(copy.componentIds, [keys.first, group.id, ...keys.skip(1)]);
+    copy.removePanel(group.id);
+    expect(copy.componentIds, keys);
+  });
+
   test('component copies remap cyclic group references and survive removal',
       () async {
     final store = _Store();

@@ -666,14 +666,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _editControls([int? key]) async {
-    if (_editingControls) return;
-    _editingControls = true;
-    try {
-      FocusManager.instance.primaryFocus?.unfocus();
-      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
-      if (key != null) await gFFI.invokeMethod('enable_soft_keyboard', true);
-      if (mounted) {
+  Future<void> _editControls([int? key]) => _withEditorInput(() async {
         if (key == null) {
           await showSessionControls(context, gFFI);
           if (mounted && !_pad.locked) {
@@ -684,7 +677,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         } else {
           await editControlKey(context, _pad, key);
         }
-      }
+      });
+
+  Future<void> _withEditorInput(Future<void> Function() open) async {
+    if (_editingControls) return;
+    _editingControls = true;
+    try {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      await gFFI.invokeMethod('enable_soft_keyboard', true);
+      if (mounted) await open();
     } finally {
       _editingControls = false;
       if (mounted && !_showEdit && !gFFI.chatModel.inputNode.hasFocus)
@@ -946,6 +948,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           listenable: _pad,
                           builder: (context, _) => !_pad.locked
                               ? _EditBar(
+                                  withInput: _withEditorInput,
                                   pad: _pad,
                                   controls: _controlBounds,
                                   edit: () => _editControls())
@@ -1999,7 +2002,11 @@ class FABLocation extends FloatingActionButtonLocation {
 
 class _EditBar extends StatefulWidget {
   const _EditBar(
-      {required this.pad, required this.controls, required this.edit});
+      {required this.pad,
+      required this.controls,
+      required this.edit,
+      required this.withInput});
+  final Future<void> Function(Future<void> Function()) withInput;
   final ControlPadSettings pad;
   final ValueNotifier<List<Rect>> controls;
   final VoidCallback edit;
@@ -2019,7 +2026,8 @@ class _EditBarState extends State<_EditBar> {
       child: SafeArea(
           child: LayoutBuilder(
               builder: (ctx, box) => ListenableBuilder(
-                  listenable: Listenable.merge([widget.controls, pad.editDrag, pad]),
+                  listenable:
+                      Listenable.merge([widget.controls, pad.editDrag, pad]),
                   builder: (ctx, _) {
                     final size = box.biggest;
                     final wide = size.width > size.height;
@@ -2184,8 +2192,10 @@ class _EditBarState extends State<_EditBar> {
                                                   button(
                                                       Icons.select_all,
                                                       '批量编辑',
-                                                      () => showBatchControls(
-                                                          ctx, pad)),
+                                                      () => widget.withInput(
+                                                          () =>
+                                                              showBatchControls(
+                                                                  ctx, pad))),
                                                   ControlHold(
                                                       delay: ControlPadSettings
                                                           .instance.holdDelay,
@@ -2211,12 +2221,15 @@ class _EditBarState extends State<_EditBar> {
                                                               pad.changeDrag(true, 'guides', pad.dragOptions(true)['guides'] != true))),
                                                   button(Icons.tune, '控制布局',
                                                       widget.edit),
-                                                  PopupMenuButton<String>(
-                                                      iconSize: 19,
-                                                      padding: EdgeInsets.zero,
+                                                  RdMenu.button(ctx,
+                                                      icon: const Icon(
+                                                          Icons.more_vert,
+                                                          size: 19),
                                                       onSelected: (v) {
                                                         if (v == 'axis') {
-                                                          pad.updateStyle('editBarVertical', !side);
+                                                          pad.updateStyle(
+                                                              'editBarVertical',
+                                                              !side);
                                                         }
                                                         if (v == 'arrange')
                                                           showAutoArrange(
@@ -2230,29 +2243,38 @@ class _EditBarState extends State<_EditBar> {
                                                         if (v == 'cancel')
                                                           pad.cancelEdit();
                                                       },
-                                                      itemBuilder: (_) =>
-                                                          [
-                                                            PopupMenuItem(
-                                                                value: 'axis',
-                                                                child: Text(side ? '编辑栏改为横排' : '编辑栏改为竖排')),
-                                                            PopupMenuItem(
-                                                                value:
-                                                                    'settings',
-                                                                child: Text(
-                                                                    '编辑辅助设置')),
-                                                            PopupMenuItem(
-                                                                value:
-                                                                    'arrange',
-                                                                child: Text(
-                                                                    '自动排列')),
-                                                            PopupMenuItem(
-                                                                value: 'reset',
-                                                                child: Text(
-                                                                    '重置位置')),
-                                                            PopupMenuItem(
-                                                                value: 'cancel',
-                                                                child: Text(
-                                                                    '取消本次编辑'))
+                                                      itemBuilder: (_) => [
+                                                            RdMenu.option(
+                                                                ctx,
+                                                                'axis',
+                                                                side
+                                                                    ? '改为横排'
+                                                                    : '改为竖排',
+                                                                icon: Icons
+                                                                    .swap_horiz),
+                                                            RdMenu.option(
+                                                                ctx,
+                                                                'settings',
+                                                                '编辑辅助设置',
+                                                                icon:
+                                                                    Icons.tune),
+                                                            RdMenu.option(
+                                                                ctx,
+                                                                'arrange',
+                                                                '自动排列',
+                                                                icon: Icons
+                                                                    .grid_view),
+                                                            RdMenu.option(ctx,
+                                                                'reset', '重置位置',
+                                                                icon: Icons
+                                                                    .restore),
+                                                            RdMenu.option(
+                                                                ctx,
+                                                                'cancel',
+                                                                '取消本次编辑',
+                                                                icon:
+                                                                    Icons.close,
+                                                                danger: true),
                                                           ]),
                                                   button(Icons.check, '完成',
                                                       () => pad.setLocked(true))

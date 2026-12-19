@@ -124,6 +124,9 @@ Future<void> _layoutEditor(
                 if (panelId != null && panel == null)
                   return const SizedBox.shrink();
                 final keys = panel?.keys ?? layout.keys;
+                final ids = panel == null
+                    ? layout.componentIds
+                    : keys.map((k) => k.id).toList();
                 final wide =
                     MediaQuery.orientationOf(ctx) == Orientation.landscape;
                 Future<void> add() async {
@@ -181,6 +184,7 @@ Future<void> _layoutEditor(
                 }
 
                 Future<void> catalog() async {
+                  var repeat = false;
                   await rdSheet<void>(
                       context: ctx,
                       kind: RdSheetKind.settings,
@@ -188,11 +192,22 @@ Future<void> _layoutEditor(
                           listenable: pad,
                           builder: (sheet, _) {
                             final layout = pad.layout;
+                            Future<void> insert(Future<void> operation) async {
+                              await operation;
+                              if (!repeat && sheet.mounted)
+                                Navigator.pop(sheet);
+                            }
+
                             return SafeArea(
                                 child: ListView(children: [
-                              ListTile(
-                                  title: const Text('添加组件'),
-                                  trailing: const CloseButton()),
+                              const ListTile(
+                                  title: Text('添加组件'), trailing: CloseButton()),
+                              StatefulBuilder(
+                                  builder: (_, update) => RdSwitchTile(
+                                      title: const Text('连续添加'),
+                                      value: repeat,
+                                      onChanged: (v) =>
+                                          update(() => repeat = v))),
                               GridView.count(
                                   shrinkWrap: true,
                                   physics: const NeverScrollableScrollPhysics(),
@@ -222,7 +237,7 @@ Future<void> _layoutEditor(
                                               BorderRadius.circular(12),
                                           onTap: () async {
                                             if (item.$1 == 'key') {
-                                              Navigator.pop(sheet);
+                                              if (!repeat) Navigator.pop(sheet);
                                               await add();
                                               return;
                                             }
@@ -246,6 +261,10 @@ Future<void> _layoutEditor(
                                             await _layoutEditor(
                                                 sheet, draft, null,
                                                 panelId: id, createInto: pad);
+                                            if (!repeat &&
+                                                sheet.mounted &&
+                                                pad.layout.panel(id) != null)
+                                              Navigator.pop(sheet);
                                           },
                                           child: Column(
                                               mainAxisAlignment:
@@ -259,47 +278,48 @@ Future<void> _layoutEditor(
                                 RdTile(
                                     Icons.pie_chart_outline,
                                     '角落快捷菜单',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addCornerFan())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addCornerFan()))),
                                 RdTile(
                                     Icons.control_camera,
                                     '添加方向键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addDirectionalPad())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addDirectionalPad()))),
                                 RdTile(
                                     Icons.layers_outlined,
                                     '添加堆叠编辑键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addEditingStack())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addEditingStack()))),
                                 RdTile(
                                     Icons.view_column_outlined,
                                     '添加分段鼠标三键',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addMouseGroup())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addMouseGroup()))),
                                 RdTile(
                                     Icons.view_week_outlined,
                                     '添加工具栏',
-                                    () => pad.saveLayout(
-                                        layout.copy()..addToolbar())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addToolbar()))),
                                 RdTile(
                                     Icons.mouse_outlined,
                                     '添加鼠标组件',
-                                    () => pad
-                                        .saveLayout(layout.copy()..addMouse())),
+                                    () => insert(pad.saveLayout(
+                                        layout.copy()..addMouse()))),
                               ]),
                               if (pad.componentPresets.isNotEmpty)
                                 RdSection('组件预设', [
                                   for (final name in pad.componentPresets)
                                     ListTile(
                                         leading: TextButton(
-                                            onPressed: () =>
-                                                pad.insertComponent(name),
+                                            onPressed: () => insert(
+                                                pad.insertComponent(name)),
                                             child: const Text('添加')),
                                         subtitle: Text(_summary(
                                             pad.componentPreset(name))),
                                         title: Text(name,
                                             overflow: TextOverflow.ellipsis),
-                                        onTap: () => pad.insertComponent(name),
+                                        onTap: () =>
+                                            insert(pad.insertComponent(name)),
                                         trailing: IconButton(
                                             tooltip: '删除组件预设',
                                             icon: const Icon(
@@ -501,46 +521,69 @@ Future<void> _layoutEditor(
                                         icon: const Icon(Icons.add),
                                         onPressed: catalog)),
                               RdSection(panel == null ? '' : '成员', [
-                                if (panel == null)
-                                  for (final p in layout.panels)
-                                    RdTile(
-                                        switch (p.axis) {
-                                          'stack' => Icons.layers_outlined,
-                                          'fan' => Icons.pie_chart_outline,
-                                          'ring' => Icons.donut_large,
-                                          'grid' => Icons.grid_view,
-                                          'cross' => Icons.control_camera,
-                                          _ => Icons.view_week_outlined
-                                        },
-                                        p.name,
-                                        () => _layoutEditor(ctx, pad, ffi,
-                                            panelId: p.id),
-                                        value: '组合 · ' +
-                                            p.keys.length.toString() +
-                                            ' 项'),
                                 if (panel != null && keys.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(10),
                                       child: Builder(
                                           builder: (_) => previewGroup(panel))),
-                                if (keys.isNotEmpty)
+                                if (ids.isNotEmpty)
                                   ReorderableListView.builder(
                                       shrinkWrap: true,
                                       physics:
                                           const NeverScrollableScrollPhysics(),
                                       buildDefaultDragHandles: false,
-                                      itemCount: keys.length,
+                                      itemCount: ids.length,
                                       onReorder: (from, to) {
                                         final next = layout.copy();
-                                        final list = panel == null
-                                            ? next.keys
-                                            : next.panel(panel.id)!.keys;
-                                        list.insert(to > from ? to - 1 : to,
-                                            list.removeAt(from));
+                                        if (panel == null) {
+                                          next.reorderComponent(from, to);
+                                        } else {
+                                          final list =
+                                              next.panel(panel.id)!.keys;
+                                          list.insert(to > from ? to - 1 : to,
+                                              list.removeAt(from));
+                                        }
                                         pad.saveLayout(next);
                                       },
                                       itemBuilder: (ctx, i) {
-                                        final k = keys[i];
+                                        final group = layout.panel(ids[i]);
+                                        if (group != null) {
+                                          return ListTile(
+                                            key: ValueKey(group.id),
+                                            dense: true,
+                                            leading: Icon(
+                                                switch (group.axis) {
+                                                  'stack' =>
+                                                    Icons.layers_outlined,
+                                                  'fan' =>
+                                                    Icons.pie_chart_outline,
+                                                  'ring' => Icons.donut_large,
+                                                  'grid' => Icons.grid_view,
+                                                  'cross' =>
+                                                    Icons.control_camera,
+                                                  _ => Icons.view_week_outlined
+                                                },
+                                                size: 20),
+                                            title: Text(group.name,
+                                                style: const TextStyle(
+                                                    fontSize: 14)),
+                                            subtitle: Text(
+                                                '组合 · ${group.keys.length} 项'),
+                                            trailing:
+                                                ReorderableDragStartListener(
+                                                    index: i,
+                                                    child: const Padding(
+                                                        padding:
+                                                            EdgeInsets.all(8),
+                                                        child: Icon(
+                                                            Icons.drag_handle,
+                                                            size: 20))),
+                                            onTap: () => _layoutEditor(
+                                                ctx, pad, ffi,
+                                                panelId: group.id),
+                                          );
+                                        }
+                                        final k = layout.key(ids[i]);
                                         return ListTile(
                                             key: ValueKey(k.id),
                                             dense: true,
@@ -1897,9 +1940,9 @@ Future<void> showAutoArrange(
   final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
   final size = MediaQuery.sizeOf(context);
   final bounds = Map<int, Rect>.of(pad.editBounds);
-  final ids = bounds.keys.toList();
+  final ids = pad.layout.componentIds.where(bounds.containsKey).toList();
   final wheel = pad.layout.keys.where((k) => k.command == 'wheel').firstOrNull;
-  if (wheel != null && ids.remove(wheel.id))
+  if (!pad.layout.hasCustomOrder && wheel != null && ids.remove(wheel.id))
     ids.insert(ids.length ~/ 2, wheel.id);
   final ok = await rdSheet<bool>(
       context: context,
