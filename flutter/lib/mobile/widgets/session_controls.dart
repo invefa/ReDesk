@@ -1,4 +1,4 @@
-import 'floating_control_pad.dart' show layoutIcons;
+import 'floating_control_pad.dart' show FloatingControlPad, layoutIcons;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pad_keys.dart';
@@ -393,209 +393,229 @@ Future<void> editControlKey(
   final recent = (pad.appearance['recent'] as List? ?? [])
       .whereType<String>()
       .where(padIcons.containsKey);
+  if (slot == null) list.add(key);
+  final preview = ControlPadSettings()
+    ..layout = next
+    ..buttonSize = pad.buttonSize
+    ..defaultOpacity = pad.defaultOpacity
+    ..defaultMovable = pad.defaultMovable;
   final result = await rdSheet<bool>(
       kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
-            final diameter =
-                (size ?? owner?.style['size'] as int? ?? pad.buttonSize)
-                    .toDouble();
-            return ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.fromLTRB(
-                    16, 0, 16, MediaQuery.viewInsetsOf(ctx).bottom + 18),
-                children: [
-                  Row(children: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('取消')),
-                    const Expanded(
-                        child: Center(
-                            child: Text('编辑控制键', style: RdStyle.panelTitle))),
-                    TextButton(
-                        onPressed: mode == 1 && icon == null ||
-                                mode == 2 && label.trim().isEmpty
-                            ? null
-                            : () => Navigator.pop(ctx, true),
-                        child: const Text('保存'))
-                  ]),
-                  Center(
-                      child: Opacity(
-                          opacity: ((style['opacity'] as int?) ??
-                                  (owner?.style['opacity'] as int?) ??
-                                  pad.defaultOpacity) /
-                              100,
-                          child: CircleAvatar(
-                              radius: diameter / 2,
-                              child: mode == 1
-                                  ? Icon(padIcons[icon] ?? Icons.add,
-                                      size: diameter * .53)
-                                  : Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: FittedBox(
-                                          child: Text(mode == 2
-                                              ? label
-                                              : _controlLabel(
-                                                  next, command))))))),
-                  ListTile(
-                      title: const Text('绑定动作'),
-                      trailing: ConstrainedBox(
-                          constraints: BoxConstraints(
-                              maxWidth: MediaQuery.sizeOf(ctx).width * .48),
-                          child: Text(_controlLabel(next, command),
-                              overflow: TextOverflow.ellipsis)),
-                      onTap: () async {
-                        final selected = await _chooseAction(ctx,
-                            keyboard: false, grouped: owner != null);
-                        if (selected != null && ctx.mounted)
-                          refresh(() {
-                            command = selected;
-                          });
-                      }),
-                  if (!getWheel()) ...[
-                    RdSegments(
-                        options: const ['自动', '图标', '文字'],
-                        index: mode,
-                        select: (i) => refresh(() => mode = i)),
-                    if (mode == 2)
-                      RdFormField(
-                          label: '按钮文字',
-                          child: RdInput(
-                              initialValue: label,
-                              maxLength: 12,
-                              onChanged: (v) => refresh(() => label = v))),
-                    if (mode == 1) ...[
-                      TextField(
-                          decoration: const InputDecoration(
-                              hintText: '搜索图标', prefixIcon: Icon(Icons.search)),
-                          onChanged: (v) => refresh(() => filter = v.trim())),
-                      Wrap(children: [
-                        for (final name in {...recent, ...padIcons.keys})
-                          if (name.contains(filter))
-                            IconButton(
-                                tooltip: name,
-                                isSelected: icon == name,
-                                style: IconButton.styleFrom(
-                                    backgroundColor: icon == name
-                                        ? Theme.of(ctx)
-                                            .colorScheme
-                                            .primary
-                                            .withOpacity(.16)
-                                        : null),
-                                icon: Icon(padIcons[name]),
-                                onPressed: () => refresh(() => icon = name))
-                      ])
-                    ]
-                  ],
-                  const Divider(height: 24),
-                  for (final isSize in [true, false])
-                    Row(children: [
-                      Expanded(
-                          child: RdSlider(
-                              stacked: true,
-                              title: (isSize ? '大小' : '不透明度') +
-                                  ((isSize ? size : style['opacity']) == null
-                                      ? ' · 跟随默认'
-                                      : ''),
-                              unit: isSize ? 'dp' : '%',
-                              min: isSize ? 32 : 10,
-                              max: isSize ? 64 : 100,
-                              value: isSize
-                                  ? diameter
-                                  : ((style['opacity'] as int?) ??
-                                          (owner?.style['opacity'] as int?) ??
-                                          pad.defaultOpacity)
-                                      .toDouble(),
-                              onChanged: (v) => refresh(() {
-                                    if (isSize) {
-                                      size = v.round();
-                                    } else {
-                                      style['opacity'] = v.round();
-                                    }
-                                  }))),
-                      IconButton(
-                          tooltip: '恢复继承',
-                          icon: const Icon(Icons.restore, size: 18),
-                          onPressed: (isSize ? size : style['opacity']) == null
-                              ? null
-                              : () => refresh(() {
-                                    if (isSize) {
-                                      size = null;
-                                    } else {
-                                      style.remove('opacity');
-                                    }
-                                  }))
-                    ]),
-                  for (final e in const {
-                    'border': '显示边框',
-                    'fade': '指针经过时淡化',
-                    'movable': '允许移动',
-                    'snap': '自动靠边',
-                    'replace': '展开后隐藏此键'
-                  }.entries)
-                    if (!(owner != null &&
-                            ['movable', 'snap', 'replace'].contains(e.key)) &&
-                        (e.key != 'replace' ||
-                            ControlLayout.target(command) != null))
+            key.command = command;
+            key.style = {...style}
+              ..remove('icon')
+              ..remove('label')
+              ..remove('size');
+            if (size != null) key.style['size'] = size;
+            if (!getWheel() && mode == 1 && icon != null)
+              key.style['icon'] = icon;
+            if (!getWheel() && mode == 2) key.style['label'] = label.trim();
+            final diameter = preview.diameter(id);
+            final inset = MediaQuery.viewInsetsOf(ctx).bottom;
+            final valid = getWheel() ||
+                mode == 0 ||
+                (mode == 1 ? icon != null : label.trim().isNotEmpty);
+            final header = Row(children: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+              Expanded(
+                  child: Center(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(children: [
+                            const Text('编辑控制键', style: RdStyle.panelTitle),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                                height: getWheel() ? 64 : diameter,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: FloatingControlPad.preview(
+                                        settings: preview, previewSlot: id)))
+                          ])))),
+              FilledButton(
+                  onPressed: valid ? () => Navigator.pop(ctx, true) : null,
+                  child: const Text('保存'))
+            ]);
+            final fields = SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       ListTile(
-                          title: Text(e.value),
-                          trailing: RdSelect(
-                              value: style[e.key]?.toString() ?? 'auto',
-                              options: const {
-                                'auto': '跟随默认',
-                                'true': '开启',
-                                'false': '关闭'
-                              },
-                              onChanged: (v) => refresh(() {
-                                    if (v == 'auto') {
-                                      style.remove(e.key);
-                                    } else {
-                                      style[e.key] = v == 'true';
-                                    }
-                                  }))),
-                  if (slot != null)
-                    TextButton(
-                        onPressed: () {
-                          remove = true;
-                          Navigator.pop(ctx, true);
-                        },
-                        child: Text('删除控制键',
-                            style: TextStyle(
-                                color: Theme.of(ctx).colorScheme.error))),
-                  TextButton(
-                      onPressed: () => refresh(() {
-                            style.remove('border');
-                            style.remove('opacity');
-                            mode = 0;
-                            size = null;
-                            icon = null;
-                            label = '';
+                          title: const Text('绑定动作'),
+                          trailing: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxWidth: MediaQuery.sizeOf(ctx).width * .48),
+                              child: Text(_controlLabel(next, command),
+                                  overflow: TextOverflow.ellipsis)),
+                          onTap: () async {
+                            final selected = await _chooseAction(ctx,
+                                keyboard: false, grouped: owner != null);
+                            if (selected != null && ctx.mounted)
+                              refresh(() {
+                                command = selected;
+                              });
                           }),
-                      child: const Text('恢复默认外观'))
-                ]);
+                      if (!getWheel()) ...[
+                        RdSegments(
+                            options: const ['自动', '图标', '文字'],
+                            index: mode,
+                            select: (i) => refresh(() {
+                                  mode = i;
+                                  filter = '';
+                                })),
+                        if (mode == 2)
+                          RdFormField(
+                              label: '按钮文字',
+                              child: RdInput(
+                                  initialValue: label,
+                                  maxLength: 12,
+                                  onChanged: (v) => refresh(() => label = v))),
+                        if (mode == 1) ...[
+                          TextField(
+                              decoration: const InputDecoration(
+                                  hintText: '搜索图标',
+                                  prefixIcon: Icon(Icons.search)),
+                              onChanged: (v) =>
+                                  refresh(() => filter = v.trim())),
+                          SizedBox(
+                              height: 144,
+                              child: SingleChildScrollView(
+                                  child: Wrap(children: [
+                                for (final name in {
+                                  ...recent,
+                                  ...padIcons.keys
+                                })
+                                  if (name.contains(filter))
+                                    IconButton(
+                                        tooltip: name,
+                                        isSelected: icon == name,
+                                        style: IconButton.styleFrom(
+                                            backgroundColor: icon == name
+                                                ? Theme.of(ctx)
+                                                    .colorScheme
+                                                    .primary
+                                                    .withOpacity(.16)
+                                                : null),
+                                        icon: Icon(padIcons[name]),
+                                        onPressed: () =>
+                                            refresh(() => icon = name))
+                              ])))
+                        ]
+                      ],
+                      const SizedBox(height: 12),
+                      Text('外观与交互',
+                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                              color:
+                                  Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                      for (final isSize in [true, false])
+                        Row(children: [
+                          Expanded(
+                              child: RdSlider(
+                                  stacked: true,
+                                  title: (isSize ? '大小' : '不透明度') +
+                                      ((isSize ? size : style['opacity']) ==
+                                              null
+                                          ? ' · 跟随默认'
+                                          : ''),
+                                  unit: isSize ? 'dp' : '%',
+                                  min: isSize ? 32 : 10,
+                                  max: isSize ? 64 : 100,
+                                  value: isSize
+                                      ? diameter
+                                      : ((style['opacity'] as int?) ??
+                                              (owner?.style['opacity']
+                                                  as int?) ??
+                                              pad.defaultOpacity)
+                                          .toDouble(),
+                                  onChanged: (v) => refresh(() {
+                                        if (isSize) {
+                                          size = v.round();
+                                        } else {
+                                          style['opacity'] = v.round();
+                                        }
+                                      }))),
+                          IconButton(
+                              tooltip: '恢复继承',
+                              icon: const Icon(Icons.restore, size: 18),
+                              onPressed:
+                                  (isSize ? size : style['opacity']) == null
+                                      ? null
+                                      : () => refresh(() {
+                                            if (isSize) {
+                                              size = null;
+                                            } else {
+                                              style.remove('opacity');
+                                            }
+                                          }))
+                        ]),
+                      for (final e in {
+                        'border': '显示边框',
+                        'fade': '指针经过时淡化',
+                        'movable': '允许移动',
+                        if (preview.movable(id)) 'snap': '自动靠边',
+                        'replace': '展开后隐藏此键'
+                      }.entries)
+                        if (!(owner != null &&
+                                ['movable', 'snap', 'replace']
+                                    .contains(e.key)) &&
+                            (e.key != 'replace' ||
+                                ControlLayout.target(command) != null))
+                          ListTile(
+                              title: Text(e.value),
+                              trailing: RdSelect(
+                                  value: style[e.key]?.toString() ?? 'auto',
+                                  options: const {
+                                    'auto': '跟随默认',
+                                    'true': '开启',
+                                    'false': '关闭'
+                                  },
+                                  onChanged: (v) => refresh(() {
+                                        if (v == 'auto') {
+                                          style.remove(e.key);
+                                        } else {
+                                          style[e.key] = v == 'true';
+                                        }
+                                      }))),
+                      if (slot != null)
+                        TextButton(
+                            onPressed: () {
+                              remove = true;
+                              Navigator.pop(ctx, true);
+                            },
+                            child: Text('删除控制键',
+                                style: TextStyle(
+                                    color: Theme.of(ctx).colorScheme.error))),
+                      TextButton(
+                          onPressed: () => refresh(() {
+                                style.remove('border');
+                                style.remove('opacity');
+                                mode = 0;
+                                size = null;
+                                icon = null;
+                                label = '';
+                              }),
+                          child: const Text('恢复默认外观'))
+                    ]));
+            return Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, inset),
+                child: SafeArea(
+                    top: false,
+                    child: LayoutBuilder(
+                        builder: (ctx, space) => space.maxHeight < 110
+                            ? SingleChildScrollView(
+                                child: Column(children: [header, fields]))
+                            : Column(children: [
+                                header,
+                                const Divider(height: 1),
+                                Expanded(child: fields)
+                              ]))));
           }));
   if (result != true) return;
-  if (remove) {
-    list.removeWhere((k) => k.id == id);
-  } else {
-    key.command = command;
-    key.style = {
-      for (final name in [
-        'border',
-        'fade',
-        'movable',
-        'opacity',
-        'snap',
-        'replace'
-      ])
-        if (style.containsKey(name)) name: style[name],
-      if (!getWheel() && mode == 1) 'icon': icon,
-      if (!getWheel() && mode == 2) 'label': label.trim(),
-      if (size != null) 'size': size
-    };
-    if (slot == null) list.add(key);
-  }
+  if (remove) list.removeWhere((k) => k.id == id);
   await pad.saveLayout(next);
-  if (!remove && mode == 1)
+  if (!remove && key.style.containsKey('icon'))
     await pad.updateStyle('recent', {icon, ...recent}.take(6).toList());
 }

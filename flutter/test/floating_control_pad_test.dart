@@ -76,6 +76,52 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets(
+      'key editor keeps common fields and isolates preview edits across modes',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()..layout = (ControlLayout()..addMouse());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => editControlKey(ctx, pad, 0),
+                    child: const Text('edit'))))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('edit');
+    for (final mode in ['图标', '自动', '文字']) {
+      await tap(mode);
+      expect(find.text('绑定动作'), findsOneWidget);
+      expect(find.text('显示边框'), findsOneWidget);
+      expect(find.byType(Slider), findsNWidgets(2));
+    }
+    await tester.enterText(find.byType(EditableText), '自定义');
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: find.byType(FloatingControlPad), matching: find.text('自定义')),
+        findsOneWidget);
+    tester.view.physicalSize = const Size(740, 360);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 190);
+    await tester.pumpAndSettle();
+    expect(find.text('保存').hitTestable(), findsOneWidget);
+    await tap('取消');
+    expect(pad.layout.key(0).style, isEmpty);
+    tester.view.resetViewInsets();
+    await tap('edit');
+    await tap('文字');
+    await tester.enterText(find.byType(EditableText), '移动');
+    await tester.pumpAndSettle();
+    await tap('保存');
+    expect(pad.layout.key(0).style['label'], '移动');
+  });
+
   testWidgets('preset can collapse, reopen and dispatch from a panel',
       (tester) async {
     final settings = ControlPadSettings();

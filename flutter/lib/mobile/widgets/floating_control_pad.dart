@@ -29,7 +29,7 @@ const _padActiveColor = Color(0xFFF4B95F);
 class FloatingControlPad extends StatefulWidget {
   const FloatingControlPad({
     super.key,
-    required this.ffi,
+    required FFI ffi,
     this.settings,
     this.available,
     this.onAction,
@@ -38,15 +38,30 @@ class FloatingControlPad extends StatefulWidget {
     this.unread = false,
     this.collapse = false,
     this.toggle,
-  });
-
+  })  : ffi = ffi,
+        previewSlot = null;
+  const FloatingControlPad.preview(
+      {super.key,
+      required ControlPadSettings settings,
+      required int previewSlot,
+      this.onEdit})
+      : previewSlot = previewSlot,
+        settings = settings,
+        ffi = null,
+        available = null,
+        onAction = null,
+        onBounds = null,
+        unread = false,
+        collapse = false,
+        toggle = null;
+  final int? previewSlot;
   final bool Function(String)? available;
   final void Function(String, BuildContext)? onAction;
   final ValueChanged<int>? onEdit;
   final void Function(Rect?, Size)? onBounds;
   final bool unread, collapse;
   final ValueNotifier<int>? toggle;
-  final FFI ffi;
+  final FFI? ffi;
   final ControlPadSettings? settings;
 
   @override
@@ -57,7 +72,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     with WidgetsBindingObserver {
   ControlPadSettings get _settings =>
       widget.settings ?? ControlPadSettings.instance;
-  InputModel get _input => widget.ffi.inputModel;
+  InputModel get _input => widget.ffi!.inputModel;
 
   final _positions = <int, Offset>{};
   int? _wheelPointer;
@@ -89,7 +104,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     }
     _held.clear();
     _dragLocked = false;
-    padMouseHeld[_input] = false;
+    if (widget.ffi != null) padMouseHeld[_input] = false;
   }
 
   void _down(int pointer, MouseButtons button, int slot) {
@@ -218,7 +233,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   void _clearBlockedRects() {
     for (final rect in _blockedRects) {
-      widget.ffi.cursorModel.removeBlockedRect(rect);
+      widget.ffi!.cursorModel.removeBlockedRect(rect);
     }
     _blockedRects = const [];
   }
@@ -232,11 +247,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       }
     }
     for (final rect in _blockedRects) {
-      if (!next.contains(rect)) widget.ffi.cursorModel.removeBlockedRect(rect);
+      if (!next.contains(rect)) widget.ffi!.cursorModel.removeBlockedRect(rect);
     }
     for (final rect in next) {
       if (!_blockedRects.contains(rect))
-        widget.ffi.cursorModel.addBlockedRect(rect);
+        widget.ffi!.cursorModel.addBlockedRect(rect);
     }
     _blockedRects = next;
   }
@@ -305,7 +320,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         final sessionAction = sessionActions[command];
         if (sessionAction != null) {
           return _PadAction(sessionAction.icon, sessionAction.label,
-              () => widget.ffi.shortcutModel.onTriggered(sessionAction.id));
+              () => widget.ffi!.shortcutModel.onTriggered(sessionAction.id));
         }
         return _PadAction(
             Icons.keyboard, command, () => _input.sendPadKey(command));
@@ -485,6 +500,21 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   @override
   Widget build(BuildContext context) {
+    final slot = widget.previewSlot;
+    if (slot != null) {
+      final grouped = _settings.layout.owner(slot) != null;
+      return IgnorePointer(
+          child: ColoredBox(
+              color: grouped
+                  ? Color(_settings.styleFor(slot)['color'] ?? _padColor.value)
+                      .withOpacity(_settings.opacityFor(slot) / 100)
+                  : Colors.transparent,
+              child: Opacity(
+                  opacity: _settings.opacityFor(slot) / 100,
+                  child: _isWheel(slot)
+                      ? _wheel(slot)
+                      : _buildButton(slot, context, grouped: grouped))));
+    }
     return Positioned.fill(
         child: LayoutBuilder(builder: (context, constraints) {
       final viewport = constraints.biggest;
@@ -510,7 +540,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _layout(viewport);
       }
       widget.onBounds?.call(bounds.firstOrNull, viewport);
-      _updateBlockedRects(_positions, bounds);
+      if (widget.ffi != null) _updateBlockedRects(_positions, bounds);
       final moving = _moving;
       final landing = moving == null ? null : _landing(moving, viewport);
       return Stack(key: ValueKey(viewport), children: [
@@ -722,10 +752,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _fade(int slot, Widget child) {
-    if (!(_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade')) ||
+    if (widget.ffi == null ||
+        !(_settings.flag(slot, 'fade', _settings.overlayBehavior == 'fade')) ||
         !_settings.locked) return child;
-    final cursor = widget.ffi.cursorModel;
-    final canvas = widget.ffi.canvasModel;
+    final cursor = widget.ffi!.cursorModel;
+    final canvas = widget.ffi!.canvasModel;
     return Builder(
         builder: (viewportContext) => CursorFade(
             changes: Listenable.merge([cursor, canvas]),
@@ -762,7 +793,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final seconds = ((now - last) / 1000000).clamp(0.0, 0.05);
       last = now;
       final fraction = (_wheelOffset.abs() - 3) / 37;
-      final precise = widget.ffi.ffiModel.isPeerWindows;
+      final precise = widget.ffi!.ffiModel.isPeerWindows;
       _wheelPending -= _wheelOffset.sign *
           (0.6 + 24.4 * fraction * fraction) *
           seconds *
@@ -916,6 +947,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           size: 21 * _factor(slot),
                         ),
     );
+    if (widget.ffi == null) {
+      return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onEdit?.call(slot),
+          child: content);
+    }
     Widget child = content;
     final mouse = const {
       'left': MouseButtons.left,

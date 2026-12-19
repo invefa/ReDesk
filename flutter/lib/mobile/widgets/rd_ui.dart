@@ -27,48 +27,39 @@ class RdSection extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title.isNotEmpty)
             Padding(
-                padding: const EdgeInsets.only(left: 3, bottom: 9),
+                padding: const EdgeInsets.only(left: 16, bottom: 5),
                 child: Row(children: [
                   Expanded(
                       child: Text(title,
                           style: TextStyle(
                               fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: dark
                                   ? const Color(0xffa4afbf)
                                   : const Color(0xff626f83)))),
                   if (actions != null) actions!
                 ])),
-          Material(
-              color: Theme.of(context).colorScheme.surface,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                      color: dark
-                          ? const Color(0xff303641)
-                          : const Color(0xffe4e8ef))),
-              child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: inset, vertical: inset + 4),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < children.length; i++) ...[
-                          if (i > 0)
-                            Divider(
-                                height: 1,
-                                indent: children[i] is RdTile ||
-                                        (children[i] is ListTile &&
-                                            (children[i] as ListTile).leading !=
-                                                null)
-                                    ? 54
-                                    : 16,
-                                endIndent: 16,
-                                thickness: .4),
-                          children[i]
-                        ]
-                      ])))
+          Padding(
+              padding:
+                  EdgeInsets.symmetric(horizontal: inset, vertical: inset + 2),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < children.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                            height: 1,
+                            indent: children[i] is RdTile ||
+                                    (children[i] is ListTile &&
+                                        (children[i] as ListTile).leading !=
+                                            null)
+                                ? 54
+                                : 16,
+                            endIndent: 16,
+                            thickness: .4),
+                      children[i]
+                    ]
+                  ]))
         ]));
   }
 }
