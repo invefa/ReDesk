@@ -5,7 +5,7 @@
 
 a. 克隆并生成桥接代码，命令在仓库根目录执行。
 
-    git clone --recursive --branch v1.7.0-beta.1 https://github.com/invefa/ReDesk.git
+    git clone --recursive --branch v1.8.0-beta.1 https://github.com/invefa/ReDesk.git
     cd ReDesk
     cargo install cargo-expand --version 1.0.95 --locked
     cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked
