@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import '../../models/operation_preferences.dart';
 import 'redesk_about.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import '../widgets/rd_ui.dart';
@@ -376,6 +378,41 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   if (!bind.isDisableAccount())
                     RdTile(
                         Icons.extension_outlined, '第三方服务', () => open('第三方服务'))
+                ]),
+                RdSection('操作偏好', [
+                  RdTile(Icons.content_copy_outlined, '复制操作配置', () async {
+                    await Clipboard.setData(ClipboardData(
+                        text: OperationPreferences.instance.export()));
+                    showToast('已复制布局、手势和工具栏配置');
+                  }),
+                  RdTile(Icons.content_paste_outlined, '从剪贴板导入', () async {
+                    final text =
+                        (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+                    if (text == null || !mounted) {
+                      showToast('剪贴板中没有配置');
+                      return;
+                    }
+                    final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                                title: const Text('导入操作配置？'),
+                                content: const Text('将覆盖全局控制按钮、键盘布局、手势与工具栏设置。'),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx),
+                                      child: const Text('取消')),
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('导入'))
+                                ]));
+                    if (ok != true || !mounted) return;
+                    try {
+                      await OperationPreferences.instance.restore(text);
+                      showToast('已导入操作配置');
+                    } catch (_) {
+                      showToast('导入失败，请检查配置内容');
+                    }
+                  })
                 ]),
                 RdSection('其他', [
                   if (!incomingOnly)

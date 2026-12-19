@@ -1,3 +1,4 @@
+import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
 import '../ui/input.dart';
 import '../ui/pad_icons.dart';
@@ -209,6 +210,10 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
                               icon: const Icon(Icons.done),
                               onPressed: () => Navigator.pop(context))),
                       ...[
+                        if (ffi != null) RdSwitchTile(title:const Text('此设备独立操作偏好'),subtitle:const Text('单独保存布局、工具栏和手势的改动，关闭后恢复全局设置'),value:OperationPreferences.instance.independent,onChanged:(enabled)async{
+                          if(!enabled){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('清除此设备的独立设置？'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('恢复全局'))]));if(ok!=true || !context.mounted)return;}
+                          await OperationPreferences.instance.toggle(enabled);
+                        }),
                         if (ffi != null)
                           RdSwitchTile(
                               title: const Text('触控模式'),

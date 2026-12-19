@@ -1,3 +1,4 @@
+import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
 import '../ui/cursor_fade.dart';
 import '../widgets/display_panel.dart';
@@ -224,6 +225,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     if (isAndroid) _loadVoiceSupport();
+    OperationPreferences.instance.enter(widget.id);
     _toolbarSettings.addListener(_onToolbarSettingsChanged);
     _pad.addListener(_onToolbarSettingsChanged);
     gFFI.ffiModel.updateEventListener(sessionId, widget.id);
@@ -299,6 +301,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _toolbarRevision.dispose();
     _toolbarSettings.removeListener(_onToolbarSettingsChanged);
     _pad.removeListener(_onToolbarSettingsChanged);
+    OperationPreferences.instance.leave();
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`

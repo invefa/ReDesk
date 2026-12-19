@@ -312,6 +312,11 @@ class ControlPadSettings extends ChangeNotifier {
     }
   }
 
+  void reloadPreferences() {
+    load();
+    notifyListeners();
+  }
+
   Future<void> _apply(String key, String value, VoidCallback update) async {
     await _writer?.call(key, value);
     update();

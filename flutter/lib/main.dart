@@ -1,3 +1,4 @@
+import 'models/operation_preferences.dart';
 import 'mobile/widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -31,11 +32,8 @@ import 'consts.dart';
 import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
-import 'models/gesture_model.dart';
 import 'models/control_pad_settings.dart';
 import 'models/platform_model.dart';
-import 'models/pointer_follow_settings.dart';
-import 'models/toolbar_settings.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
@@ -182,26 +180,7 @@ void runMainApp(bool startService) async {
 
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
-  TouchGestureSettings.instance.configureStorage(
-    reader: (key) => bind.mainGetLocalOption(key: key),
-    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
-  );
-  TouchGestureSettings.instance.load();
-  ToolbarSettings.instance.configureStorage(
-    reader: (key) => bind.mainGetLocalOption(key: key),
-    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
-  );
-  ToolbarSettings.instance.load();
-  ControlPadSettings.instance.configureStorage(
-    reader: (key) => bind.mainGetLocalOption(key: key),
-    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
-  );
-  ControlPadSettings.instance.load();
-  PointerFollowSettings.instance.configureStorage(
-    reader: (key) => bind.mainGetLocalOption(key: key),
-    writer: (key, value) => bind.mainSetLocalOption(key: key, value: value),
-  );
-  PointerFollowSettings.instance.load();
+  OperationPreferences.instance.configure((key)=>bind.mainGetLocalOption(key:key),(key,value)=>bind.mainSetLocalOption(key:key,value:value));
   checkUpdate();
   if (isAndroid) androidChannelInit();
   if (isAndroid) platformFFI.syncAndroidServiceAppDirConfigPath();
