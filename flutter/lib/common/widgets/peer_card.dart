@@ -610,14 +610,24 @@ class _PeerCardState extends State<_PeerCard>
 
   /// Show the peer menu and handle user's choice.
   /// User might remove the peer or send a file to the peer.
-  void _showPeerMenu(String id) async {
-    await mod_menu.showMenu(
-      context: context,
-      position: _menuPos,
-      shape: isMobile ? Theme.of(context).popupMenuTheme.shape : null,
-      items: await super.widget.popupMenuEntryBuilder(context),
-      elevation: isMobile ? 5 : 8,
-    );
+  bool _menuOpen = false;
+  Future<void> _showPeerMenu(String id) async {
+    if (_menuOpen) return;
+    _menuOpen = true;
+    try {
+      final items = await widget.popupMenuEntryBuilder(context);
+      if (!mounted || widget.peer.id != id || items.isEmpty || ModalRoute.of(context)?.isCurrent == false) return;
+      await mod_menu.showMenu(
+        context: context,
+        position: _menuPos,
+        duration: isMobile ? const Duration(milliseconds: 180) : Duration.zero,
+        shape: isMobile ? Theme.of(context).popupMenuTheme.shape : null,
+        items: items,
+        elevation: isMobile ? 4 : 8,
+      );
+    } finally {
+      _menuOpen = false;
+    }
   }
 
   @override

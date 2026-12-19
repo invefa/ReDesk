@@ -16,8 +16,7 @@ import 'package:flutter_hbb/desktop/widgets/menu_button.dart';
 // void setState(VoidCallback fn) { }
 // enum Menu { itemOne, itemTwo, itemThree, itemFour }
 
-// const Duration _kMenuDuration = Duration(milliseconds: 300);
-const Duration _kMenuDuration = Duration(milliseconds: 0);
+
 const double _kMenuCloseIntervalEnd = 2.0 / 3.0;
 const double _kMenuHorizontalPadding = 16.0;
 const double _kMenuDividerHeight = 16.0;
@@ -888,6 +887,7 @@ class PopupMenuOverlay<T> extends StatelessWidget {
 
 class _PopupMenuRoute<T> extends PopupRoute<T> {
   _PopupMenuRoute({
+    required this.transitionDuration,
     required this.position,
     this.submenuAnchor,
     required this.items,
@@ -925,7 +925,7 @@ class _PopupMenuRoute<T> extends PopupRoute<T> {
   }
 
   @override
-  Duration get transitionDuration => _kMenuDuration;
+  final Duration transitionDuration;
 
   @override
   bool get barrierDismissible => true;
@@ -1140,6 +1140,7 @@ class PopupMenu<T> extends StatelessWidget {
 ///  * [SemanticsConfiguration.namesRoute], for a description of edge triggered
 ///    semantics.
 Future<T?> showMenu<T>({
+  Duration duration = Duration.zero,
   required BuildContext context,
   required RelativeRect position,
   Rect? submenuAnchor,
@@ -1170,6 +1171,7 @@ Future<T?> showMenu<T>({
   final NavigatorState navigator =
       Navigator.of(context, rootNavigator: useRootNavigator);
   return navigator.push(_PopupMenuRoute<T>(
+    transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration,
     position: position,
     submenuAnchor: submenuAnchor,
     items: items,
