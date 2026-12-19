@@ -159,6 +159,26 @@ class ControlLayout {
     }
   }
 
+  void addDirectionalPad() {
+    final group = ControlPanel(nextId, '方向键',
+        axis: 'cross',
+        foldable: false,
+        keys: [],
+        portrait: const Offset(.18, .68),
+        landscape: const Offset(.15, .55));
+    panels.add(group);
+    for (final entry in const {
+      'Up': '上',
+      'Left': '左',
+      'Enter': '确认',
+      'Right': '右',
+      'Down': '下'
+    }.entries) {
+      group.keys
+          .add(ControlKey(nextId, entry.key, style: {'icon': entry.value}));
+    }
+  }
+
   void addEditingStack() {
     final group = ControlPanel(nextId, '编辑快捷键',
         axis: 'stack',
@@ -361,6 +381,7 @@ class ControlLayout {
               'auto',
               'horizontal',
               'vertical',
+              'cross',
               'grid',
               'segments',
               'ring',

@@ -76,6 +76,30 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('directional preset positions four arrows around Enter',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout()..addDirectionalPad());
+    final ffi = _Ffi();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final group = settings.layout.panels.single;
+    final centers = [
+      for (final key in group.keys)
+        tester.getCenter(find.byKey(ValueKey(key.id)))
+    ];
+    expect(centers[0].dx, centers[2].dx);
+    expect(centers[4].dx, centers[2].dx);
+    expect(centers[0].dy, lessThan(centers[2].dy));
+    expect(centers[4].dy, greaterThan(centers[2].dy));
+    expect(centers[1].dx, lessThan(centers[2].dx));
+    expect(centers[3].dx, greaterThan(centers[2].dx));
+  });
+
   testWidgets(
       'preview stack opens the selected key and cancellation preserves the group',
       (tester) async {

@@ -226,7 +226,7 @@ Future<void> _layoutEditor(
                     ..defaultOpacity = pad.defaultOpacity;
                   final height = switch (group.axis) {
                     'ring' || 'fan' => 260.0,
-                    'grid' || 'vertical' => 196.0,
+                    'cross' || 'grid' || 'vertical' => 196.0,
                     _ => 88.0
                   };
                   return SizedBox(
@@ -462,6 +462,7 @@ Future<void> _layoutEditor(
                                       'horizontal': '横向',
                                       'vertical': '纵向',
                                       'grid': '网格',
+                                      'cross': '方向键',
                                       'segments': '分段',
                                       'ring': '环形',
                                       'fan': '扇形',
@@ -567,6 +568,11 @@ Future<void> _layoutEditor(
                                 ]),
                             if (tab == 2 && panel == null)
                               RdSection('添加组件', [
+                                RdTile(
+                                    Icons.control_camera,
+                                    '添加方向键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addDirectionalPad())),
                                 RdTile(
                                     Icons.layers_outlined,
                                     '添加堆叠编辑键',

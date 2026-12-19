@@ -883,17 +883,23 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           _radialGroup(panel, keys, viewport, bounds, side, expanded);
       if (radial != null) return radial;
     }
-    final columns = panel.axis == 'grid'
-        ? math.min(
-            count,
-            math.min(
-                4,
-                math.max(
-                    1, ((viewport.width - 14 + gap) / (side + gap)).floor())))
-        : vertical
-            ? 1
-            : count;
-    final rows = (count / columns).ceil();
+    final cross = panel.axis == 'cross' &&
+        keys.length == 5 &&
+        !panel.foldable &&
+        viewport.width >= side * 3 + gap * 2 + 14;
+    final columns = cross
+        ? 3
+        : panel.axis == 'grid'
+            ? math.min(
+                count,
+                math.min(
+                    4,
+                    math.max(1,
+                        ((viewport.width - 14 + gap) / (side + gap)).floor())))
+            : vertical
+                ? 1
+                : count;
+    final rows = cross ? 3 : (count / columns).ceil();
     final width =
         math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
     final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
@@ -970,7 +976,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     ? Border.all(color: Colors.white24)
                     : null),
             child: SingleChildScrollView(
-                scrollDirection: vertical || panel.axis == 'grid'
+                scrollDirection: cross || vertical || panel.axis == 'grid'
                     ? Axis.vertical
                     : Axis.horizontal,
                 child: SizedBox(
@@ -995,7 +1001,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                         color: Colors.white),
                                     onPressed: () => _activate(
                                         'toggle:${panel.id}', context))),
-                          for (final k in keys)
+                          for (final k in keys) ...[
+                            if (cross && (k == keys.first || k == keys.last))
+                              SizedBox.square(dimension: side),
                             SizedBox.square(
                                 key: ValueKey(k.id),
                                 dimension: side,
@@ -1030,7 +1038,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                                           .opacityFor(k.id) /
                                                       100,
                                                   child: button)));
-                                    }))))
+                                    })))),
+                            if (cross && k == keys.first)
+                              SizedBox.square(dimension: side)
+                          ]
                         ]))))));
     if (movable)
       body = GestureDetector(
