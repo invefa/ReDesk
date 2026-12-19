@@ -862,7 +862,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   Widget _feedback(Rect? landing, double margin) {
     final edit = !_settings.locked;
-    final style = _dragStyle;
+    final shapeRects = <Rect>{
+      for (final entry in _groupRects.entries)
+        if (_settings.layout.panel(entry.key)?.axis == 'stack') entry.value
+    };
+    final isDeck = _drag.isNotEmpty &&
+        _settings.layout.panel(_drag.keys.first)?.axis == 'stack';
+    final style = {..._dragStyle, 'deckRects': shapeRects, 'isDeck': isDeck};
     final mode = style['dragOutline'] ?? (edit ? 'always' : 'contact');
     final requested = _requested;
     final primary = Theme.of(context).colorScheme.primary;
@@ -1316,9 +1322,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final width =
         math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
     final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
-    final displaySize = expanded
-        ? Size(width, height)
-        : Size(math.min(width, side + 6), math.min(height, side + 6));
+    final ball = (panel.style['ballSize'] ?? side)
+        .toDouble()
+        .clamp(0.0, viewport.shortestSide - 8)
+        .toDouble();
+    final displaySize = expanded ? Size(width, height) : Size.square(ball);
     final extent = Offset(viewport.width - displaySize.width - 8,
         viewport.height - displaySize.height - 8);
     final trigger = _settings.layout.keys
@@ -1345,8 +1353,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               : Offset(extent.dx * saved.dx, extent.dy * saved.dy))
           : anchor - Offset(width / 2 + 4, height / 2 + 4)
     };
-    final handleExtent = Offset(math.max(0, viewport.width - side - 14),
-        math.max(0, viewport.height - side - 14));
+    final handleExtent = Offset(math.max(0, viewport.width - ball - 14),
+        math.max(0, viewport.height - ball - 14));
     final handleOrigin =
         Offset(handleExtent.dx * dock.dx, handleExtent.dy * dock.dy);
     final shift = reverse && expanded ? handleExtent - extent : Offset.zero;
@@ -1378,10 +1386,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     // A collapsed control uses only the handle for docking.
     if (!expanded) {
       keys.clear();
-      rect = rect.topLeft &
-          Size(math.min(width, side + 6), math.min(height, side + 6));
+      rect = rect.topLeft & Size.square(ball);
     }
     final dragOrigin = rect.topLeft - const Offset(4, 4);
+    if (!expanded && bar) rect = rect.shift(const Offset(3, 3));
     bounds.add(rect);
     final style = panel.style;
     final movable = panel.dock == 'free' &&
@@ -1415,7 +1423,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         ? columns * (side + gap) - gap + 6
                         : rect.width,
                     child: Padding(
-                        padding: const EdgeInsets.all(3),
+                        padding: EdgeInsets.all(expanded ? 3 : 0),
                         child: Wrap(
                             textDirection: reverse && !vertical
                                 ? TextDirection.rtl
@@ -1428,7 +1436,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             children: [
                               if (panel.foldable)
                                 SizedBox.square(
-                                    dimension: side,
+                                    dimension: expanded ? side : ball,
                                     child: IconButton(
                                         padding: EdgeInsets.zero,
                                         tooltip: _settings
@@ -1441,7 +1449,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                             expanded
                                                 ? Icons.expand_more
                                                 : Icons.widgets_outlined,
-                                            size: side * .53,
+                                            size: expanded
+                                                ? side * .53
+                                                : ball *
+                                                    (style['ballIcon'] ?? 52) /
+                                                    100,
                                             color: Colors.white),
                                         onPressed: () => _activate(
                                             'toggle:${panel.id}', context))),
@@ -1908,7 +1920,8 @@ class ControlLanding extends StatelessWidget {
             landing,
             tint.withOpacity((style['landingAlpha'] ?? 55) / 100),
             (style['landingWidth'] ?? 1.5).toDouble(),
-            style['dashed'] != false));
+            style['dashed'] != false,
+            style['isDeck'] == true));
   }
 }
 
@@ -1918,7 +1931,8 @@ RRect _contour(Rect box) => RRect.fromRectAndRadius(
         box.longestSide - box.shortestSide < 2 ? box.shortestSide / 2 : 12));
 
 class _LandingPainter extends CustomPainter {
-  _LandingPainter(this.rect, this.color, this.width, this.dashed);
+  final bool deck;
+  _LandingPainter(this.rect, this.color, this.width, this.dashed, this.deck);
   final Rect rect;
   final Color color;
   final double width;
@@ -1929,7 +1943,10 @@ class _LandingPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = width;
-    final shape = _contour(rect.inflate(width / 2));
+    final shape = deck
+        ? RRect.fromRectAndRadius(
+            rect.deflate(3 - width / 2), const Radius.circular(11))
+        : _contour(rect.inflate(width / 2));
     if (!dashed) {
       canvas.drawRRect(shape, pen);
       return;
@@ -1965,17 +1982,24 @@ class ControlOutlinePainter extends CustomPainter {
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round;
     final weights = <Rect, List<double>>{};
+    final contours = <Rect, RRect>{};
     void stroke(Rect rect, Offset direction, double strength) {
       pen.color = color.withOpacity(color.opacity * strength);
-      final box = rect.deflate(width / 2);
-      final radius = Radius.circular(rect.longestSide - rect.shortestSide < 2
-          ? rect.shortestSide / 2
-          : 12);
+      final deck = style['deckRects']?.contains(rect) == true ||
+          (style['isDeck'] == true && (rect == requested || rect == landing));
+      final box = rect.deflate(width / 2 + (deck ? 3 : 0));
+      final radius = Radius.circular(deck
+          ? 11
+          : rect.longestSide - rect.shortestSide < 2
+              ? rect.shortestSide / 2
+              : 12);
+      contours[box] = RRect.fromRectAndRadius(box, radius);
       canvas.save();
       if (direction != Offset.zero &&
           style['highlightShape'] != 'fixed' &&
           style['highlightShape'] != 'full') {
-        final metric = (Path()..addRRect(_contour(box))).computeMetrics().first;
+        final metric =
+            (Path()..addRRect(contours[box]!)).computeMetrics().first;
         final count = (metric.length / 3).ceil();
         final step = metric.length / count;
         final values = weights.putIfAbsent(box, () => List.filled(count, 0.0));
@@ -2045,7 +2069,7 @@ class ControlOutlinePainter extends CustomPainter {
       stroke(landing, Offset.zero, 1);
     for (final entry in weights.entries) {
       final metric =
-          (Path()..addRRect(_contour(entry.key))).computeMetrics().first;
+          (Path()..addRRect(contours[entry.key]!)).computeMetrics().first;
       final step = metric.length / entry.value.length;
       pen.strokeCap = StrokeCap.butt;
       for (int i = 0; i < entry.value.length; i++) {
@@ -2147,7 +2171,7 @@ class _ControlDeck extends StatefulWidget {
 }
 
 class _ControlDeckState extends State<_ControlDeck>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController motion =
       AnimationController.unbounded(vsync: this);
   late int index = widget.initialIndex;
@@ -2159,7 +2183,18 @@ class _ControlDeckState extends State<_ControlDeck>
       (style['stackAxis'] == null
           ? style['stackVertical'] == true
           : style['stackAxis'] == 'y');
-  bool get both => style['stackAxis'] == 'both';
+  bool get anyDirection => style['stackAxis'] == 'any';
+  bool get draw =>
+      style['stackEffect'] == null || style['stackEffect'] == 'draw';
+  bool get both => draw || anyDirection || style['stackAxis'] == 'both';
+  late final AnimationController returning = AnimationController(vsync: this);
+  late final AnimationController spreading = AnimationController(vsync: this);
+  Offset inertia = Offset.zero;
+  bool returningCard = false;
+  List<Offset> targets = [];
+  int? lastChoice;
+  double stagger = 0;
+  bool closing = false;
   Offset accumulated = Offset.zero;
   int get sign => style['stackReverse'] == true ? -1 : 1;
   int? at(int step) {
@@ -2192,6 +2227,7 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void dismiss() {
+    spreading.stop();
     browser?.remove();
     browser?.dispose();
     browser = null;
@@ -2201,6 +2237,8 @@ class _ControlDeckState extends State<_ControlDeck>
   @override
   void dispose() {
     dismiss();
+    returning.dispose();
+    spreading.dispose();
     motion.dispose();
     super.dispose();
   }
@@ -2213,6 +2251,9 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void interrupt() {
+    if (browser != null) dismiss();
+    returning.stop();
+    returningCard = false;
     motion.stop();
     if (destination != null) select(destination!);
     destination = null;
@@ -2220,11 +2261,23 @@ class _ControlDeckState extends State<_ControlDeck>
     travel = 0;
     gestureAxis = null;
     accumulated = Offset.zero;
+    inertia = Offset.zero;
   }
 
   void settle(int step) {
     final next = at(step);
     destination = step == 0 ? null : next;
+    if (draw && accumulated != Offset.zero && !rdEffects.off) {
+      returningCard = true;
+      final extra =
+          (accumulated.distance - widget.side).clamp(0.0, 140.0).round();
+      returning.duration = rdEffects
+          .time(destination == null ? 210 : (style['returnMs'] ?? 280) + extra);
+      returning.forward(from: 0).then((_) {
+        if (mounted) interrupt();
+      });
+      return;
+    }
     final target = destination == null ? 0.0 : step.toDouble();
     final duration = rdEffects
         .time((170 * (target - motion.value).abs().clamp(.35, 1.0)).round());
@@ -2241,8 +2294,10 @@ class _ControlDeckState extends State<_ControlDeck>
 
   void update(DragUpdateDetails d) {
     accumulated += d.delta;
-    if (both) gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
+    if (style['stackAxis'] == 'both' || anyDirection)
+      gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
     travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
+    if (anyDirection) travel = accumulated.distance;
     final progress = (travel / widget.side).clamp(-1.0, 1.0);
     motion.value =
         at(progress.sign.toInt()) == null ? progress * .12 : progress;
@@ -2253,9 +2308,12 @@ class _ControlDeckState extends State<_ControlDeck>
             ? d.velocity.pixelsPerSecond.dy
             : d.velocity.pixelsPerSecond.dx) *
         sign;
+    inertia = d.velocity.pixelsPerSecond * .035;
+    if (inertia.distance > widget.side * .65)
+      inertia = inertia / inertia.distance * (widget.side * .65);
     settle(speed.abs() > 520
-        ? speed.sign.toInt()
-        : travel.abs() >= widget.side * .32
+        ? (anyDirection ? 1 : speed.sign.toInt())
+        : travel.abs() >= widget.side * (style['drawThreshold'] ?? 35) / 100
             ? travel.sign.toInt()
             : 0);
   }
@@ -2264,103 +2322,155 @@ class _ControlDeckState extends State<_ControlDeck>
     interrupt();
     final overlay = Overlay.of(context);
     final box = overlay.context.findRenderObject() as RenderBox;
-    final p = box.globalToLocal(d.globalPosition);
+    final source = context.findRenderObject() as RenderBox;
+    final p = box
+        .globalToLocal(source.localToGlobal(source.size.center(Offset.zero)));
     final safe = MediaQuery.paddingOf(context);
-    final area = Rect.fromLTRB(safe.left + 4, safe.top + 4,
-        box.size.width - safe.right - 4, box.size.height - safe.bottom - 4);
+    final area = Rect.fromLTRB(safe.left + 25, safe.top + 25,
+        box.size.width - safe.right - 25, box.size.height - safe.bottom - 25);
     final shape = style['browseShape'] ?? 'auto';
-    final horizontal =
-        shape == 'row' || (shape == 'auto' && area.width > area.height);
-    final columns = math.max(1, (area.width / 46).floor());
-    final rows = math.max(1, (area.height / 46).floor());
-    browseColumns = math.min(
-        count,
-        math.min(
-            columns,
-            shape == 'grid'
-                ? 3
-                : horizontal
-                    ? columns
-                    : 1));
     final above = p.dy > area.center.dy;
-    final room = math.max(
-        1,
-        (((above ? p.dy - area.top : area.bottom - p.dy) - widget.side * .65) /
-                46)
-            .floor());
-    final height = horizontal
-        ? 1
-        : math.min(rows, math.min(room, (count / browseColumns).ceil()));
-    capacity = math.min(count, height * browseColumns);
+    final row = shape == 'row' || (shape == 'auto' && area.width > area.height);
+    final cols = math.max(1, (area.width / 48).floor() + 1);
+    final rows = math.max(1, (area.height / 48).floor() + 1);
+    final grid = shape == 'grid';
+    browseColumns = grid
+        ? math.min(3, cols)
+        : row
+            ? cols
+            : 1;
+    capacity = math.min(count, browseColumns * (row ? 1 : rows));
     first = 0;
-    final w = browseColumns * 46.0, h = height * 46.0;
-    final left =
-        (p.dx - w / 2).clamp(area.left, math.max(area.left, area.right - w));
-    final top =
-        (above ? p.dy - widget.side * .65 - h : p.dy + widget.side * .65)
-            .clamp(area.top, math.max(area.top, area.bottom - h));
-    strip = Rect.fromLTWH(left.toDouble(), top.toDouble(), w, h);
+    closing = false;
+    lastChoice = null;
+    if (shape == 'ring' || shape == 'fan' || shape == 'stair')
+      capacity = math.min(count, math.min(rows, cols));
+    final arc = shape == 'ring'
+        ? 2 * math.pi
+        : (style['browseArc'] ?? 120) * math.pi / 180;
+    final steps = math.max(1, shape == 'ring' ? capacity : capacity - 1);
+    final radius =
+        math.max(60.0, 25 / math.sin(math.min(math.pi / 2, arc / (2 * steps))));
+    targets = List.generate(capacity, (i) {
+      if (shape == 'ring' || shape == 'fan')
+        return p +
+            Offset.fromDirection(
+                (above ? -math.pi / 2 : math.pi / 2) -
+                    arc / 2 +
+                    arc * i / steps,
+                radius);
+      final dx = shape == 'stair'
+          ? (i + 1) * 24.0 * (p.dx > area.center.dx ? -1 : 1)
+          : ((i % browseColumns) -
+                  (math.min(capacity, browseColumns) - 1) / 2) *
+              48.0;
+      return p +
+          Offset(
+              dx,
+              (above ? -1 : 1) *
+                  (widget.side / 2 + 28 + (i ~/ browseColumns) * 48));
+    });
+    final bounds = targets
+        .map((v) => Rect.fromPoints(v, v))
+        .reduce((a, b) => a.expandToInclude(b));
+    final offset = Offset(
+        math.max(0.0, area.left - bounds.left) -
+            math.max(0.0, bounds.right - area.right),
+        math.max(0.0, area.top - bounds.top) -
+            math.max(0.0, bounds.bottom - area.bottom));
+    targets = targets.map((v) => v + offset).toList();
+    strip = bounds.shift(offset).inflate(24);
+    stagger =
+        math.min(160.0, (style['browseGap'] ?? 30) * (capacity - 1) * 1.0);
+    final order = List<int>.generate(capacity, (i) => i)
+      ..sort((a, b) =>
+          (targets[b] - p).distance.compareTo((targets[a] - p).distance));
     browser = OverlayEntry(
-        builder: (ctx) => Positioned.fromRect(
-            rect: strip,
+        builder: (ctx) => Positioned.fill(
             child: IgnorePointer(
-                child: TweenAnimationBuilder<double>(
-                    duration: rdEffects.time(185),
-                    curve: Curves.easeOutCubic,
-                    tween: Tween(begin: 0.0, end: 1.0),
-                    builder: (_, t, child) => Opacity(
-                        opacity: t,
-                        child: Transform.scale(
-                            scale: .55 + .45 * t,
-                            alignment: above
-                                ? Alignment.bottomCenter
-                                : Alignment.topCenter,
-                            child: child)),
-                    child: Material(
-                        color: _padColor,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Wrap(children: [
-                          for (var i = first; i < first + capacity; i++)
-                            Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                    color: hover == i
-                                        ? Colors.blueGrey
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10)),
-                                child: Center(
-                                    child: FittedBox(
-                                        child: widget.face(widget.cards[i]))))
-                        ]))))));
+                child: AnimatedBuilder(
+                    animation: spreading,
+                    builder: (_, child) {
+                      final ms = closing
+                          ? style['browseClose'] ?? 200
+                          : style['browseOpen'] ?? 240;
+                      return Stack(children: [
+                        for (final i in order)
+                          Builder(builder: (_) {
+                            final rank = closing && i + first == lastChoice
+                                ? 0
+                                : order.indexOf(i);
+                            final local = ((spreading.value * (ms + stagger) -
+                                        stagger *
+                                            rank /
+                                            math.max(1, capacity - 1)) /
+                                    ms)
+                                .clamp(0.0, 1.0)
+                                .toDouble();
+                            final t = Curves.easeOutCubic.transform(local);
+                            final center = Offset.lerp(p, targets[i], t)!;
+                            return Positioned.fromRect(
+                                rect: Rect.fromCenter(
+                                    center: center, width: 44, height: 44),
+                                child: Opacity(
+                                    opacity: t,
+                                    child: Transform.scale(
+                                        scale: (.76 + .24 * t) *
+                                            (hover == first + i ? 1.1 : 1),
+                                        child: Material(
+                                            color: hover == first + i
+                                                ? Colors.blueGrey
+                                                : Color(widget.cards[first + i]
+                                                        .style['color'] ??
+                                                    style['color'] ??
+                                                    _padColor.value),
+                                            borderRadius:
+                                                BorderRadius.circular(11),
+                                            child: Center(
+                                                child: FittedBox(
+                                                    child: widget.face(widget
+                                                        .cards[first + i])))))));
+                          })
+                      ]);
+                    }))));
     overlay.insert(browser!);
+    spreading.duration =
+        rdEffects.time((style['browseOpen'] ?? 240) + stagger.round());
+    spreading.forward(from: 0);
   }
 
   void point(LongPressMoveUpdateDetails d) {
-    if (browser == null) return;
+    if (browser == null || closing) return;
     final p = (Overlay.of(context).context.findRenderObject() as RenderBox)
         .globalToLocal(d.globalPosition);
-    final horizontal = strip.height == 46 && browseColumns > 1;
-    if (horizontal ? p.dx < strip.left : p.dy < strip.top) {
+    if (strip.height <= 48 ? p.dx < strip.left : p.dy < strip.top)
       first = math.max(0, first - 1);
-    }
-    if (horizontal ? p.dx > strip.right : p.dy > strip.bottom) {
+    if (strip.height <= 48 ? p.dx > strip.right : p.dy > strip.bottom)
       first = math.min(count - capacity, first + 1);
+    hover = null;
+    for (var i = 0; i < targets.length; i++) {
+      if ((targets[i] - p).distance < 24) {
+        hover = first + i;
+        break;
+      }
     }
-    final i = first +
-        ((p.dy - strip.top) / 46).floor() * browseColumns +
-        ((p.dx - strip.left) / 46).floor();
-    hover = strip.contains(p) && i < count ? i : null;
     browser?.markNeedsBuild();
   }
 
   void commit(LongPressEndDetails d) {
     final i = hover;
-    dismiss();
-    if (i == null) return;
-    final mode = style['stackBrowse'];
-    if (mode != 'run') select(i);
-    if (mode != 'pick') widget.activate(widget.cards[i]);
+    lastChoice = i;
+    closing = true;
+    spreading.reverseDuration =
+        rdEffects.time((style['browseClose'] ?? 200) + stagger.round());
+    spreading.reverse().then((_) {
+      if (!mounted) return;
+      dismiss();
+      if (i == null) return;
+      final mode = style['stackBrowse'];
+      if (mode != 'run') select(i);
+      if (mode != 'pick') widget.activate(widget.cards[i]);
+    });
   }
 
   Widget card(int i, double depth, {bool content = false}) {
@@ -2398,12 +2508,19 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   Widget frame(BuildContext ctx, Widget? child) {
-    final value = rdEffects.off ? 0.0 : motion.value;
+    final raw = motion.value;
+    final phase = returningCard ? returning.value : 0.0;
+    final value = rdEffects.off
+        ? 0.0
+        : returningCard
+            ? (destination == null
+                ? raw * (1 - phase)
+                : raw + (raw < 0 ? -1 - raw : 1 - raw) * phase)
+            : raw;
     final t = value.abs().clamp(0.0, 1.0);
     final dir = value < 0 ? -1 : 1;
     final next = at(dir);
-    final effect =
-        rdEffects.level == 'lite' ? 'shift' : style['stackEffect'] ?? 'draw';
+    final effect = style['stackEffect'] ?? 'draw';
     final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
     final shift = axis * (-dir * sign * widget.side);
     final depth = math.min(count, style['stackDepth'] as int? ?? 3);
@@ -2413,7 +2530,43 @@ class _ControlDeckState extends State<_ControlDeck>
       if (member != null && !(i == 1 && t > 0)) layers.add(card(member, i - t));
     }
     Widget front = card(index, 0, content: true);
-    if (t > 0 && next != null) {
+    if (draw && accumulated != Offset.zero && !rdEffects.off) {
+      var displacement = accumulated * ((style['drawGain'] ?? 100) / 100);
+      final limit = (style['drawLimit'] ?? 0).toDouble();
+      if (limit > 0 && displacement.distance > limit)
+        displacement = displacement / displacement.distance * limit;
+      final committed = destination != null;
+      final ahead = next == null ? 0.0 : math.min(1.0, t / .8);
+      final curve = Curves.easeInOutCubic.transform(phase);
+      final normal = displacement.distance < 1
+          ? Offset.zero
+          : Offset(-displacement.dy, displacement.dx) / displacement.distance;
+      final bend = widget.side * (style['drawBend'] ?? 20) / 100;
+      final path = displacement * (1 - curve) +
+          (committed
+              ? (normal * bend + inertia * (1 - phase)) *
+                  math.sin(phase * math.pi)
+              : Offset.zero);
+      final moving = Transform.translate(
+          key: const ValueKey('drawn-card'),
+          offset: path,
+          child: Transform.rotate(
+              angle: style['drawTilt'] == true ? .06 * dir * (1 - curve) : 0,
+              child: card(index, committed ? curve * (depth - 1) : 0,
+                  content: true)));
+      if (next != null) {
+        final under = card(next, 1 - ahead, content: true);
+        if (committed && phase > .36) {
+          layers.insert(0, moving);
+          front = under;
+        } else {
+          layers.add(under);
+          front = moving;
+        }
+      } else {
+        front = moving;
+      }
+    } else if (t > 0 && next != null) {
       final incoming = card(next, 0, content: true);
       switch (effect) {
         case 'flip':
@@ -2441,29 +2594,9 @@ class _ControlDeckState extends State<_ControlDeck>
           ]));
           break;
         default:
-          final progress = math.min(1.0, t / .64);
-          final lateral = vertical
-              ? Offset(widget.corner.dx, 0)
-              : Offset(0, widget.corner.dy);
-          // Keep the primary axis tied to the finger and ease back behind the deck.
-          final bend = math.sin(math.pi * t) * widget.side * .17;
-          final moving = Transform.translate(
-              offset:
-                  shift * (t < .64 ? t : (1 - t) * .64 / .36) + lateral * bend,
-              child: Transform.rotate(
-                  angle: rdEffects.level == 'full'
-                      ? math.sin(t * math.pi) * dir * .065
-                      : 0,
-                  child: card(
-                      index, math.max(0.0, (t - .64) / .36) * (depth - 1),
-                      content: t < .64)));
-          if (t < .64) {
-            layers.add(card(next, 1 - progress, content: true));
-            front = moving;
-          } else {
-            layers.insert(0, moving);
-            front = incoming;
-          }
+          front = Opacity(opacity: 1 - t, child: front);
+          layers.add(incoming);
+          break;
       }
     }
     layers.add(front);
@@ -2526,7 +2659,9 @@ class _ControlDeckState extends State<_ControlDeck>
                 onVerticalDragEnd: !both && vertical ? finish : null,
                 onVerticalDragCancel:
                     !both && vertical ? () => settle(0) : null,
-                child: AnimatedBuilder(animation: motion, builder: frame))));
+                child: AnimatedBuilder(
+                    animation: Listenable.merge([motion, returning]),
+                    builder: frame))));
   }
 }
 

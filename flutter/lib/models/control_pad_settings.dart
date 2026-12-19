@@ -380,12 +380,32 @@ class ControlLayout {
               const ['auto', 'tr', 'tl', 'br', 'bl'].contains(e.value),
             'stackBrowse' =>
               const ['off', 'pick', 'run', 'both'].contains(e.value),
+            'ballSize' => e.value is int && e.value >= 32 && e.value <= 64,
+            'ballIcon' => e.value is int && e.value >= 30 && e.value <= 80,
+            'drawThreshold' ||
+            'drawGain' ||
+            'drawLimit' ||
+            'returnMs' ||
+            'drawBend' ||
+            'browseGap' ||
+            'browseOpen' ||
+            'browseClose' ||
+            'browseArc' =>
+              e.value is int && e.value >= 0 && e.value <= 1000,
+            'drawTilt' => e.value is bool,
             'stackDepth' => e.value is int && e.value >= 1 && e.value <= 3,
             'stackGap' => e.value is int && e.value >= 0 && e.value <= 8,
             'stackScale' => e.value is int && e.value >= 80 && e.value <= 100,
-            'browseShape' =>
-              const ['auto', 'row', 'column', 'grid'].contains(e.value),
-            'stackAxis' => const ['x', 'y', 'both'].contains(e.value),
+            'browseShape' => const [
+                'auto',
+                'row',
+                'column',
+                'grid',
+                'ring',
+                'fan',
+                'stair'
+              ].contains(e.value),
+            'stackAxis' => const ['x', 'y', 'both', 'any'].contains(e.value),
             'stackVertical' ||
             'stackReverse' ||
             'stackLoop' ||

@@ -518,7 +518,8 @@ Future<void> _layoutEditor(
                                       const {
                                         'x': '水平',
                                         'y': '垂直',
-                                        'both': '四向'
+                                        'both': '四向',
+                                        'any': '任意方向抽取'
                                       },
                                       (v) => property('stackAxis', v)),
                                   choice(
@@ -528,7 +529,10 @@ Future<void> _layoutEditor(
                                         'auto': '自动',
                                         'row': '横排',
                                         'column': '竖排',
-                                        'grid': '网格'
+                                        'grid': '网格',
+                                        'fan': '扇形',
+                                        'ring': '环形',
+                                        'stair': '阶梯'
                                       },
                                       (v) => property('browseShape', v)),
                                   choice(
@@ -541,6 +545,97 @@ Future<void> _layoutEditor(
                                         'run': '仅执行'
                                       },
                                       (v) => property('stackBrowse', v)),
+                                  ExpansionTile(
+                                      title: const Text('抽叠与展开手感'),
+                                      children: [
+                                        for (final field in const [
+                                          (
+                                            'drawThreshold',
+                                            '切换判定距离',
+                                            15,
+                                            90,
+                                            35,
+                                            '%'
+                                          ),
+                                          (
+                                            'drawGain',
+                                            '跟手比例',
+                                            50,
+                                            150,
+                                            100,
+                                            '%'
+                                          ),
+                                          (
+                                            'drawLimit',
+                                            '最大距离（0 为不限）',
+                                            0,
+                                            600,
+                                            0,
+                                            ' dp'
+                                          ),
+                                          (
+                                            'returnMs',
+                                            '回收时长',
+                                            120,
+                                            500,
+                                            280,
+                                            ' ms'
+                                          ),
+                                          ('drawBend', '回收弧度', 0, 60, 20, '%'),
+                                          (
+                                            'browseGap',
+                                            '逐张间隔',
+                                            0,
+                                            80,
+                                            30,
+                                            ' ms'
+                                          ),
+                                          (
+                                            'browseOpen',
+                                            '展开时长',
+                                            80,
+                                            500,
+                                            240,
+                                            ' ms'
+                                          ),
+                                          (
+                                            'browseClose',
+                                            '收回时长',
+                                            80,
+                                            500,
+                                            200,
+                                            ' ms'
+                                          ),
+                                          (
+                                            'browseArc',
+                                            '扇形角度',
+                                            45,
+                                            240,
+                                            120,
+                                            '°'
+                                          )
+                                        ])
+                                          Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 16),
+                                              child: RdSlider(
+                                                  stacked: true,
+                                                  title: field.$2,
+                                                  min: field.$3.toDouble(),
+                                                  max: field.$4.toDouble(),
+                                                  value: (style[field.$1] ??
+                                                          field.$5)
+                                                      .toDouble(),
+                                                  unit: field.$6,
+                                                  onChanged: (v) => property(
+                                                      field.$1, v.round()))),
+                                        RdSwitchTile(
+                                            title: const Text('抽取时轻微旋转'),
+                                            value: style['drawTilt'] == true,
+                                            onChanged: (v) =>
+                                                property('drawTilt', v))
+                                      ]),
                                   for (final field in const [
                                     ('stackDepth', '可见层数', 1, 3, 3, ''),
                                     ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
@@ -863,6 +958,29 @@ Future<void> _layoutEditor(
                               ]),
                             if (tab == 2 && panel != null)
                               RdSection('组合外观', [
+                                if (panel.foldable &&
+                                    !const {'ring', 'fan'}
+                                        .contains(panel.axis)) ...[
+                                  RdSwitchTile(
+                                      title: const Text('折叠按钮跟随组件大小'),
+                                      value: style['ballSize'] == null,
+                                      onChanged: (v) => property(
+                                          'ballSize',
+                                          v
+                                              ? null
+                                              : style['size'] ??
+                                                  pad.buttonSize)),
+                                  if (style['ballSize'] != null)
+                                    slider('折叠按钮大小', 32, 64, style['ballSize'],
+                                        (v) => property('ballSize', v)),
+                                  slider(
+                                      '折叠图标比例',
+                                      30,
+                                      80,
+                                      style['ballIcon'] ?? 52,
+                                      (v) => property('ballIcon', v),
+                                      unit: '%')
+                                ],
                                 RdSwitchTile(
                                     title: const Text('跟随全局大小'),
                                     value: style['size'] == null,
