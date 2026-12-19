@@ -371,7 +371,9 @@ Future<void> _layoutEditor(
                                       'horizontal': '横向',
                                       'vertical': '纵向',
                                       'grid': '网格',
-                                      'segments': '分段'
+                                      'segments': '分段',
+                                      'ring': '环形',
+                                      'fan': '扇形'
                                     },
                                     (v) => change((p) => p.axis = v)),
                                 slider('按键间距', 0, 16, panel.gap,

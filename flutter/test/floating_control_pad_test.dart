@@ -76,6 +76,96 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('radial long press commits once and sliding back cancels',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final actions = <String>[];
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..axis = 'ring'
+      ..visible = false;
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(
+          ffi: _Ffi(), settings: settings, onAction: (k, _) => actions.add(k))
+    ]))));
+    for (final cancel in [true, false]) {
+      final center = tester.getCenter(find.byIcon(Icons.widgets_outlined));
+      final gesture = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      await gesture.moveTo(
+          tester.getCenter(find.byIcon(Icons.desktop_windows_outlined)));
+      await tester.pump();
+      if (cancel) await gesture.moveTo(center);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(actions, cancel ? <String>[] : ['display']);
+      expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
+    }
+  });
+
+  testWidgets('radial groups fit the corners and leave the canvas reachable',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    var hits = 0;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      Positioned.fill(
+          child: Listener(
+              behavior: HitTestBehavior.opaque, onPointerDown: (_) => hits++)),
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    for (final size in [const Size(360, 740), const Size(740, 360)]) {
+      tester.view.physicalSize = size;
+      for (final axis in ['ring', 'fan']) {
+        for (final corner in [
+          Offset.zero,
+          const Offset(0, 1),
+          const Offset(1, 0),
+          const Offset(1, 1)
+        ]) {
+          final layout = ControlLayout.standard();
+          final group = layout.panels.single
+            ..axis = axis
+            ..portrait = corner
+            ..landscape = corner;
+          await settings.saveLayout(layout, reset: true);
+          await tester.pumpAndSettle();
+          final rects = (ffi.cursorModel as _Cursor).rects;
+          expect(rects.length, group.keys.length + 1);
+          for (final r in rects) {
+            expect((Offset.zero & size).contains(r.center), isTrue);
+            expect(r.left, greaterThanOrEqualTo(0));
+            expect(r.right, lessThanOrEqualTo(size.width));
+            expect(r.top, greaterThanOrEqualTo(0));
+            expect(r.bottom, lessThanOrEqualTo(size.height));
+          }
+          final before = hits;
+          await tester.tapAt(const Offset(1, 1));
+          expect(hits, before + 1);
+          await tester
+              .tapAt(Offset.lerp(rects[0].center, rects[1].center, .5)!);
+          await tester
+              .tapAt(Offset.lerp(rects[1].center, rects[2].center, .5)!);
+          expect(hits, before + 3);
+          await tester.tap(find.byIcon(Icons.expand_more));
+          await tester.pumpAndSettle();
+          expect((ffi.cursorModel as _Cursor).rects.length, 1);
+          await tester.tap(find.byIcon(Icons.widgets_outlined));
+          await tester.pumpAndSettle();
+          expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
+        }
+      }
+    }
+  });
+
   testWidgets(
       'segmented mouse holds the left key while another finger moves on the canvas',
       (tester) async {

@@ -241,8 +241,15 @@ class ControlLayout {
             portrait: point(item['portrait']),
             landscape: point(item['landscape']));
         if (p.name.trim().isEmpty ||
-            !['auto', 'horizontal', 'vertical', 'grid', 'segments']
-                .contains(p.axis) ||
+            ![
+              'auto',
+              'horizontal',
+              'vertical',
+              'grid',
+              'segments',
+              'ring',
+              'fan'
+            ].contains(p.axis) ||
             !['free', 'anchor', 'bottom', 'top', 'left', 'right']
                 .contains(p.dock) ||
             p.gap < 0 ||

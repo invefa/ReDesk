@@ -90,6 +90,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   void _releaseAll() {
+    if (_selectingGroup != null) {
+      _visibility[_selectingGroup!] = _wasExpanded;
+      _selectingGroup = null;
+      _highlightedKey = null;
+    }
     _stopScrolling();
     _wheelPointer = null;
     _wheelOffset = _wheelPending = 0;
@@ -607,6 +612,182 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     };
   }
 
+  int? _selectingGroup;
+  int? _highlightedKey;
+  bool _wasExpanded = false;
+
+  Widget? _radialGroup(ControlPanel group, List<ControlKey> keys, Size viewport,
+      List<Rect> bounds, double side, bool expanded) {
+    final gap = group.gap + 6.0;
+    final step = side + gap;
+    final arc = group.axis == 'fan' ? math.pi : math.pi * 2;
+    final delta =
+        arc / math.max(1, keys.length - (group.axis == 'fan' ? 1 : 0));
+    // A chord must accommodate a complete circular touch target.
+    final radius = keys.length < 3
+        ? step
+        : math.max(step, step / (2 * math.sin(delta / 2)));
+    final saved = (_wide ? group.landscape : group.portrait) ??
+        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
+    final available =
+        Offset(viewport.width - side - 8, viewport.height - side - 8);
+    if (available.dx < 0 || available.dy < 0) return null;
+    final fraction = switch (group.dock) {
+      'left' => const Offset(0, .5),
+      'right' => const Offset(1, .5),
+      'top' => const Offset(.5, 0),
+      'bottom' => const Offset(.5, 1),
+      _ => saved
+    };
+    final desired =
+        Offset(fraction.dx * available.dx, fraction.dy * available.dy);
+    final fanDirection = (viewport.center(Offset.zero) -
+            (desired + Offset(side / 2 + 4, side / 2 + 4)))
+        .direction;
+    final start = group.axis == 'ring'
+        ? -math.pi / 2
+        : fanDirection - (keys.length - 1) * delta / 2;
+    final offsets = [
+      for (int i = 0; i < keys.length; i++)
+        Offset.fromDirection(start + i * delta, radius)
+    ];
+    final footprint = offsets.fold(Offset.zero & Size.square(side),
+        (rect, point) => rect.expandToInclude(point & Size.square(side)));
+    if (footprint.width + 8 > viewport.width ||
+        footprint.height + 8 > viewport.height) return null;
+    final min = Offset(-footprint.left, -footprint.top);
+    final max = Offset(viewport.width - 8 - footprint.right,
+        viewport.height - 8 - footprint.bottom);
+    Offset limit(Offset p) =>
+        Offset(p.dx.clamp(min.dx, max.dx), p.dy.clamp(min.dy, max.dy));
+    final point = limit(_drag[group.id] ?? desired);
+    final center = point + const Offset(4, 4);
+    final style = group.style;
+    final color = Color(style['color'] ?? _padColor.value);
+    Widget surface(Widget child, {bool highlighted = false}) => Material(
+        shape: CircleBorder(
+            side: (style['border'] ?? rdEffects.frame('pad'))
+                ? const BorderSide(color: Colors.white24)
+                : BorderSide.none),
+        clipBehavior: Clip.antiAlias,
+        color: (highlighted ? const Color(0xff32699e) : color)
+            .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100),
+        child: child);
+    final children = <Widget>[];
+    if (group.foldable || !_settings.locked) {
+      bounds.add(center & Size.square(side));
+      Widget handle = surface(Semantics(
+          label: (expanded ? '收起' : '展开') + group.name,
+          child: IconButton(
+              padding: EdgeInsets.zero,
+              icon: Icon(expanded ? Icons.expand_more : Icons.widgets_outlined,
+                  color: Colors.white, size: side * .53),
+              onPressed: () =>
+                  _activate('toggle:' + group.id.toString(), context))));
+      if (_settings.locked && widget.ffi != null) {
+        void finishSelection(bool commit) {
+          if (_selectingGroup != group.id) return;
+          final selected =
+              keys.where((k) => k.id == _highlightedKey).firstOrNull;
+          setState(() {
+            _selectingGroup = null;
+            _highlightedKey = null;
+            _visibility[group.id] = _wasExpanded;
+          });
+          if (!commit ||
+              selected == null ||
+              !(widget.available?.call(selected.command) ?? true)) return;
+          final action = _actionFor(selected.command, context, selected.id);
+          final scroll = action.scrollDirection;
+          if (scroll == null) {
+            action.onTap?.call();
+          } else if (action.scrollHorizontal) {
+            _input.scroll(0, x: scroll);
+          } else {
+            _input.scroll(scroll);
+          }
+        }
+
+        handle = GestureDetector(
+            onLongPressStart: (_) {
+              if (_selectingGroup != null) return;
+              setState(() {
+                _selectingGroup = group.id;
+                _wasExpanded = expanded;
+                _visibility[group.id] = true;
+              });
+            },
+            onLongPressMoveUpdate: (details) {
+              if (_selectingGroup != group.id) return;
+              final vector = details.localPosition - Offset(side / 2, side / 2);
+              int? selected;
+              double best = side * .62;
+              for (final e in offsets.asMap().entries) {
+                final distance = (vector - e.value).distance;
+                if (distance < best) {
+                  best = distance;
+                  selected = keys[e.key].id;
+                }
+              }
+              if (selected != _highlightedKey)
+                setState(() => _highlightedKey = selected);
+            },
+            onLongPressEnd: (_) => finishSelection(true),
+            onLongPressCancel: () => finishSelection(false),
+            child: handle);
+      }
+      if (group.dock == 'free' &&
+          (style['movable'] ?? _settings.defaultMovable))
+        handle = GestureDetector(
+            onPanUpdate: (d) => setState(() =>
+                _drag[group.id] = limit((_drag[group.id] ?? point) + d.delta)),
+            onPanCancel: () => setState(() => _drag.remove(group.id)),
+            onPanEnd: (_) {
+              final current = _drag[group.id] ?? point;
+              final dest =
+                  group.snap ? min + _snap(current - min, max - min) : current;
+              _settings.position(
+                  group.id,
+                  _wide,
+                  Offset(available.dx == 0 ? 0 : dest.dx / available.dx,
+                      available.dy == 0 ? 0 : dest.dy / available.dy));
+            },
+            child: handle);
+      children.add(
+          Positioned.fromRect(rect: center & Size.square(side), child: handle));
+    }
+    if (expanded) {
+      for (final entry in keys.asMap().entries) {
+        final key = entry.value;
+        final rect = (center + offsets[entry.key]) & Size.square(side);
+        bounds.add(rect);
+        children.add(Positioned.fromRect(
+            key: ValueKey(key.id),
+            rect: rect,
+            child: Builder(
+                builder: (ctx) => _fade(
+                    key.id,
+                    surface(
+                        highlighted: _highlightedKey == key.id,
+                        GestureDetector(
+                            onTap: _settings.locked
+                                ? null
+                                : () => widget.onEdit?.call(key.id),
+                            child: AbsorbPointer(
+                                absorbing: !_settings.locked,
+                                child: Center(
+                                    child: Opacity(
+                                        opacity:
+                                            _settings.opacityFor(key.id) / 100,
+                                        child: _buildButton(key.id, ctx,
+                                            grouped: true))))))))));
+      }
+    }
+    return Positioned.fill(
+        key: ValueKey('radial-' + group.id.toString()),
+        child: Stack(children: children));
+  }
+
   Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
     final expanded = _open(panel) || !_settings.locked;
     final keys = panel.keys
@@ -623,6 +804,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final side = keys.isEmpty
         ? (panel.style['size'] as int? ?? _settings.buttonSize).toDouble()
         : keys.map((k) => _width(k.id)).reduce(math.max);
+    if ((panel.axis == 'ring' || panel.axis == 'fan') && keys.isNotEmpty) {
+      final radial =
+          _radialGroup(panel, keys, viewport, bounds, side, expanded);
+      if (radial != null) return radial;
+    }
     final columns = panel.axis == 'grid'
         ? math.min(
             count,
