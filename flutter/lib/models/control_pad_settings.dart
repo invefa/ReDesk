@@ -286,7 +286,8 @@ class ControlPadSettings extends ChangeNotifier {
       const ['chat', 'resetCanvas'].contains(value) ||
       padKeyCatalog.contains(
           value.replaceFirst(RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)+'), '')) ||
-      RegExp(r'^F(1[3-9]|2[0-4])$').hasMatch(value);
+      RegExp(r'^(?:(?:Ctrl|Shift|Win|Alt)\+)*F(1[3-9]|2[0-4])$')
+          .hasMatch(value);
   void load() {
     _history.clear();
     String read(String key) => _reader?.call(key) ?? '';

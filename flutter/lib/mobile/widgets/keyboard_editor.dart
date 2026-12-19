@@ -65,8 +65,8 @@ Map<String, dynamic> panelData(ControlPadSettings settings) {
         ['Esc', 'Tab', 'Ctrl', 'Alt', 'Shift', 'Left', 'Right', 'Enter']
       ]),
       panelPreset('功能键', [
-        [for (var n = 1; n <= 12; n++) 'F$n'],
-        [for (var n = 13; n <= 24; n++) 'F$n']
+        [for (var n = 1; n <= 6; n++) 'F$n'],
+        [for (var n = 7; n <= 12; n++) 'F$n']
       ])
     ],
     'portrait': 0,
@@ -620,25 +620,56 @@ Future<void> showKeyboardEditor(
                                                                           'size'],
                                                                       onTap: () =>
                                                                           edit(row, i))))),
-                                                    drop(
-                                                        row,
-                                                        row.length,
-                                                        IconButton(
-                                                            icon: const Icon(
-                                                                Icons.add,
-                                                                color: Colors
-                                                                    .white70),
-                                                            onPressed: () =>
-                                                                edit(
-                                                                    row, null)))
                                                   ]))),
+                                          drop(
+                                              row,
+                                              row.length,
+                                              IconButton(
+                                                  tooltip: '添加按键',
+                                                  icon: const Icon(Icons.add,
+                                                      color: Colors.white,
+                                                      size: 20),
+                                                  onPressed: () =>
+                                                      edit(row, null))),
                                           IconButton(
+                                              tooltip: '删除此行',
                                               icon: const Icon(
                                                   Icons.remove_circle_outline,
                                                   color: Colors.white60,
                                                   size: 18),
-                                              onPressed: () => refresh(
-                                                  () => rows.remove(row)))
+                                              onPressed: () async {
+                                                if (row.isNotEmpty) {
+                                                  final remove = await showDialog<
+                                                          bool>(
+                                                      context: context,
+                                                      builder: (dialog) =>
+                                                          AlertDialog(
+                                                              title: const Text(
+                                                                  '删除这一行？'),
+                                                              content: Text(
+                                                                  '将移除这一行的 ${row.length} 个按键。'),
+                                                              actions: [
+                                                                TextButton(
+                                                                    onPressed: () =>
+                                                                        Navigator.pop(
+                                                                            dialog,
+                                                                            false),
+                                                                    child: const Text(
+                                                                        '取消')),
+                                                                TextButton(
+                                                                    onPressed: () =>
+                                                                        Navigator.pop(
+                                                                            dialog,
+                                                                            true),
+                                                                    child:
+                                                                        const Text(
+                                                                            '删除'))
+                                                              ]));
+                                                  if (remove != true ||
+                                                      !context.mounted) return;
+                                                }
+                                                refresh(() => rows.remove(row));
+                                              })
                                         ])),
                                 ])),
                             TextButton(
@@ -664,18 +695,30 @@ Future<void> showKeyboardEditor(
                               Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 16, vertical: 3),
-                                  child: RdSlider(
-                                      stacked: false,
-                                      title: e.value.$1,
-                                      min: e.value.$2,
-                                      max: e.value.$3,
-                                      unit: e.key == 'opacity' ? '%' : 'dp',
-                                      value: profile[e.key] *
-                                          (e.key == 'opacity' ? 100.0 : 1.0),
-                                      onChanged: (v) => refresh(() =>
-                                          profile[e.key] = e.key == 'opacity'
-                                              ? v / 100
-                                              : v)))
+                                  child: Row(children: [
+                                    SizedBox(
+                                        width: 68,
+                                        child: Text(e.value.$1,
+                                            style:
+                                                const TextStyle(fontSize: 14))),
+                                    Expanded(
+                                        child: RdSlider(
+                                            stacked: false,
+                                            title: e.value.$1,
+                                            min: e.value.$2,
+                                            max: e.value.$3,
+                                            unit:
+                                                e.key == 'opacity' ? '%' : 'dp',
+                                            value: profile[e.key] *
+                                                (e.key == 'opacity'
+                                                    ? 100.0
+                                                    : 1.0),
+                                            onChanged: (v) => refresh(() =>
+                                                profile[e.key] =
+                                                    e.key == 'opacity'
+                                                        ? v / 100
+                                                        : v)))
+                                  ]))
                           ]))
                     ])));
           }));
