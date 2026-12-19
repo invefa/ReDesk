@@ -21,6 +21,7 @@ void main() {
     expect(settings.showOrientation, isTrue);
     expect(settings.showChat, isTrue);
     expect(settings.floatingToolbar, isFalse);
+    expect(settings.snapToEdge, isTrue);
   });
 
   test('toolbar choices persist independently and restore together', () async {
@@ -38,6 +39,7 @@ void main() {
     expect(store.values['toolbar-show-orientation'], 'N');
     expect(store.values['toolbar-show-chat'], 'N');
     await settings.setFloatingToolbar(true);
+    await settings.setSnapToEdge(false);
     expect(store.values['toolbar-floating'], 'Y');
 
     final reloaded = ToolbarSettings(reader: store.read, writer: store.write)
@@ -45,6 +47,7 @@ void main() {
     expect(reloaded.showOrientation, isFalse);
     expect(reloaded.showChat, isFalse);
     expect(reloaded.floatingToolbar, isTrue);
+    expect(reloaded.snapToEdge, isFalse);
     await reloaded.restoreDefaults();
     expect(reloaded.showDisplaySettings, isTrue);
     expect(reloaded.showKeyboard, isTrue);
@@ -52,6 +55,7 @@ void main() {
     expect(reloaded.showOrientation, isTrue);
     expect(reloaded.showChat, isTrue);
     expect(reloaded.floatingToolbar, isFalse);
+    expect(reloaded.snapToEdge, isTrue);
     expect(store.values['toolbar-floating'], 'N');
   });
 }

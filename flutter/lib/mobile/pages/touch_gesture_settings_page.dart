@@ -470,6 +470,15 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                     if (mounted) setState(() {});
                   },
                 ),
+                SettingsTile.switchTile(
+                  initialValue: toolbar.snapToEdge,
+                  title: const Text('自动靠边'),
+                  description: const Text('松手后，悬浮工具栏和悬浮球贴近最近的屏幕边缘'),
+                  onToggle: (value) async {
+                    await toolbar.setSnapToEdge(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
                 SettingsTile(
                     title: const Text('工具栏排序'),
                     onPressed: (_) => _orderToolbar(controlPad)),

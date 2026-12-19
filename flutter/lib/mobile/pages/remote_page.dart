@@ -845,9 +845,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 SizedBox(
                     width: vertical ? null : 24,
                     height: vertical ? 24 : null,
-                    child: Icon(Icons.drag_indicator,
-                        size: iconSize,
-                        color: _toolbarInk(toolbar).withOpacity(.65))),
+                    child: Tooltip(
+                        message: '拖动工具栏',
+                        child: Icon(Icons.drag_indicator,
+                            size: iconSize,
+                            color: _toolbarInk(toolbar).withOpacity(.65)))),
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: direction,
@@ -889,6 +891,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       if (toolbar.showKeyboard)
                                         IconButton(
                                             key: const ValueKey('键盘'),
+                                            tooltip: '键盘',
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
@@ -896,6 +899,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                         IconButton(
                                           key: const ValueKey('控制'),
                                           color: _toolbarInk(toolbar),
+                                          tooltip: '安卓控制',
                                           icon: const Icon(Icons.build),
                                           onPressed: () => gFFI.dialogManager
                                               .toggleMobileActionsOverlay(
@@ -906,6 +910,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                       if (toolbar.showKeyboard)
                                         IconButton(
                                             key: const ValueKey('键盘'),
+                                            tooltip: '键盘',
                                             color: _toolbarInk(toolbar),
                                             icon: Icon(Icons.keyboard_outlined),
                                             onPressed: openKeyboard),
@@ -933,6 +938,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   if (toolbar.showChat)
                                     IconButton(
                                       key: _chatKey,
+                                      tooltip: _voiceAvailable ? '聊天与通话' : '聊天',
                                       color: _toolbarInk(toolbar),
                                       icon: Obx(() => Badge(
                                           isLabelVisible:
@@ -967,6 +973,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ),
               Obx(() => IconButton(
                     color: _toolbarInk(toolbar),
+                    tooltip: '收起工具栏',
                     icon: Icon(Icons.expand_more),
                     onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
                         ? null
@@ -1016,18 +1023,20 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     for (var i = 1; i < distances.length; i++) {
       if (distances[i] < distances[edge]) edge = i;
     }
-    final snapped = Offset(
-      edge == 0
-          ? range.min.dx
-          : edge == 1
-              ? range.max.dx
-              : current.dx,
-      edge == 2
-          ? range.min.dy
-          : edge == 3
-              ? range.max.dy
-              : current.dy,
-    );
+    final snapped = !toolbar.snapToEdge
+        ? current
+        : Offset(
+            edge == 0
+                ? range.min.dx
+                : edge == 1
+                    ? range.max.dx
+                    : current.dx,
+            edge == 2
+                ? range.min.dy
+                : edge == 3
+                    ? range.max.dy
+                    : current.dy,
+          );
     _updateToolbar(() => _floatingDragPosition = null);
     await _pad.saveToolbar(
         MediaQuery.orientationOf(context) == Orientation.landscape,
@@ -1047,7 +1056,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final framed = Container(
         foregroundDecoration: BoxDecoration(
             borderRadius: BorderRadius.circular(round ? 40 : 14),
-            border: !rdEffects.frame(_toolbarSettings.floatingToolbar?'float':'fixed',legacy:prefs['border']!=false)
+            border: !rdEffects.frame(
+                    _toolbarSettings.floatingToolbar ? 'float' : 'fixed',
+                    legacy: prefs['border'] != false)
                 ? null
                 : Border.all(
                     color: Theme.of(context)
@@ -1131,8 +1142,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           child: _surface(
               DecoratedBox(
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                child: Icon(Icons.drag_indicator,
-                    color: _toolbarInk(toolbar), size: 22),
+                child: Tooltip(
+                    message: '展开工具栏',
+                    child: Icon(Icons.drag_indicator,
+                        color: _toolbarInk(toolbar), size: 22)),
               ),
               round: true),
         ),
@@ -1591,7 +1604,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           .toList(),
     ];
     () async {
-      var index = await showMenu(popUpAnimationStyle:rdEffects.animation,
+      var index = await showMenu(
+        popUpAnimationStyle: rdEffects.animation,
         shape: RdMenu.shape(context),
         surfaceTintColor: Colors.transparent,
         constraints: RdMenu.bounds,
@@ -1689,7 +1703,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .toList();
     Future.delayed(Duration.zero, () async {
       if (!mounted || _chatKey.currentContext == null) return;
-      var index = await showMenu(popUpAnimationStyle:rdEffects.animation,
+      var index = await showMenu(
+        popUpAnimationStyle: rdEffects.animation,
         shape: RdMenu.shape(context),
         surfaceTintColor: Colors.transparent,
         constraints: RdMenu.bounds,
@@ -2114,7 +2129,9 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           });
       final panel = Container(
           key: anchor,
-          foregroundDecoration:rdEffects.frame('keyboard')?BoxDecoration(border:Border.all(color:Colors.white24)):null,
+          foregroundDecoration: rdEffects.frame('keyboard')
+              ? BoxDecoration(border: Border.all(color: Colors.white24))
+              : null,
           width: collapsed ? size + 8 : width,
           constraints: BoxConstraints(maxHeight: height),
           padding: const EdgeInsets.all(4),

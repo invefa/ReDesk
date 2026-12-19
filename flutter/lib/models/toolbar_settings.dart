@@ -7,6 +7,7 @@ const _kOptionToolbarKeyboard = 'toolbar-show-keyboard';
 const _kOptionToolbarInputMode = 'toolbar-show-input-mode';
 const _kOptionToolbarOrientation = 'toolbar-show-orientation';
 const _kOptionToolbarChat = 'toolbar-show-chat';
+const _kOptionToolbarSnap = 'toolbar-snap-to-edge';
 const _kOptionToolbarFloating = 'toolbar-floating';
 const _kOptionToolbarBackground = 'toolbar-background';
 const _kOptionToolbarForeground = 'toolbar-foreground';
@@ -49,6 +50,8 @@ class ToolbarSettings extends ChangeNotifier {
   bool _showInputMode = true;
   bool _showOrientation = true;
   bool _showChat = true;
+  bool _snapToEdge = true;
+  bool get snapToEdge => _snapToEdge;
   bool _floatingToolbar = false;
   String _backgroundStyle = 'theme';
   String _iconStyle = 'white';
@@ -96,6 +99,7 @@ class ToolbarSettings extends ChangeNotifier {
     _showInputMode = read(_kOptionToolbarInputMode) != 'N';
     _showOrientation = read(_kOptionToolbarOrientation) != 'N';
     _showChat = read(_kOptionToolbarChat) != 'N';
+    _snapToEdge = read(_kOptionToolbarSnap) != 'N';
     _floatingToolbar = read(_kOptionToolbarFloating) == 'Y';
     final bg = read(_kOptionToolbarBackground);
     _backgroundStyle =
@@ -136,6 +140,9 @@ class ToolbarSettings extends ChangeNotifier {
       _apply(_kOptionToolbarOrientation, value, () => _showOrientation = value);
   Future<void> setShowChat(bool value) =>
       _apply(_kOptionToolbarChat, value, () => _showChat = value);
+  Future<void> setSnapToEdge(bool value) =>
+      _apply(_kOptionToolbarSnap, value, () => _snapToEdge = value);
+
   Future<void> setFloatingToolbar(bool value) =>
       _apply(_kOptionToolbarFloating, value, () => _floatingToolbar = value);
 
@@ -198,6 +205,7 @@ class ToolbarSettings extends ChangeNotifier {
     await setShowOrientation(true);
     await setShowChat(true);
     await setFloatingToolbar(false);
+    await setSnapToEdge(true);
     await setBackgroundStyle('theme');
     await setIconStyle('white');
     await setOpacity(100);
