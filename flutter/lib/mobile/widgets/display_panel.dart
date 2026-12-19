@@ -3,8 +3,9 @@ import '../../common/widgets/toolbar.dart';
 import 'rd_ui.dart';
 
 class RdDisplayGroup extends StatefulWidget {
-  const RdDisplayGroup(this.title, this.items, {super.key, this.extra});
+  const RdDisplayGroup(this.title, this.items, {super.key, this.extra, this.choiceLabels = const {}});
   final String title;
+  final Map<String, String> choiceLabels;
   final List<TRadioMenu<String>> items;
   final Widget Function(String)? extra;
   @override
@@ -57,7 +58,9 @@ class _DisplayGroupState extends State<RdDisplayGroup> {
                       ? Column(mainAxisSize: MainAxisSize.min, children: [
                           for (final item in widget.items)
                             RdChoice<String>(
-                                item.child,
+                                widget.choiceLabels.containsKey(item.value)
+                                    ? Text(widget.choiceLabels[item.value]!)
+                                    : item.child,
                                 item.value,
                                 selected,
                                 item.onChanged == null

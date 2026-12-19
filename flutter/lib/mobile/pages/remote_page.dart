@@ -1919,7 +1919,11 @@ void showOptions(
                     : const SizedBox.shrink()),
           if (imageQualityRadios.isNotEmpty)
             RdDisplayGroup('图像质量', imageQualityRadios),
-          if (codecRadios.isNotEmpty) RdDisplayGroup('视频编码', codecRadios),
+          if (codecRadios.isNotEmpty)
+            RdDisplayGroup('视频编码', codecRadios,
+                choiceLabels: isAndroid && gFFI.ffiModel.direct == true
+                    ? const {'h264': 'H.264 · 流畅优先', 'h265': 'H.265 · 节省带宽'}
+                    : const {}),
           if (links.isNotEmpty) RdSection('显示管理', links),
           if (cursorToggles.isNotEmpty)
             RdDisplayToggles('鼠标与指针', cursorToggles),
