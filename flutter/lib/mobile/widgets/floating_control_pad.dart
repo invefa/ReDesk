@@ -618,7 +618,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (count == 0 || viewport.shortestSide < 32)
       return const SizedBox.shrink();
     final vertical = panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
-    final gap = panel.gap.toDouble();
+    final segmented = panel.axis == 'segments';
+    final gap = segmented ? 0.0 : panel.gap.toDouble();
     final side = keys.isEmpty
         ? (panel.style['size'] as int? ?? _settings.buttonSize).toDouble()
         : keys.map((k) => _width(k.id)).reduce(math.max);
@@ -738,22 +739,35 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                             SizedBox.square(
                                 key: ValueKey(k.id),
                                 dimension: side,
-                                child: Center(child: Builder(builder: (ctx) {
-                                  final button = _fade(k.id,
-                                      _buildButton(k.id, ctx, grouped: true));
-                                  return GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: _settings.locked
-                                          ? null
-                                          : () => widget.onEdit?.call(k.id),
-                                      child: AbsorbPointer(
-                                          absorbing: !_settings.locked,
-                                          child: Opacity(
-                                              opacity:
-                                                  _settings.opacityFor(k.id) /
+                                child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        border: segmented &&
+                                                (panel.foldable ||
+                                                    k != keys.first)
+                                            ? const Border(
+                                                left: BorderSide(
+                                                    width: .5,
+                                                    color: Colors.white24))
+                                            : null),
+                                    child:
+                                        Center(child: Builder(builder: (ctx) {
+                                      final button = _fade(
+                                          k.id,
+                                          _buildButton(k.id, ctx,
+                                              grouped: true));
+                                      return GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: _settings.locked
+                                              ? null
+                                              : () => widget.onEdit?.call(k.id),
+                                          child: AbsorbPointer(
+                                              absorbing: !_settings.locked,
+                                              child: Opacity(
+                                                  opacity: _settings
+                                                          .opacityFor(k.id) /
                                                       100,
-                                              child: button)));
-                                })))
+                                                  child: button)));
+                                    }))))
                         ]))))));
     if (movable)
       body = GestureDetector(

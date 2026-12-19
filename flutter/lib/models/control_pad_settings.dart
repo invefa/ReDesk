@@ -113,6 +113,19 @@ class ControlLayout {
     }
   }
 
+  void addMouseGroup() {
+    final group = ControlPanel(nextId, '鼠标三键',
+        axis: 'segments',
+        foldable: false,
+        keys: [],
+        portrait: const Offset(.5, .8),
+        landscape: const Offset(.8, .8));
+    panels.add(group);
+    for (final action in ['left', 'middle', 'right']) {
+      group.keys.add(ControlKey(nextId, action));
+    }
+  }
+
   void addToolbar() {
     final id = nextId;
     final panel = ControlPanel(id, '工具栏', snap: true, keys: []);
@@ -228,7 +241,8 @@ class ControlLayout {
             portrait: point(item['portrait']),
             landscape: point(item['landscape']));
         if (p.name.trim().isEmpty ||
-            !['auto', 'horizontal', 'vertical', 'grid'].contains(p.axis) ||
+            !['auto', 'horizontal', 'vertical', 'grid', 'segments']
+                .contains(p.axis) ||
             !['free', 'anchor', 'bottom', 'top', 'left', 'right']
                 .contains(p.dock) ||
             p.gap < 0 ||

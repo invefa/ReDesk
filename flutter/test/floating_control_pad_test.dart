@@ -76,6 +76,46 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets(
+      'segmented mouse holds the left key while another finger moves on the canvas',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout()..addMouseGroup());
+    final ffi = _Ffi();
+    int moves = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      Positioned.fill(
+          child: Listener(
+              behavior: HitTestBehavior.opaque, onPointerMove: (_) => moves++)),
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final centers = [
+      for (final button in ['left', 'middle', 'right'])
+        tester.getCenter(find.byKey(ValueKey('mouse-' + button)))
+    ];
+    expect(centers[0].dx, lessThan(centers[1].dx));
+    expect(centers[1].dx, lessThan(centers[2].dx));
+    final hold = await tester.startGesture(centers.first, pointer: 1);
+    await tester.pump(const Duration(milliseconds: 400));
+    final drag = await tester.startGesture(const Offset(40, 40), pointer: 2);
+    await drag.moveBy(const Offset(40, 40));
+    await drag.up();
+    expect(moves, greaterThan(0));
+    expect(ffi.input.mouseEvents, [('down', MouseButtons.left)]);
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(ffi.input.mouseEvents.last, ('up', MouseButtons.left));
+    final next = settings.layout.copy();
+    next.panels.single.axis = 'grid';
+    await settings.saveLayout(next);
+    await tester.pumpAndSettle();
+    expect(settings.layout.panels.single.keys.map((k) => k.command),
+        ['left', 'middle', 'right']);
+  });
+
   testWidgets('dragging a displaced group starts from its displayed position',
       (tester) async {
     tester.view.devicePixelRatio = 1;

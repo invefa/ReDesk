@@ -370,7 +370,8 @@ Future<void> _layoutEditor(
                                       'auto': '跟随屏幕',
                                       'horizontal': '横向',
                                       'vertical': '纵向',
-                                      'grid': '网格'
+                                      'grid': '网格',
+                                      'segments': '分段'
                                     },
                                     (v) => change((p) => p.axis = v)),
                                 slider('按键间距', 0, 16, panel.gap,
@@ -421,6 +422,11 @@ Future<void> _layoutEditor(
                             ],
                             if (tab == 2 && panel == null)
                               RdSection('布局预设', [
+                                RdTile(
+                                    Icons.view_column_outlined,
+                                    '添加分段鼠标三键',
+                                    () => pad.saveLayout(
+                                        layout.copy()..addMouseGroup())),
                                 RdTile(
                                     Icons.view_week_outlined,
                                     '添加工具栏',
