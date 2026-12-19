@@ -1013,7 +1013,7 @@ class BottomSheetBody extends StatelessWidget {
         return Container(
             decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(10))),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
             child: SafeArea(
               top: false,
               minimum: EdgeInsets.only(bottom: bottomInset),

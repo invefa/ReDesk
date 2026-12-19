@@ -4,8 +4,10 @@ class _KeyboardRows extends StatefulWidget {
   const _KeyboardRows(
       {super.key,
       required this.profile,
+      required this.undo,
       required this.edit,
       required this.refresh});
+  final VoidCallback undo;
   final Map profile;
   final void Function(List, int?) edit;
   final ValueChanged<VoidCallback> refresh;
@@ -13,7 +15,70 @@ class _KeyboardRows extends StatefulWidget {
   State<_KeyboardRows> createState() => _KeyboardRowsState();
 }
 
-class _KeyboardRowsState extends State<_KeyboardRows> {
+class _KeyboardRowsState extends State<_KeyboardRows>
+    with SingleTickerProviderStateMixin {
+  final trash = GlobalKey();
+  final anchors = <Map, GlobalKey>{};
+  late final AnimationController lift;
+  @override
+  void initState() {
+    super.initState();
+    lift = AnimationController(vsync: this)
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
+  }
+
+  Offset origin = Offset.zero, initial = Offset.zero;
+  Timer? deletion;
+  bool armed = false;
+  Map? landing;
+
+  String? deletedLabel;
+  Timer? notice;
+  Offset get floating => Offset.lerp(
+      origin + local - initial,
+      local - Offset((width(moving!) - gap) / 2, size + 32),
+      Curves.easeOutCubic.transform(lift.value))!;
+  void settle(Map key, Offset from) {
+    landing = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || landing != key) return;
+      final rect = bounds(anchors[key]!);
+      final box = context.findRenderObject() as RenderBox;
+      final to = box.globalToLocal(rect.topLeft);
+      final visible = bounds(area).contains(rect.center);
+      final layer = Overlay.of(context);
+      final start = box.localToGlobal(from);
+      final finish = visible ? box.localToGlobal(to) : start;
+      late OverlayEntry entry;
+      entry = OverlayEntry(
+          builder: (_) => TweenAnimationBuilder<double>(
+              duration: rdEffects.time(145),
+              curve: Curves.easeOutCubic,
+              tween: Tween(begin: 0, end: 1),
+              onEnd: () {
+                entry.remove();
+                entry.dispose();
+                if (mounted && landing == key) setState(() => landing = null);
+              },
+              builder: (_, t, child) {
+                final pos = Offset.lerp(start, finish, t)!;
+                return Positioned(
+                    left: pos.dx,
+                    top: pos.dy,
+                    child: IgnorePointer(
+                        child: Opacity(
+                            opacity: visible ? 1 : 1 - t, child: child)));
+              },
+              child: Material(
+                  color: const Color(0xff20262e),
+                  borderRadius: BorderRadius.circular(5),
+                  child: PanelKeyFace(key, size: size))));
+      layer.insert(entry);
+    });
+  }
+
   List get rows => widget.profile['rows'];
   double get size => widget.profile['size'];
   double get gap => widget.profile['gap'];
@@ -37,6 +102,9 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
   void dispose() {
     timer?.cancel();
     dwell?.cancel();
+    lift.dispose();
+    deletion?.cancel();
+    notice?.cancel();
     vertical.dispose();
     for (final controller in offsets.values) {
       controller.dispose();
@@ -48,12 +116,18 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
   void start(List row, Map key, Offset position) {
     if (moving != null) return;
     setState(() {
+      final box = context.findRenderObject() as RenderBox;
+      origin = box.globalToLocal(bounds(anchors[key]!).topLeft);
+      initial = box.globalToLocal(position);
+      deletedLabel = null;
       source = target = row;
       moving = key;
       index = row.indexOf(key);
       point = position;
       local = (context.findRenderObject() as RenderBox).globalToLocal(point);
     });
+    lift.duration = rdEffects.time(180);
+    lift.forward(from: 0);
     timer = Timer.periodic(const Duration(milliseconds: 16), (_) => scroll());
   }
 
@@ -85,7 +159,17 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
     if (moving == null) return;
     point = position;
     local = (context.findRenderObject() as RenderBox).globalToLocal(point);
-    cancelling = bounds(cancel).contains(point);
+    final overTrash = bounds(trash).contains(point);
+    cancelling = bounds(cancel).contains(point) || overTrash;
+    if (overTrash) {
+      deletion ??= Timer(const Duration(milliseconds: 120), () {
+        if (mounted && moving != null) setState(() => armed = true);
+      });
+    } else {
+      deletion?.cancel();
+      deletion = null;
+      armed = false;
+    }
     if (bounds(create).contains(point)) {
       dwell ??= Timer(const Duration(milliseconds: 280), () {
         if (mounted && moving != null) setState(() => creating = true);
@@ -130,7 +214,17 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
     timer?.cancel();
     dwell?.cancel();
     dwell = null;
-    if (!discard && !cancelling) {
+    deletion?.cancel();
+    deletion = null;
+    lift.stop();
+    if (armed && !discard) {
+      deletedLabel = moving!['label'];
+      widget.refresh(() => source!.remove(moving));
+      notice?.cancel();
+      notice = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => deletedLabel = null);
+      });
+    } else if (!discard && !cancelling) {
       widget.refresh(() {
         source!.remove(moving);
         if (creating) {
@@ -141,6 +235,9 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
       });
     }
     setState(() {
+      if (!armed && !rdEffects.off && rdEffects.level != 'lite')
+        settle(moving!, floating);
+      armed = false;
       moving = null;
       source = target = null;
       creating = cancelling = false;
@@ -192,12 +289,13 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
       if (!hidden && selected && slot == index) space();
       children.add(AnimatedPositioned(
           key: ObjectKey(key),
-          duration: const Duration(milliseconds: 130),
+          duration: key == landing ? Duration.zero : rdEffects.time(130),
           left: left,
           top: 0,
           child: Opacity(
-              opacity: hidden ? 0 : 1,
+              opacity: hidden || key == landing ? 0 : 1,
               child: GestureDetector(
+                  key: anchors.putIfAbsent(key, () => GlobalKey()),
                   onLongPressStart: (d) => start(row, key, d.globalPosition),
                   onLongPressMoveUpdate: (d) {
                     if (moving == key) update(d.globalPosition);
@@ -217,7 +315,8 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
       }
     }
     if (selected && slot == index) space();
-    return Container(
+    return AnimatedContainer(
+        duration: rdEffects.time(130),
         color: selected ? accent.withOpacity(.13) : null,
         padding: EdgeInsets.symmetric(vertical: gap / 2),
         child: SizedBox(
@@ -233,17 +332,25 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
                           width: left,
                           height: size,
                           child: Stack(children: children)))),
-              if (!active) ...[
-                IconButton(
-                    tooltip: '添加按键',
-                    onPressed: () => widget.edit(row, null),
-                    icon: const Icon(Icons.add, color: Colors.white, size: 20)),
-                IconButton(
-                    tooltip: '删除此行',
-                    onPressed: () => remove(row),
-                    icon: const Icon(Icons.remove_circle_outline,
-                        color: Colors.white60, size: 18))
-              ]
+              IgnorePointer(
+                  ignoring: active,
+                  child: AnimatedSize(
+                      duration: rdEffects.time(150),
+                      curve: Curves.easeOut,
+                      child: active
+                          ? const SizedBox.shrink()
+                          : Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                  tooltip: '添加按键',
+                                  onPressed: () => widget.edit(row, null),
+                                  icon: const Icon(Icons.add,
+                                      color: Colors.white, size: 20)),
+                              IconButton(
+                                  tooltip: '删除此行',
+                                  onPressed: () => remove(row),
+                                  icon: const Icon(Icons.remove_circle_outline,
+                                      color: Colors.white60, size: 18))
+                            ])))
             ])));
   }
 
@@ -257,20 +364,61 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
         },
         child: Stack(clipBehavior: Clip.none, children: [
           Column(children: [
-            Container(
-                key: cancel,
+            SizedBox(
                 height: 38,
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                color: cancelling
-                    ? Theme.of(context).colorScheme.errorContainer
-                    : null,
-                child: Text(active ? '取消拖拽' : '轻点编辑，长按拖动或跨行移动',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: active
-                            ? Theme.of(context).colorScheme.error
-                            : null))),
+                child: AnimatedSwitcher(
+                    duration: rdEffects.time(110),
+                    child: active
+                        ? Row(children: [
+                            Expanded(
+                                child: Container(
+                                    key: cancel,
+                                    alignment: Alignment.center,
+                                    color: cancelling && deletion == null
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest
+                                        : null,
+                                    child: const Text('取消拖拽'))),
+                            const SizedBox(width: 18),
+                            Expanded(
+                                child: AnimatedContainer(
+                                    key: trash,
+                                    duration: rdEffects.time(100),
+                                    alignment: Alignment.center,
+                                    color: armed
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .errorContainer
+                                        : null,
+                                    child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.delete_outline,
+                                              size: 17,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .error),
+                                          Text(armed ? '松手删除' : '删除按键',
+                                              style: TextStyle(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .error))
+                                        ])))
+                          ])
+                        : deletedLabel != null
+                            ? Row(children: [
+                                Expanded(
+                                    child: Text('已删除 $deletedLabel',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis)),
+                                TextButton(
+                                    onPressed: widget.undo,
+                                    child: const Text('撤销'))
+                              ])
+                            : const Text('轻点编辑，长按拖动或跨行移动',
+                                style: TextStyle(fontSize: 12)))),
             Container(
                 key: area,
                 margin: const EdgeInsets.symmetric(horizontal: 14),
@@ -295,23 +443,31 @@ class _KeyboardRowsState extends State<_KeyboardRows> {
                         onPressed: () => widget.refresh(() => rows.add([])),
                         child: const Text('添加一行')))
           ]),
-          if (active && !cancelling)
+          if (active)
             Positioned(
-                left: local.dx - width(moving!) / 2,
-                top: local.dy - size - 32,
+                left: floating.dx,
+                top: floating.dy,
                 child: IgnorePointer(
-                    child: Material(
-                        elevation: 4,
-                        color: const Color(0xff20262e),
-                        borderRadius: BorderRadius.circular(6),
-                        child:
-                            PanelKeyFace(moving!, size: size, active: true))))
+                    child: Transform.scale(
+                        scale: rdEffects.level == 'lite'
+                            ? 1
+                            : armed
+                                ? 0.86
+                                : 1 + .06 * lift.value,
+                        child: Material(
+                            elevation:
+                                rdEffects.level == 'lite' ? 0 : 4 * lift.value,
+                            color: const Color(0xff20262e),
+                            borderRadius: BorderRadius.circular(6),
+                            child: PanelKeyFace(moving!,
+                                size: size, active: lift.value > .45)))))
         ]));
   }
 }
 
 Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
   await rdSheet<void>(
+      kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
             final profile = data['profiles'][data[panelSlot(data, wide)]];

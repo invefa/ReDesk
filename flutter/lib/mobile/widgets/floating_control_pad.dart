@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../ui/cursor_fade.dart';
 import '../ui/pad_icons.dart';
 import 'dart:async';
@@ -521,7 +522,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             decoration: BoxDecoration(
                 color: _padColor,
                 borderRadius: BorderRadius.circular(_width(3) / 2),
-                border: Border.all(color: Colors.white24)),
+                border: Border.all(color: rdEffects.frame('pad')?Colors.white24:Colors.transparent)),
             child: Column(children: [
               for (final direction in [1, -1]) ...[
                 if (direction == -1)
@@ -592,7 +593,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 : _padColor,
         shape: BoxShape.circle,
         border: Border.all(
-          color: active ? _padActiveColor : Colors.white24,
+          color: !rdEffects.frame('pad')?Colors.transparent:active ? _padActiveColor : Colors.white24,
           width: sustained ? 3 : 1,
         ),
       ),
@@ -642,7 +643,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   : pressed
                       ? 0.88
                       : 1,
-              duration: const Duration(milliseconds: 110),
+              duration: rdEffects.time(110),
               child: content));
     } else if (action.scrollDirection != null) {
       child = Listener(

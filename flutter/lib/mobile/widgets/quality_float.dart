@@ -1,3 +1,5 @@
+import '../ui/cursor_fade.dart';
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 import '../../models/model.dart';
 import '../../models/control_pad_settings.dart';
@@ -27,6 +29,7 @@ class _QualityFloatState extends State<QualityFloat> {
   double get alpha => options['alpha'] is num
       ? (options['alpha'] as num).toDouble().clamp(30, 100)
       : 80;
+  bool get compact => options['compact'] == true;
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
@@ -46,6 +49,10 @@ class _QualityFloatState extends State<QualityFloat> {
                                 child: Text('质量监测', style: RdStyle.panelTitle)),
                             CloseButton()
                           ]),
+                          RdSwitchTile(
+                              title: const Text('紧凑模式'),
+                              value: compact,
+                              onChanged: (v) => change('compact', v)),
                           RdSwitchTile(
                               title: const Text('锁定位置'),
                               value: locked,
@@ -110,9 +117,17 @@ class _QualityFloatState extends State<QualityFloat> {
           }
           if (size.width < 48 || size.height < 48)
             return const SizedBox.shrink();
-          final width = (size.width - 16).clamp(32.0, 168.0);
-          final height =
-              (34.0 + rows.length * 21).clamp(32.0, size.height - 16);
+          final columns = compact
+              ? ((size.width - 16) / 104)
+                  .floor()
+                  .clamp(1, rows.length.clamp(1, 3))
+              : 1;
+          final width =
+              (size.width - 16).clamp(32.0, compact ? columns * 104.0 : 184.0);
+          final height = (compact
+                  ? 8.0 + 24 * (rows.length / columns).ceil()
+                  : 34.0 + rows.length * 21)
+              .clamp(32.0, size.height - 16);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
           double fraction(int i, double fallback) =>
@@ -127,7 +142,7 @@ class _QualityFloatState extends State<QualityFloat> {
                 top: pos.dy,
                 width: width,
                 height: height,
-                child: GestureDetector(
+                child: fade(GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: settings,
                     onPanUpdate: locked
@@ -156,65 +171,123 @@ class _QualityFloatState extends State<QualityFloat> {
                         color: const Color(0xff171c24).withOpacity(alpha / 100),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
-                            side: const BorderSide(color: Colors.white24)),
+                            side: BorderSide(
+                                color: rdEffects.frame("quality")
+                                    ? Colors.white24
+                                    : Colors.transparent)),
                         child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 9),
-                            child: Column(children: [
-                              SizedBox(
-                                  height: 30,
-                                  child: Row(children: [
-                                    const Expanded(
-                                        child: Text('质量监测',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600))),
-                                    Icon(
-                                        locked
-                                            ? Icons.lock_outline
-                                            : Icons.tune,
-                                        size: 15,
-                                        color: Colors.white70)
-                                  ])),
-                              Expanded(
-                                  child: ListView(
-                                      padding: EdgeInsets.zero,
-                                      physics: height >= 34 + rows.length * 21
-                                          ? const NeverScrollableScrollPhysics()
-                                          : null,
-                                      children: [
-                                    for (final i in rows)
-                                      SizedBox(
-                                          height: 21,
-                                          child: Row(children: [
-                                            Flexible(
-                                                child: Text(labels[i],
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                        fontSize: 11,
-                                                        color:
-                                                            Colors.white70))),
-                                            const SizedBox(width: 5),
-                                            Expanded(
-                                                flex: 2,
-                                                child: FittedBox(
-                                                    alignment:
-                                                        Alignment.centerRight,
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(
-                                                        values[i] ?? '—',
-                                                        style: const TextStyle(
-                                                            fontSize: 12,
-                                                            color:
-                                                                Colors.white))))
-                                          ]))
-                                  ]))
-                            ])))))
+                            child: compact
+                                ? GridView(
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount: columns,
+                                            mainAxisExtent: 24),
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    children: [
+                                        for (final i in rows)
+                                          metric(i, values[i])
+                                      ])
+                                : Column(children: [
+                                    SizedBox(
+                                        height: 30,
+                                        child: Row(children: [
+                                          const Expanded(
+                                              child: Text('质量监测',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600))),
+                                          Icon(
+                                              locked
+                                                  ? Icons.lock_outline
+                                                  : Icons.tune,
+                                              size: 15,
+                                              color: Colors.white70)
+                                        ])),
+                                    Expanded(
+                                        child: ListView(
+                                            padding: EdgeInsets.zero,
+                                            physics: height >=
+                                                    34 + rows.length * 21
+                                                ? const NeverScrollableScrollPhysics()
+                                                : null,
+                                            children: [
+                                          for (final i in rows)
+                                            metric(i, values[i])
+                                        ]))
+                                  ]))))))
           ]);
         });
       });
+  Widget fade(Widget child) {
+    final ffi = widget.monitor.parent.target;
+    if (ffi == null || pad.overlayBehavior != 'fade') return child;
+    final cursor = ffi.cursorModel, canvas = ffi.canvasModel;
+    return CursorFade(
+        changes: Listenable.merge([cursor, canvas]),
+        opacity: pad.fadeOpacity,
+        radius: pad.fadeRadius,
+        position: () => CursorViewport.global(
+            context,
+            cursor.getCursorViewportPosition(
+                canvas.x, canvas.y + canvas.getAdjustY())),
+        child: child);
+  }
+
+  Widget metric(int i, String? raw) {
+    final value = raw?.trim() ?? '—';
+    final match = RegExp(r'^([0-9., ]+) *([a-zA-Z/%]+)$').firstMatch(value);
+    final unit = match?.group(2) ??
+        (i == 1
+            ? 'FPS'
+            : i == 0
+                ? 'ms'
+                : '');
+    final number = match?.group(1)?.trim() ?? value;
+    const digits = TextStyle(
+        fontSize: 12,
+        color: Colors.white,
+        fontFeatures: [FontFeature.tabularFigures()]);
+    const muted = TextStyle(fontSize: 11, color: Colors.white70);
+    if (compact)
+      return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                  unit.isEmpty ? labels[i] + ' ' + number : '$number $unit',
+                  style: digits)));
+    return SizedBox(
+        height: 21,
+        child: Row(children: [
+          Flexible(
+              flex: 4,
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(labels[i],
+                      style: muted,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis))),
+          Expanded(
+              flex: unit.isEmpty ? 8 : 5,
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(number, style: digits))),
+          if (unit.isNotEmpty)
+            Expanded(
+                flex: 3,
+                child: Padding(
+                    padding: const EdgeInsets.only(left: 5),
+                    child: FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: Text(unit, style: muted))))
+        ]));
+  }
 }

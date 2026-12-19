@@ -108,6 +108,15 @@ void main() {
     await cancel.moveTo(tester.getCenter(find.text('取消拖拽')));
     await cancel.up();
     await tester.pumpAndSettle();
+    final remove = await start();
+    await remove.moveTo(tester.getCenter(find.text('删除按键')));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(find.text('松手删除'), findsOneWidget);
+    await remove.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Esc'), findsNothing);
+    await tap(find.byTooltip('撤销'));
     final move = await start();
     final row = tester.getCenter(find.text('{'));
     await move.moveTo(row);

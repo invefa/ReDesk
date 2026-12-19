@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../mobile/ui/menu.dart';
 import 'dart:ui' as ui;
 
@@ -245,7 +246,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8)),
                   clipBehavior: Clip.antiAlias,
-                  child: InkWell(
+                  child: InkWell(borderRadius: BorderRadius.circular(8),
                       splashFactory: NoSplash.splashFactory,
                       highlightColor: Theme.of(context)
                           .colorScheme
@@ -275,7 +276,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                                 right: 0,
                                 bottom: 2,
                                 child: AnimatedFractionallySizedBox(
-                                    duration: const Duration(milliseconds: 160),
+                                    duration: rdEffects.time(160),
                                     curve: Curves.easeOut,
                                     widthFactor:
                                         model.currentTab == t ? 0.7 : 0,
@@ -317,7 +318,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                     preferBelow: false,
                     message: model.tabTooltip(t),
                     onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
-                    child: InkWell(
+                    child: InkWell(borderRadius: BorderRadius.circular(8),
                       child: Container(
                         decoration: (hover.value
                             ? (selected ? decoBorder : deco)
@@ -368,7 +369,7 @@ class _PeerTabPageState extends State<PeerTabPage>
             if (next >= 0 && next < tabs.length) _selectMobile(tabs[next]);
           },
           child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 190),
+              duration: rdEffects.time(190),
               switchInCurve: Curves.easeOut,
               switchOutCurve: Curves.easeIn,
               transitionBuilder: (content, animation) => AnimatedBuilder(
@@ -1191,7 +1192,7 @@ class RefreshWidgetState extends State<RefreshWidget> {
           padding: EdgeInsets.all(4.0),
           margin: EdgeInsets.symmetric(horizontal: 1),
           decoration: hover ? deco : null,
-          child: InkWell(
+          child: InkWell(borderRadius: BorderRadius.circular(8),
               onTap: () {
                 if (mounted) setState(() => turns += 1.0);
                 widget.onPressed();
@@ -1228,7 +1229,7 @@ Widget _hoverAction(
           margin: EdgeInsets.symmetric(horizontal: 1),
           decoration:
               (hover.value || hoverableWhenfalse?.value == false) ? deco : null,
-          child: InkWell(
+          child: InkWell(borderRadius: BorderRadius.circular(8),
               onHover: (value) => hover.value = value,
               onTap: onTap,
               onTapDown: onTapDown,

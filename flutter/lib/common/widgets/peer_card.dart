@@ -1,3 +1,5 @@
+import '../../mobile/widgets/rd_ui.dart' show rdSheet;
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -68,7 +70,7 @@ class _PeerCardState extends State<_PeerCard>
     return GestureDetector(
         // Web card actions have their own semantics; preserve pointer double-clicks.
         excludeFromSemantics: isWebDesktop,
-        onDoubleTap: peerTabModel.multiSelectionMode
+        onDoubleTap: isMobile || peerTabModel.multiSelectionMode
             ? null
             : () => widget.connect(context, peer.id),
         onTap: () {
@@ -532,6 +534,7 @@ class _PeerCardState extends State<_PeerCard>
     } else {
       if (isWebDesktop) return _actionMoreWeb(peer);
       return InkWell(
+          borderRadius: BorderRadius.circular(12),
           child: const Padding(
               padding: EdgeInsets.all(12), child: Icon(Icons.more_vert)),
           onTapDown: (e) {
@@ -620,7 +623,7 @@ class _PeerCardState extends State<_PeerCard>
       await mod_menu.showMenu(
         context: context,
         position: _menuPos,
-        duration: isMobile ? const Duration(milliseconds: 180) : Duration.zero,
+        duration: isMobile ? rdEffects.time(180) : Duration.zero,
         shape: isMobile ? Theme.of(context).popupMenuTheme.shape : null,
         items: items,
         elevation: isMobile ? 4 : 8,
@@ -689,10 +692,10 @@ abstract class BasePeerCard extends StatelessWidget {
         MenuEntryButton<String>(
             childBuilder: (style) => Text('设备详情', style: style),
             padding: menuPadding,
-            proc: () => showModalBottomSheet<void>(
+            proc: () => rdSheet<void>(
                 context: context,
                 useSafeArea: true,
-                showDragHandle: true,
+
                 builder: (sheet) => SafeArea(
                     top: false,
                     child: ListView(
@@ -1259,9 +1262,11 @@ class RecentPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
-    final List favs = (await bind.mainGetFav()).toList();
-
-    final menuItems = await _buildConnectionMenuItems(context);
+    final (menuItems, favs, hasPassword) = await (
+      _buildConnectionMenuItems(context),
+      bind.mainGetFav(),
+      bind.mainPeerHasPassword(id: peer.id),
+    ).wait;
     menuItems.add(MenuEntryDivider());
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
@@ -1269,7 +1274,7 @@ class RecentPeerCard extends BasePeerCard {
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
     }
-    if (await bind.mainPeerHasPassword(id: peer.id)) {
+    if (hasPassword) {
       menuItems.add(_unrememberPasswordAction(peer.id));
     }
 
@@ -1344,9 +1349,9 @@ class DiscoveredPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
-    final List favs = (await bind.mainGetFav()).toList();
-
-    final menuItems = await _buildConnectionMenuItems(context);
+    final (menuItems, favs) = await (
+      _buildConnectionMenuItems(context), bind.mainGetFav(),
+    ).wait;
     menuItems.add(MenuEntryDivider());
     menuItems.add(_wolAction(peer.id));
     if (isWindows) {

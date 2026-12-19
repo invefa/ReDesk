@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pad_keys.dart';
 import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
@@ -41,6 +42,7 @@ Future<String?> _chooseAction(BuildContext context,
   const groups = ['常用', '鼠标', '按键', '功能', '字符'];
   final keys = padKeyCatalog;
   return rdSheet<String>(
+      kind: RdSheetKind.editor,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -280,6 +282,7 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
     return;
   }
   await rdSheet<void>(
+      kind: RdSheetKind.settings,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -558,6 +561,7 @@ Future<void> _editAppearance(
       .whereType<String>()
       .where(padIcons.containsKey);
   final result = await rdSheet<bool>(
+      kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
             final diameter = (size ?? pad.buttonSize).toDouble();

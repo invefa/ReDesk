@@ -21,7 +21,7 @@ class _RdSwitchState extends State<RdSwitch> {
     final onChanged = widget.onChanged;
     final theme = rdSwitchTheme(Theme.of(context));
     final states = <WidgetState>{if (value) WidgetState.selected};
-    const duration = RdStyle.motion;
+    final duration = RdStyle.motion;
     return Opacity(
         opacity: onChanged == null ? .45 : 1,
         child: Focus(

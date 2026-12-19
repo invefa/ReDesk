@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../models/pointer_follow_settings.dart';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:debounce_throttle/debounce_throttle.dart';
@@ -598,7 +599,7 @@ class QualityMonitor extends StatelessWidget {
                           : MyTheme.canvasColor.withAlpha(150),
                       borderRadius: BorderRadius.circular(isMobile ? 10 : 0),
                       border:
-                          isMobile ? Border.all(color: Colors.white24) : null),
+                          isMobile ? Border.all(color: rdEffects.frame('chat')?Colors.white24:Colors.transparent) : null),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

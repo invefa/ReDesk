@@ -1,3 +1,4 @@
+import '../widgets/appearance.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../../models/operation_preferences.dart';
 import 'redesk_about.dart';
@@ -355,6 +356,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                           },
                           onChanged: (v) => pad.updateStyle(
                               'accent', v == '0' ? null : int.parse(v)))),
+                  RdTile(Icons.animation, '外观与动效', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppearancePage()))),
                   RdTile(Icons.palette_outlined, '外观与语言', () => open('外观与语言')),
                   RdTile(Icons.video_settings, '显示与录制', () => open('显示与录制')),
                   if (kDebugMode)

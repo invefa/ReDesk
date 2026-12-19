@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 import 'theme.dart';
 
@@ -58,7 +59,7 @@ class RdMenu {
           Widget? child,
           String? tooltip,
           BoxConstraints constraints = bounds}) =>
-      PopupMenuButton<String>(
+      PopupMenuButton<String>(popUpAnimationStyle:rdEffects.animation,
           icon: icon,
           child: child,
           tooltip: tooltip,

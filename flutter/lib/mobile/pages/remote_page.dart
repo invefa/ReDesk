@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../widgets/quality_float.dart';
 import '../../models/operation_preferences.dart';
 import '../ui/menu.dart';
@@ -1046,7 +1047,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final framed = Container(
         foregroundDecoration: BoxDecoration(
             borderRadius: BorderRadius.circular(round ? 40 : 14),
-            border: prefs['border'] == false
+            border: !rdEffects.frame(_toolbarSettings.floatingToolbar?'float':'fixed',legacy:prefs['border']!=false)
                 ? null
                 : Border.all(
                     color: Theme.of(context)
@@ -1590,7 +1591,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           .toList(),
     ];
     () async {
-      var index = await showMenu(
+      var index = await showMenu(popUpAnimationStyle:rdEffects.animation,
         shape: RdMenu.shape(context),
         surfaceTintColor: Colors.transparent,
         constraints: RdMenu.bounds,
@@ -1688,7 +1689,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .toList();
     Future.delayed(Duration.zero, () async {
       if (!mounted || _chatKey.currentContext == null) return;
-      var index = await showMenu(
+      var index = await showMenu(popUpAnimationStyle:rdEffects.animation,
         shape: RdMenu.shape(context),
         surfaceTintColor: Colors.transparent,
         constraints: RdMenu.bounds,
@@ -2113,6 +2114,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
           });
       final panel = Container(
           key: anchor,
+          foregroundDecoration:rdEffects.frame('keyboard')?BoxDecoration(border:Border.all(color:Colors.white24)):null,
           width: collapsed ? size + 8 : width,
           constraints: BoxConstraints(maxHeight: height),
           padding: const EdgeInsets.all(4),

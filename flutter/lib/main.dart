@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'models/operation_preferences.dart';
 import 'mobile/widgets/rd_ui.dart';
 import 'dart:async';
@@ -180,6 +181,7 @@ void runMainApp(bool startService) async {
 
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
+  if(isMobile) rdEffects.configure(bind.mainGetLocalOption(key:'redesk-ui-effects'),(v)=>bind.mainSetLocalOption(key:'redesk-ui-effects',value:v));
   OperationPreferences.instance.configure((key)=>bind.mainGetLocalOption(key:key),(key,value)=>bind.mainSetLocalOption(key:key,value:value));
   checkUpdate();
   if (isAndroid) androidChannelInit();
@@ -431,6 +433,7 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> with WidgetsBindingObserver {
+  void _refreshEffects(){if(mounted)setState((){});}
   int? _accent;
   void _refreshAccent(){
     final seed=ControlPadSettings.instance.appearance['accent'];
@@ -441,6 +444,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     super.initState();
     _accent=ControlPadSettings.instance.appearance['accent'];
     if(isMobile)ControlPadSettings.instance.addListener(_refreshAccent);
+    if(isMobile)rdEffects.addListener(_refreshEffects);
     WidgetsBinding.instance.window.onPlatformBrightnessChanged = () {
       final userPreference = MyTheme.getThemeModePreference();
       if (userPreference != ThemeMode.system) return;
@@ -467,6 +471,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    rdEffects.removeListener(_refreshEffects);
     if(isMobile)ControlPadSettings.instance.removeListener(_refreshAccent);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -536,6 +541,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
                     child: MediaQuery(
                       data: MediaQuery.of(context).copyWith(
                         textScaler: TextScaler.linear(1.0),
+                        disableAnimations: rdEffects.off,
                       ),
                       child: child ?? Container(),
                     ),

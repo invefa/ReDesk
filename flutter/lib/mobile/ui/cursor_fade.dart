@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 
 class CursorFade extends StatefulWidget {
@@ -50,8 +51,7 @@ class _CursorFadeState extends State<CursorFade> {
             builder: (context, child) {
               measure();
               return AnimatedOpacity(
-                  duration: Duration(
-                      milliseconds: active
+                  duration: rdEffects.time(active
                           ? 0
                           : target < 1
                               ? 90

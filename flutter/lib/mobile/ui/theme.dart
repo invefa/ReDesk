@@ -1,14 +1,15 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 
 class RdStyle {
   static const panelTitle =
-      TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+      TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
   static const panelAction =
       TextStyle(fontSize: 14, fontWeight: FontWeight.w500);
   static const menuRadius = BorderRadius.all(Radius.circular(11));
   static const controlRadius = BorderRadius.all(Radius.circular(8));
   static const dialogRadius = BorderRadius.all(Radius.circular(16));
-  static const motion = Duration(milliseconds: 160);
+  static Duration get motion => rdEffects.time(160);
   static const menuHeight = 38.0;
   static const menuPadding = EdgeInsets.symmetric(horizontal: 12);
 }
@@ -56,6 +57,7 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
     primaryColor: accent,
     dividerTheme: DividerThemeData(color: border, space: 12, thickness: .6),
     listTileTheme: theme.listTileTheme.copyWith(
+        shape: control,
         iconColor: secondary,
         selectedColor: accent,
         horizontalTitleGap: 12,

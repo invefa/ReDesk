@@ -85,6 +85,7 @@ Future<void> showKeyboardEditor(
   var mode = pad.keyboardMode;
   var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
   await rdSheet<void>(
+      kind: RdSheetKind.editor,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -545,6 +546,7 @@ Future<void> showKeyboardEditor(
                                     child: Row(children: [
                                       for (int i = 0; i < profiles.length; i++)
                                         InkWell(
+                                            borderRadius: RdStyle.controlRadius,
                                             onTap: () =>
                                                 refresh(() => data[slot] = i),
                                             child: Container(
@@ -570,8 +572,9 @@ Future<void> showKeyboardEditor(
                                                             : Theme.of(context).colorScheme.onSurfaceVariant))))
                                     ])),
                                 AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 140),
+                                    duration: rdEffects.time(140),
                                     child: _KeyboardRows(
+                                        undo: () => restore(undo, redo),
                                         key: ObjectKey(profile),
                                         profile: profile,
                                         edit: edit,
@@ -652,7 +655,7 @@ class PanelKeyFace extends StatelessWidget {
         child: GestureDetector(
             onTap: onTap,
             child: AnimatedContainer(
-                duration: const Duration(milliseconds: 90),
+                duration: rdEffects.time(90),
                 width: size * data['width'],
                 height: size,
                 alignment: Alignment.center,

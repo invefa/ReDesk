@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
 
@@ -256,6 +257,7 @@ class _RdSetting extends StatelessWidget {
         height: 1.45,
         color: theme.colorScheme.onSurface.withOpacity(.65));
     return InkWell(
+        borderRadius: RdStyle.controlRadius,
         onTap: !active
             ? null
             : press != null
@@ -314,12 +316,16 @@ class _RdSetting extends StatelessWidget {
   }
 }
 
+enum RdSheetKind { quick, settings, editor }
+
 Future<T?> rdSheet<T>(
         {required BuildContext context,
         required WidgetBuilder builder,
+        RdSheetKind kind = RdSheetKind.quick,
         bool isScrollControlled = true,
         bool useSafeArea = true}) =>
     showModalBottomSheet<T>(
+        sheetAnimationStyle: rdEffects.animation,
         context: context,
         useSafeArea: useSafeArea,
         isScrollControlled: isScrollControlled,
@@ -332,6 +338,8 @@ Future<T?> rdSheet<T>(
             data: Theme.of(ctx).copyWith(
                 visualDensity: VisualDensity.compact,
                 listTileTheme: const ListTileThemeData(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: RdStyle.controlRadius),
                     dense: true,
                     minLeadingWidth: 20,
                     horizontalTitleGap: 10,
@@ -341,4 +349,13 @@ Future<T?> rdSheet<T>(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
-            child: Builder(builder: builder)));
+            child: kind == RdSheetKind.quick
+                ? Builder(builder: builder)
+                : SizedBox(
+                    height: MediaQuery.sizeOf(ctx).height *
+                        (MediaQuery.orientationOf(ctx) == Orientation.landscape
+                            ? .94
+                            : kind == RdSheetKind.editor
+                                ? .83
+                                : .76),
+                    child: Builder(builder: builder))));
