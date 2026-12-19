@@ -420,8 +420,9 @@ void main() {
     final hold = await tester.startGesture(startPoint);
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.paste), findsOneWidget);
-    await hold.moveTo(tester.getCenter(find.byIcon(Icons.paste)));
+    final option = find.byKey(const ValueKey('browse-card-1'));
+    expect(option, findsOneWidget);
+    await hold.moveTo(tester.getCenter(option));
     await tester.pump();
     await hold.up();
     await tester.pumpAndSettle();

@@ -2251,7 +2251,6 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void interrupt() {
-    if (browser != null) dismiss();
     returning.stop();
     returningCard = false;
     motion.stop();
@@ -2265,6 +2264,7 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void settle(int step) {
+    if (browser != null) return;
     final next = at(step);
     destination = step == 0 ? null : next;
     if (draw && accumulated != Offset.zero && !rdEffects.off) {
@@ -2410,6 +2410,8 @@ class _ControlDeckState extends State<_ControlDeck>
                             final t = Curves.easeOutCubic.transform(local);
                             final center = Offset.lerp(p, targets[i], t)!;
                             return Positioned.fromRect(
+                                key: ValueKey(
+                                    'browse-card-' + (first + i).toString()),
                                 rect: Rect.fromCenter(
                                     center: center, width: 44, height: 44),
                                 child: Opacity(
@@ -2428,8 +2430,8 @@ class _ControlDeckState extends State<_ControlDeck>
                                                 BorderRadius.circular(11),
                                             child: Center(
                                                 child: FittedBox(
-                                                    child: widget.face(widget
-                                                        .cards[first + i])))))));
+                                                    child: widget.face(
+                                                        widget.cards[first + i])))))));
                           })
                       ]);
                     }))));
@@ -2467,7 +2469,7 @@ class _ControlDeckState extends State<_ControlDeck>
       if (!mounted) return;
       dismiss();
       if (i == null) return;
-      final mode = style['stackBrowse'];
+      final mode = (style['stackBrowse'] ?? 'pick');
       if (mode != 'run') select(i);
       if (mode != 'pick') widget.activate(widget.cards[i]);
     });
@@ -2620,7 +2622,8 @@ class _ControlDeckState extends State<_ControlDeck>
   @override
   Widget build(BuildContext context) {
     final browseEnabled = widget.enabled &&
-        const ['pick', 'run', 'both'].contains(style['stackBrowse']);
+        const ['pick', 'run', 'both']
+            .contains((style['stackBrowse'] ?? 'pick'));
     if (!widget.enabled)
       return GestureDetector(
           behavior: HitTestBehavior.opaque,
