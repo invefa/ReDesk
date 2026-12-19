@@ -29,6 +29,21 @@ const layoutCommands = <String, String>{
   'pan': '移动画面',
 };
 
+String? movementConflict(String action, Map<String, dynamic> style) {
+  if (action == 'wheel') return '拖动滚轮';
+  if (const {'left', 'middle', 'right'}.contains(action)) return '长按保持';
+  if (action.startsWith('scroll') ||
+      (const {'Up', 'Down', 'Left', 'Right'}.contains(action) &&
+          style['repeat'] != false)) return '长按连发';
+  if (action == 'stack') return '滑动切换';
+  if (action == 'fan' || action == 'ring') {
+    if (style['distribution'] == 'pages') return '滑动翻页';
+    if (style['slide'] != false) return '长按滑动选择';
+  }
+  if (action == 'cross' || action == 'segments') return '连续按压';
+  return null;
+}
+
 class ControlKey {
   ControlKey(this.id, this.command,
       {this.style = const {}, this.portrait, this.landscape});

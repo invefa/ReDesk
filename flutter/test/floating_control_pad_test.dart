@@ -119,6 +119,58 @@ void main() {
   });
 
   testWidgets(
+      'mouse pairs share the right edge in portrait and split in landscape',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings();
+    await pad.saveLayout(ControlLayout()..addMouse());
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad(ffi: _Ffi(), settings: pad)]))));
+    for (final wide in [false, true]) {
+      tester.view.physicalSize =
+          wide ? const Size(800, 390) : const Size(390, 800);
+      await tester.pumpAndSettle();
+      final wheel = tester.getRect(find.bySemanticsLabel('Scroll'));
+      Rect mouse(String name) =>
+          tester.getRect(find.byKey(ValueKey('mouse-' + name)));
+      expect(mouse('left').center.dx, mouse('right').center.dx);
+      expect(mouse('left').bottom, lessThan(mouse('right').top));
+      expect(mouse('middle').center.dx, wheel.center.dx);
+      expect(mouse('middle').top, greaterThanOrEqualTo(wheel.bottom));
+      expect(wheel.center.dx, wide ? lessThan(80) : greaterThan(300));
+    }
+  });
+  testWidgets('holding a mouse button requires confirmation to enable moving',
+      (tester) async {
+    final pad = ControlPadSettings()..layout = (ControlLayout()..addMouse());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => editControlKey(ctx, pad, 0),
+                    child: const Text('edit'))))));
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('edit');
+    await tap('自由移动');
+    await tap('开启');
+    expect(find.text('允许自由移动？'), findsOneWidget);
+    await tap('取消');
+    await tap('保存');
+    expect(pad.layout.key(0).style['movable'], isNot(true));
+  });
+
+  testWidgets(
       'right dock opens left even at the bottom with horizontal directions only',
       (tester) async {
     final pad = ControlPadSettings();

@@ -1,3 +1,4 @@
+import 'fan_angle_editor.dart';
 import 'radial_layout.dart';
 import 'floating_control_pad.dart' show FloatingControlPad, layoutIcons;
 import 'package:flutter_hbb/models/session_actions.dart';
@@ -370,6 +371,24 @@ Future<void> showSessionControls(BuildContext context, FFI? ffi,
   await _layoutEditor(context, pad, ffi);
 }
 
+Future<bool> _allowMovement(BuildContext context, String? conflict) async {
+  if (conflict == null) return true;
+  return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                  title: const Text('允许自由移动？'),
+                  content: Text('自由移动可能干扰' + conflict + '。也可以在「调整位置」中移动组件。'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialog, false),
+                        child: const Text('取消')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: const Text('仍然开启'))
+                  ])) ??
+      false;
+}
+
 Future<void> editControlKey(
     BuildContext context, ControlPadSettings pad, int? slot,
     {String? initial, int? panelId}) async {
@@ -456,6 +475,9 @@ Future<void> editControlKey(
                                 keyboard: false, grouped: owner != null);
                             if (selected != null && ctx.mounted)
                               refresh(() {
+                                if (selected != command &&
+                                    movementConflict(selected, style) != null)
+                                  style.remove('movable');
                                 command = selected;
                               });
                           }),
@@ -569,12 +591,12 @@ Future<void> editControlKey(
                           'repeat': '长按连发',
                         'border': '显示边框',
                         'fade': '指针经过时淡化',
-                        'movable': '允许移动',
+                        'movable': '自由移动',
                         if (preview.movable(id)) 'snap': '自动靠边',
                         'replace': '展开后隐藏此键'
                       }.entries)
                         if (!(owner != null &&
-                                ['movable', 'snap', 'replace']
+                                ['movable', 'snap', 'replace', 'fade']
                                     .contains(e.key)) &&
                             (e.key != 'replace' ||
                                 ControlLayout.target(command) != null))
@@ -584,7 +606,11 @@ Future<void> editControlKey(
                               'true': '开启',
                               'false': '关闭'
                             };
-                            final current = style[e.key]?.toString() ?? 'auto';
+                            final conflict = e.key == 'movable'
+                                ? movementConflict(command, style)
+                                : null;
+                            final current = style[e.key]?.toString() ??
+                                (conflict == null ? 'auto' : 'false');
                             return ListTile(
                                 title: Text(e.value),
                                 trailing: Row(
@@ -602,7 +628,13 @@ Future<void> editControlKey(
                                       row, choices,
                                       selected: current);
                                   if (value == null || !ctx.mounted) return;
+                                  if (value == 'true' &&
+                                      !await _allowMovement(ctx, conflict))
+                                    return;
+                                  if (!ctx.mounted) return;
                                   refresh(() {
+                                    if (e.key == 'repeat' && value != 'false')
+                                      style.remove('movable');
                                     if (value == 'auto') {
                                       style.remove(e.key);
                                     } else {

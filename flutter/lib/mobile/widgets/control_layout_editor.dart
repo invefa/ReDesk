@@ -204,6 +204,9 @@ Future<void> _layoutEditor(
                             value: value, options: options, onChanged: write));
                 final style = panel?.style ?? {};
                 Future<void> property(String key, dynamic value) => change((p) {
+                      if ((key == 'distribution' && value == 'pages') ||
+                          (key == 'slide' && value == true))
+                        p.style.remove('movable');
                       if (value == null) {
                         p.style.remove(key);
                       } else {
@@ -472,6 +475,8 @@ Future<void> _layoutEditor(
                                     },
                                     (v) => change((p) {
                                           p.axis = v;
+                                          if (movementConflict(v, p.style) !=
+                                              null) p.style.remove('movable');
                                           p.style.remove('barMask');
                                         })),
                                 if (panel.foldable &&
@@ -524,6 +529,16 @@ Future<void> _layoutEditor(
                                       value: style['fuse'] == true,
                                       onChanged: (v) => property('fuse', v)),
                                   if (panel.axis == 'fan') ...[
+                                    if ((style['heading'] ?? -1) >= 0 &&
+                                        style['autoArc'] != true)
+                                      FanAngleEditor(
+                                          heading: style['heading'],
+                                          arc: style['arc'] ?? 180,
+                                          onChanged: (heading, arc) =>
+                                              change((p) {
+                                                p.style['heading'] = heading;
+                                                p.style['arc'] = arc;
+                                              })),
                                     RdSwitchTile(
                                         title: const Text('自动朝向'),
                                         value: (style['heading'] ?? -1) == -1,
@@ -776,18 +791,32 @@ Future<void> _layoutEditor(
                                 for (final e in const {
                                   'border': '边框',
                                   'fade': '指针经过时淡化',
-                                  'movable': '允许移动'
+                                  'movable': '自由移动'
                                 }.entries)
                                   choice(
                                       e.value,
-                                      style[e.key]?.toString() ?? 'auto',
+                                      style[e.key]?.toString() ??
+                                          (e.key == 'movable' &&
+                                                  movementConflict(
+                                                          panel.axis, style) !=
+                                                      null
+                                              ? 'false'
+                                              : 'auto'),
                                       const {
                                         'auto': '跟随默认',
                                         'true': '开启',
                                         'false': '关闭'
-                                      },
-                                      (v) => property(e.key,
-                                          v == 'auto' ? null : v == 'true')),
+                                      }, (v) async {
+                                    if (e.key == 'movable' &&
+                                        v == 'true' &&
+                                        !await _allowMovement(
+                                            ctx,
+                                            movementConflict(
+                                                panel.axis, style))) return;
+                                    if (ctx.mounted)
+                                      await property(e.key,
+                                          v == 'auto' ? null : v == 'true');
+                                  }),
                                 RdTile(
                                     Icons.restore,
                                     '恢复继承',

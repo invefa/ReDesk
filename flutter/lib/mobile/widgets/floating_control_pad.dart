@@ -403,7 +403,31 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return Offset(
           _padMargin + saved.dx * extent.dx, _padMargin + saved.dy * extent.dy);
     }
-    if (_isWheel(slot)) return Offset(10, extent.dy / 2);
+    final command = _settings.commandAt(slot);
+    if (const {'left', 'right', 'middle', 'wheel'}.contains(command)) {
+      final wheel = _settings.slots.where(_isWheel).firstOrNull;
+      final left = _settings.slots
+          .where((id) => _settings.commandAt(id) == 'left')
+          .firstOrNull;
+      final wheelHeight = wheel == null ? 0.0 : _height(wheel);
+      final leftHeight = left == null ? 0.0 : _height(left);
+      final mouseY = wide
+          ? size.height * .52 - leftHeight
+          : size.height * .78 - leftHeight;
+      final wheelY = wide
+          ? size.height * .52 - wheelHeight * .65
+          : mouseY - wheelHeight - _width(slot) - 22;
+      final scrollSide = command == 'middle' || command == 'wheel';
+      final x = wide && scrollSide ? 10.0 : extent.dx + 10;
+      return Offset(
+          x,
+          switch (command) {
+            'wheel' => wheelY,
+            'middle' => wheelY + wheelHeight + 6,
+            'left' => mouseY,
+            _ => mouseY + leftHeight + 6
+          });
+    }
     if (ControlLayout.target(_settings.commandAt(slot)) != null)
       return wide
           ? Offset(extent.dx + 10, extent.dy / 2)
@@ -497,20 +521,47 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         landscape: _wide);
   }
 
+  void _cancelMove() {
+    if (mounted)
+      setState(() {
+        _positions.clear();
+        _guide = null;
+        _moving = null;
+      });
+  }
+
   Widget _editable(int slot, Size viewport, Widget child) {
-    if (_settings.locked)
-      return Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
-    if (!_settings.movable(slot))
-      return GestureDetector(
-          onTap: () => widget.onEdit?.call(slot),
-          child: AbsorbPointer(
-              child: Stack(children: [
-            child,
-            const Positioned(
-                right: 0,
-                top: 0,
-                child: Icon(Icons.lock, size: 15, color: Colors.white))
-          ])));
+    if (_settings.locked) {
+      final style = _settings.styleFor(slot);
+      final conflict = movementConflict(_settings.commandAt(slot), style);
+      final movable =
+          style['movable'] ?? (conflict == null && _settings.defaultMovable);
+      final face =
+          Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
+      if (!movable) return face;
+      if (conflict == null) {
+        return GestureDetector(
+            onPanUpdate: (d) => _move(slot, viewport, d.delta),
+            onPanEnd: (_) => _finishButtonDrag(slot, viewport),
+            onPanCancel: _cancelMove,
+            child: face);
+      }
+      return Stack(children: [
+        face,
+        Positioned(
+            top: 0,
+            right: 0,
+            child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (d) => _move(slot, viewport, d.delta),
+                onPanEnd: (_) => _finishButtonDrag(slot, viewport),
+                onPanCancel: _cancelMove,
+                child: const SizedBox.square(
+                    dimension: 17,
+                    child: Icon(Icons.drag_indicator,
+                        size: 14, color: Colors.white))))
+      ]);
+    }
     return GestureDetector(
         onTap: () => widget.onEdit?.call(slot),
         behavior: HitTestBehavior.opaque,
@@ -1112,8 +1163,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final dragOrigin = rect.topLeft - const Offset(4, 4);
     bounds.add(rect);
     final style = panel.style;
-    final movable =
-        panel.dock == 'free' && (style['movable'] ?? _settings.defaultMovable);
+    final movable = panel.dock == 'free' &&
+        (!_settings.locked ||
+            (style['movable'] ??
+                (movementConflict(panel.axis, style) == null &&
+                    _settings.defaultMovable)));
     final color = Color(style['color'] ?? _padColor.value)
         .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
     final radius = BorderRadius.circular(expanded ? 13 : side);
