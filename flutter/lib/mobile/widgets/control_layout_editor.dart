@@ -975,21 +975,10 @@ Future<void> _layoutEditor(
                               ],
                               if (tab == 1 && panel != null) ...[
                                 RdSection('排列', [
-                                  choice(
-                                      '方向',
+                                  _ArrangementPicker(
                                       panel.axis,
-                                      const {
-                                        'auto': '自动条状',
-                                        'horizontal': '横向',
-                                        'vertical': '纵向',
-                                        'grid': '网格',
-                                        'cross': '方向键',
-                                        'segments': '分段',
-                                        'ring': '环形',
-                                        'fan': '扇形',
-                                        'stack': '堆叠'
-                                      },
                                       (v) => change((p) {
+                                            if (p.axis == v) return;
                                             p.axis = v;
                                             if (v == 'stack') {
                                               p.style.putIfAbsent(
@@ -999,243 +988,317 @@ Future<void> _layoutEditor(
                                                 null) p.style.remove('movable');
                                             p.style.remove('barMask');
                                           })),
-                                  if (panel.axis == 'stack') ...[
-                                    choice(
-                                        '切换动效',
-                                        style['stackEffect'] ?? 'draw',
-                                        const {
-                                          'draw': '抽叠',
-                                          'shift': '循环抽叠',
-                                          'flip': '翻转',
-                                          'fade': '淡切'
-                                        },
-                                        (v) => property('stackEffect', v)),
-                                    choice(
-                                        '堆叠方向',
-                                        style['stackCorner'] ?? 'auto',
-                                        const {
-                                          'auto': '自动',
-                                          'tr': '右上',
-                                          'tl': '左上',
-                                          'br': '右下',
-                                          'bl': '左下'
-                                        },
-                                        (v) => property('stackCorner', v)),
-                                    choice(
-                                        '切换方向',
-                                        style['stackAxis'] ??
-                                            (style['stackVertical'] == true
-                                                ? 'y'
-                                                : style['stackEffect'] ==
-                                                            'shift' &&
-                                                        style['stackVertical'] ==
-                                                            null
-                                                    ? 'both'
-                                                    : 'x'),
-                                        const {
-                                          'x': '水平',
-                                          'y': '垂直',
-                                          'both': '四向',
-                                          'any': '任意方向抽取'
-                                        },
-                                        (v) => property('stackAxis', v)),
-                                    choice(
-                                        '展开形态',
-                                        style['browseShape'] ?? 'auto',
-                                        const {
-                                          'auto': '自动',
-                                          'row': '横排',
-                                          'column': '竖排',
-                                          'grid': '网格',
-                                          'fan': '扇形',
-                                          'ring': '环形',
-                                          'stair': '阶梯'
-                                        },
-                                        (v) => property('browseShape', v)),
-                                    choice(
-                                        '长按浏览',
-                                        style['stackBrowse'] ?? 'pick',
-                                        const {
-                                          'off': '关闭',
-                                          'pick': '仅切换',
-                                          'both': '切换并执行',
-                                          'run': '仅执行'
-                                        },
-                                        (v) => property('stackBrowse', v)),
-                                    RdExpandable('stack-feel',
-                                        title: const Text('抽叠与展开手感'),
-                                        children: [
-                                          for (final field in const [
-                                            (
-                                              'drawThreshold',
-                                              '切换判定距离',
-                                              15,
-                                              90,
-                                              35,
-                                              '%'
-                                            ),
-                                            (
-                                              'drawGain',
-                                              '跟手比例',
-                                              50,
-                                              150,
-                                              100,
-                                              '%'
-                                            ),
-                                            (
-                                              'drawLimit',
-                                              '最大距离（0 为不限）',
-                                              0,
-                                              600,
-                                              0,
-                                              ' dp'
-                                            ),
-                                            (
-                                              'returnMs',
-                                              '回收时长',
-                                              120,
-                                              500,
-                                              280,
-                                              ' ms'
-                                            ),
-                                            (
-                                              'drawBend',
-                                              '回收弧度',
-                                              0,
-                                              60,
-                                              20,
-                                              '%'
-                                            ),
-                                            (
-                                              'browseGap',
-                                              '逐张间隔',
-                                              0,
-                                              80,
-                                              30,
-                                              ' ms'
-                                            ),
-                                            (
-                                              'browseOpen',
-                                              '展开时长',
-                                              80,
-                                              500,
-                                              240,
-                                              ' ms'
-                                            ),
-                                            (
-                                              'browseClose',
-                                              '收回时长',
-                                              80,
-                                              500,
-                                              200,
-                                              ' ms'
-                                            ),
-                                          ])
-                                            Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 16),
-                                                child: RdSlider(
-                                                    stacked: true,
-                                                    title: field.$2,
-                                                    min: field.$3.toDouble(),
-                                                    max: field.$4.toDouble(),
-                                                    value: (style[field.$1] ??
-                                                            field.$5)
-                                                        .toDouble(),
-                                                    unit: field.$6,
+                                  AnimatedSize(
+                                      duration: rdEffects.time(200),
+                                      alignment: Alignment.topCenter,
+                                      curve: Curves.easeOutCubic,
+                                      child: TweenAnimationBuilder<double>(
+                                          key: ValueKey(panel.axis),
+                                          tween: Tween(begin: 0, end: 1),
+                                          duration: rdEffects.time(180),
+                                          builder: (_, v, child) =>
+                                              Opacity(opacity: v, child: child),
+                                          child: Column(children: [
+                                            if (panel.axis == 'stack') ...[
+                                              choice(
+                                                  '切换动效',
+                                                  style['stackEffect'] ??
+                                                      'draw',
+                                                  const {
+                                                    'draw': '抽叠',
+                                                    'shift': '循环抽叠',
+                                                    'flip': '翻转',
+                                                    'fade': '淡切'
+                                                  },
+                                                  (v) => property(
+                                                      'stackEffect', v)),
+                                              choice(
+                                                  '堆叠方向',
+                                                  style['stackCorner'] ??
+                                                      'auto',
+                                                  const {
+                                                    'auto': '自动',
+                                                    'tr': '右上',
+                                                    'tl': '左上',
+                                                    'br': '右下',
+                                                    'bl': '左下'
+                                                  },
+                                                  (v) => property(
+                                                      'stackCorner', v)),
+                                              choice(
+                                                  '切换方向',
+                                                  style['stackAxis'] ??
+                                                      (style['stackVertical'] ==
+                                                              true
+                                                          ? 'y'
+                                                          : style['stackEffect'] ==
+                                                                      'shift' &&
+                                                                  style['stackVertical'] ==
+                                                                      null
+                                                              ? 'both'
+                                                              : 'x'),
+                                                  const {
+                                                    'x': '水平',
+                                                    'y': '垂直',
+                                                    'both': '四向',
+                                                    'any': '任意方向抽取'
+                                                  },
+                                                  (v) =>
+                                                      property('stackAxis', v)),
+                                              choice(
+                                                  '展开形态',
+                                                  style['browseShape'] ??
+                                                      'auto',
+                                                  const {
+                                                    'auto': '自动',
+                                                    'row': '横排',
+                                                    'column': '竖排',
+                                                    'grid': '网格',
+                                                    'fan': '扇形',
+                                                    'ring': '环形',
+                                                    'stair': '阶梯'
+                                                  },
+                                                  (v) => property(
+                                                      'browseShape', v)),
+                                              choice(
+                                                  '长按浏览',
+                                                  style['stackBrowse'] ??
+                                                      'pick',
+                                                  const {
+                                                    'off': '关闭',
+                                                    'pick': '仅切换',
+                                                    'both': '切换并执行',
+                                                    'run': '仅执行'
+                                                  },
+                                                  (v) => property(
+                                                      'stackBrowse', v)),
+                                              RdExpandable('stack-feel',
+                                                  title: const Text('抽叠与展开手感'),
+                                                  children: [
+                                                    for (final field in const [
+                                                      (
+                                                        'drawThreshold',
+                                                        '切换判定距离',
+                                                        15,
+                                                        90,
+                                                        35,
+                                                        '%'
+                                                      ),
+                                                      (
+                                                        'drawGain',
+                                                        '跟手比例',
+                                                        50,
+                                                        150,
+                                                        100,
+                                                        '%'
+                                                      ),
+                                                      (
+                                                        'drawLimit',
+                                                        '最大距离（0 为不限）',
+                                                        0,
+                                                        600,
+                                                        0,
+                                                        ' dp'
+                                                      ),
+                                                      (
+                                                        'returnMs',
+                                                        '回收时长',
+                                                        120,
+                                                        500,
+                                                        280,
+                                                        ' ms'
+                                                      ),
+                                                      (
+                                                        'drawBend',
+                                                        '回收弧度',
+                                                        0,
+                                                        60,
+                                                        20,
+                                                        '%'
+                                                      ),
+                                                      (
+                                                        'browseGap',
+                                                        '逐张间隔',
+                                                        0,
+                                                        80,
+                                                        30,
+                                                        ' ms'
+                                                      ),
+                                                      (
+                                                        'browseOpen',
+                                                        '展开时长',
+                                                        80,
+                                                        500,
+                                                        240,
+                                                        ' ms'
+                                                      ),
+                                                      (
+                                                        'browseClose',
+                                                        '收回时长',
+                                                        80,
+                                                        500,
+                                                        200,
+                                                        ' ms'
+                                                      ),
+                                                    ])
+                                                      Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal:
+                                                                      16),
+                                                          child: RdSlider(
+                                                              stacked: true,
+                                                              title: field.$2,
+                                                              min: field
+                                                                  .$3
+                                                                  .toDouble(),
+                                                              max: field
+                                                                  .$4
+                                                                  .toDouble(),
+                                                              value: (style[field
+                                                                          .$1] ??
+                                                                      field.$5)
+                                                                  .toDouble(),
+                                                              unit: field.$6,
+                                                              onChanged: (v) =>
+                                                                  property(
+                                                                      field.$1,
+                                                                      v.round()))),
+                                                    RdSwitchTile(
+                                                        title: const Text(
+                                                            '抽取时轻微旋转'),
+                                                        value:
+                                                            style['drawTilt'] ==
+                                                                true,
+                                                        onChanged: (v) =>
+                                                            property(
+                                                                'drawTilt', v))
+                                                  ]),
+                                              if (style['stackEffect'] ==
+                                                  'shift') ...[
+                                                slider(
+                                                    '选中放大',
+                                                    0,
+                                                    20,
+                                                    style['stackZoom'] ?? 8,
+                                                    (v) => property(
+                                                        'stackZoom', v),
+                                                    unit: '%'),
+                                                slider(
+                                                    '档位吸附',
+                                                    0,
+                                                    60,
+                                                    style['stackSnap'] ?? 20,
+                                                    (v) => property(
+                                                        'stackSnap', v),
+                                                    unit: '%'),
+                                                RdSwitchTile(
+                                                    title: const Text('中心指示条'),
+                                                    value: style[
+                                                            'stackIndicator'] !=
+                                                        false,
                                                     onChanged: (v) => property(
-                                                        field.$1, v.round()))),
-                                          RdSwitchTile(
-                                              title: const Text('抽取时轻微旋转'),
-                                              value: style['drawTilt'] == true,
-                                              onChanged: (v) =>
-                                                  property('drawTilt', v))
-                                        ]),
-                                    if (style['stackEffect'] == 'shift') ...[
-                                      slider(
-                                          '选中放大',
-                                          0,
-                                          20,
-                                          style['stackZoom'] ?? 8,
-                                          (v) => property('stackZoom', v),
-                                          unit: '%'),
-                                      slider(
-                                          '档位吸附',
-                                          0,
-                                          60,
-                                          style['stackSnap'] ?? 20,
-                                          (v) => property('stackSnap', v),
-                                          unit: '%'),
-                                      RdSwitchTile(
-                                          title: const Text('中心指示条'),
-                                          value:
-                                              style['stackIndicator'] != false,
-                                          onChanged: (v) =>
-                                              property('stackIndicator', v)),
-                                    ],
-                                    if (const [
-                                      'shift',
-                                      'draw'
-                                    ].contains(style['stackEffect'] ?? 'draw'))
-                                      RdSwitchTile(
-                                          title: const Text('选中边框'),
-                                          value:
-                                              style['stackHighlight'] != false,
-                                          onChanged: (v) =>
-                                              property('stackHighlight', v)),
-                                    for (final field in const [
-                                      ('stackDepth', '可见层数', 1, 3, 3, ''),
-                                      ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
-                                      ('stackScale', '后层缩放', 80, 100, 94, '%')
-                                    ])
-                                      Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 16),
-                                          child: RdSlider(
-                                              stacked: true,
-                                              title: field.$2,
-                                              min: field.$3.toDouble(),
-                                              max: field.$4.toDouble(),
-                                              value:
-                                                  (style[field.$1] ?? field.$5)
-                                                      .toDouble(),
-                                              unit: field.$6,
-                                              onChanged: (v) => property(
-                                                  field.$1, v.round()))),
-                                    for (final field in const {
-                                      'stackLoop': '循环切换',
-                                      'stackReverse': '反转滑动方向',
-                                      'stackMark': '位置指示器',
-                                      'stackTick': '切换触觉反馈'
-                                    }.entries)
-                                      RdSwitchTile(
-                                          title: Text(field.value),
-                                          value: style[field.key] ??
-                                              (field.key == 'stackLoop'),
-                                          onChanged: (v) =>
-                                              property(field.key, v)),
-                                  ],
-                                  if (panel.foldable &&
-                                      const {'auto', 'horizontal', 'vertical'}
-                                          .contains(panel.axis)) ...[
-                                    const ListTile(
-                                        title: Text('允许展开的方向'),
-                                        subtitle: Text('单选固定方向，多选自动选择')),
-                                    Builder(builder: (_) {
-                                      final mask = style['barMask'] as int? ??
-                                          (panel.axis == 'vertical'
-                                              ? 68
-                                              : panel.axis == 'horizontal'
-                                                  ? 17
-                                                  : 85);
-                                      return RdDirectionPicker(
-                                          mask: mask,
-                                          diagonal: false,
-                                          onChanged: (v) =>
-                                              property('barMask', v));
-                                    })
-                                  ],
+                                                        'stackIndicator', v)),
+                                              ],
+                                              if (const [
+                                                'shift',
+                                                'draw'
+                                              ].contains(style['stackEffect'] ??
+                                                  'draw'))
+                                                RdSwitchTile(
+                                                    title: const Text('选中边框'),
+                                                    value: style[
+                                                            'stackHighlight'] !=
+                                                        false,
+                                                    onChanged: (v) => property(
+                                                        'stackHighlight', v)),
+                                              for (final field in const [
+                                                (
+                                                  'stackDepth',
+                                                  '可见层数',
+                                                  1,
+                                                  3,
+                                                  3,
+                                                  ''
+                                                ),
+                                                (
+                                                  'stackGap',
+                                                  '层间偏移',
+                                                  0,
+                                                  8,
+                                                  3,
+                                                  ' dp'
+                                                ),
+                                                (
+                                                  'stackScale',
+                                                  '后层缩放',
+                                                  80,
+                                                  100,
+                                                  94,
+                                                  '%'
+                                                )
+                                              ])
+                                                Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 16),
+                                                    child: RdSlider(
+                                                        stacked: true,
+                                                        title: field.$2,
+                                                        min:
+                                                            field.$3.toDouble(),
+                                                        max:
+                                                            field.$4.toDouble(),
+                                                        value:
+                                                            (style[field.$1] ??
+                                                                    field.$5)
+                                                                .toDouble(),
+                                                        unit: field.$6,
+                                                        onChanged: (v) =>
+                                                            property(field.$1,
+                                                                v.round()))),
+                                              for (final field in const {
+                                                'stackLoop': '循环切换',
+                                                'stackReverse': '反转滑动方向',
+                                                'stackMark': '位置指示器',
+                                                'stackTick': '切换触觉反馈'
+                                              }.entries)
+                                                RdSwitchTile(
+                                                    title: Text(field.value),
+                                                    value: style[field.key] ??
+                                                        (field.key ==
+                                                            'stackLoop'),
+                                                    onChanged: (v) =>
+                                                        property(field.key, v)),
+                                            ],
+                                            if (panel.foldable &&
+                                                const {
+                                                  'auto',
+                                                  'horizontal',
+                                                  'vertical'
+                                                }.contains(panel.axis)) ...[
+                                              const ListTile(
+                                                  title: Text('允许展开的方向'),
+                                                  subtitle:
+                                                      Text('单选固定方向，多选自动选择')),
+                                              Builder(builder: (_) {
+                                                final mask = style['barMask']
+                                                        as int? ??
+                                                    (panel.axis == 'vertical'
+                                                        ? 68
+                                                        : panel.axis ==
+                                                                'horizontal'
+                                                            ? 17
+                                                            : 85);
+                                                return RdDirectionPicker(
+                                                    mask: mask,
+                                                    diagonal: false,
+                                                    onChanged: (v) =>
+                                                        property('barMask', v));
+                                              })
+                                            ],
+                                          ]))),
                                   slider('按键间距', 0, 16, panel.gap,
                                       (v) => change((p) => p.gap = v)),
                                   if (!layout.childParents
@@ -2746,6 +2809,87 @@ class _ShapeFields extends StatelessWidget {
         slider('trackSpeed', '最大速度', 1, 40, 25, ' 次/秒'),
         slider('trackDeadZone', '中央死区', 0, 15, 3, ' dp')
       ]
+    ]);
+  }
+}
+
+class _ArrangementPicker extends StatelessWidget {
+  const _ArrangementPicker(this.axis, this.select);
+  final String axis;
+  final ValueChanged<String> select;
+  static const directions = ['auto', 'horizontal', 'vertical'];
+  static const kinds = {
+    'auto': ('条状', Icons.view_week_outlined),
+    'grid': ('网格', Icons.grid_view_rounded),
+    'cross': ('方向键', Icons.control_camera),
+    'segments': ('分段', Icons.view_column_rounded),
+    'ring': ('环形', Icons.blur_circular),
+    'fan': ('扇形', Icons.radar_rounded),
+    'stack': ('堆叠', Icons.layers_outlined)
+  };
+  @override
+  Widget build(BuildContext context) {
+    final bar = directions.contains(axis);
+    final kind = bar ? 'auto' : axis;
+    final current = kinds[kind]!;
+    return Column(children: [
+      ListTile(
+          title: const Text('排列形态'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(current.$2, size: 18),
+            const SizedBox(width: 6),
+            Text(current.$1),
+            const Icon(Icons.expand_more, size: 18)
+          ]),
+          onTap: () async {
+            final value = await rdSheet<String>(
+                context: context,
+                builder: (ctx) => SafeArea(
+                    child: SingleChildScrollView(
+                        child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(children: [
+                              const Text('排列形态', style: RdStyle.panelTitle),
+                              const SizedBox(height: 12),
+                              LayoutBuilder(
+                                  builder: (_, box) => Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            for (final entry in kinds.entries)
+                                              SizedBox(
+                                                  width: (box.maxWidth - 24) /
+                                                      (box.maxWidth > 470
+                                                          ? 4
+                                                          : 3),
+                                                  child: RdMultiSelect(
+                                                      selected:
+                                                          entry.key == kind,
+                                                      onSelected: (_) =>
+                                                          Navigator.pop(
+                                                              ctx, entry.key),
+                                                      label: Column(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(entry.value.$2,
+                                                                size: 23),
+                                                            const SizedBox(
+                                                                height: 6),
+                                                            Text(entry.value.$1)
+                                                          ])))
+                                          ]))
+                            ])))));
+            if (context.mounted && value != null && value != kind)
+              select(value);
+          }),
+      if (bar)
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: RdSegments(
+                options: const ['自动', '横向', '纵向'],
+                index: directions.indexOf(axis),
+                select: (i) => select(directions[i])))
     ]);
   }
 }

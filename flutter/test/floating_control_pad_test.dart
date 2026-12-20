@@ -1647,10 +1647,10 @@ void main() {
     await tap('组件');
     await tap('工具栏');
     await tap('排列与行为');
-    expect(find.text('方向'), findsOneWidget);
-    await tester.drag(find.text('方向'), const Offset(0, -120));
+    expect(find.text('排列形态'), findsOneWidget);
+    await tester.drag(find.text('排列形态'), const Offset(0, -120));
     await tester.pumpAndSettle();
-    await tap('自动条状');
+    await tap('排列形态');
     await tap('堆叠');
     await tap('抽叠与展开手感');
     await tap('成员');
