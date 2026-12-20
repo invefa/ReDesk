@@ -179,12 +179,15 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           final preferredPosition =
               Offset(8 + dx * fraction(0, 1), 8 + dy * fraction(1, 0));
           final area = (Offset.zero & size).deflate(8);
+          final obstacles = [
+            for (final rect in widget.controls) rect.inflate(4),
+            if (pad.panMode)
+              Rect.fromCenter(
+                  center: Offset(size.width / 2, 24), width: 176, height: 56),
+          ];
           final pos = drag ??
               nearestOverlayPosition(
-                  preferredPosition,
-                  Size(width, height),
-                  area,
-                  widget.controls.map((rect) => rect.inflate(4)).toList()) ??
+                  preferredPosition, Size(width, height), area, obstacles) ??
               preferredPosition;
           Widget dataArea(Widget child) => GestureDetector(
               behavior: HitTestBehavior.opaque,

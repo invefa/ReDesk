@@ -465,6 +465,18 @@ void main() {
       await settings.saveLayout(ControlLayout(), reset: true);
       await tester.pumpAndSettle();
       expect(tester.getRect(window).topRight, Offset(size.width - 8, 8));
+      final pad = ControlPadSettings.instance;
+      pad.togglePan();
+      try {
+        await tester.pumpAndSettle();
+        final exit = Rect.fromCenter(
+            center: Offset(size.width / 2, 24), width: 160, height: 48);
+        expect(tester.getRect(window).overlaps(exit), isFalse);
+      } finally {
+        pad.togglePan();
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getRect(window).topRight, Offset(size.width - 8, 8));
     }
   });
 
