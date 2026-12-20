@@ -277,6 +277,38 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('moving a group cannot displace any fixed control',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(600, 420);
+    addTearDown(tester.view.reset);
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..visible = false
+      ..landscape = const Offset(.15, .5);
+    layout.keys.add(ControlKey(layout.nextId, 'left',
+        style: {'movable': false}, landscape: const Offset(.5, .5)));
+    final settings = ControlPadSettings()..layout = layout;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final fixed = find.byKey(const ValueKey('mouse-left'));
+    final fixedOrigin = tester.getCenter(fixed);
+    final handle = find.byIcon(Icons.widgets_outlined);
+    final origin = tester.getCenter(handle);
+    final drag = await tester.startGesture(origin);
+    await drag.moveBy(fixedOrigin - origin);
+    await tester.pump();
+    expect(tester.getCenter(fixed), fixedOrigin);
+    expect(tester.getCenter(handle), isNot(fixedOrigin));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(fixed), fixedOrigin);
+  });
+
   testWidgets(
       'mouse pairs share the right edge in portrait and split in landscape',
       (tester) async {
