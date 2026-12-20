@@ -1323,6 +1323,38 @@ void main() {
     expect(pad.layout.key(0).style['label'], '移动');
   });
 
+  testWidgets('touch area editor keeps its shared tap option in both modes',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()
+      ..layout = ControlLayout(keys: [ControlKey(1, 'touchArea')]);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => editControlKey(ctx, pad, 1),
+                    child: const Text('edit'))))));
+    await tester.tap(find.text('edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('轻触左键'), findsOneWidget);
+    expect(find.text('指针速度'), findsOneWidget);
+    final modeRow =
+        find.ancestor(of: find.text('操作方式'), matching: find.byType(ListTile));
+    await tester.tap(find.descendant(
+        of: modeRow, matching: find.byType(PopupMenuButton<String>)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('摇杆').last);
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    expect(find.text('轻触左键'), findsOneWidget);
+    expect(find.text('摇杆速度'), findsOneWidget);
+    expect(find.text('中心死区'), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    expect(pad.layout.keys.single.style['touchMode'], 'joystick');
+  });
+
   testWidgets('preset can collapse, reopen and dispatch from a panel',
       (tester) async {
     final settings = ControlPadSettings();

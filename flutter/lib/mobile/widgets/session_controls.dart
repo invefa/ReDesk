@@ -622,6 +622,11 @@ Future<void> editControlKey(
                                 },
                                 onChanged: (v) =>
                                     refresh(() => style['touchMode'] = v))),
+                        RdSwitchTile(
+                            title: const Text('轻触左键'),
+                            value: style['touchTap'] != false,
+                            onChanged: (v) =>
+                                refresh(() => style['touchTap'] = v)),
                         if (style['touchMode'] == 'joystick') ...[
                           RdSlider(
                               stacked: true,
@@ -642,17 +647,7 @@ Future<void> editControlKey(
                               unit: '%',
                               onChanged: (v) => refresh(
                                   () => style['joystickDeadZone'] = v.round())),
-                          RdSwitchTile(
-                              title: const Text('轻触左键'),
-                              value: style['touchTap'] != false,
-                              onChanged: (v) =>
-                                  refresh(() => style['touchTap'] = v))
                         ] else ...[
-                          RdSwitchTile(
-                              title: const Text('轻触左键'),
-                              value: style['touchTap'] != false,
-                              onChanged: (v) =>
-                                  refresh(() => style['touchTap'] = v)),
                           RdSlider(
                               stacked: true,
                               title: '指针速度',
