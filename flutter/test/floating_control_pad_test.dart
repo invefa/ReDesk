@@ -735,7 +735,8 @@ void main() {
     final option = find.byKey(const ValueKey('browse-card-1'));
     expect(option, findsOneWidget);
     final frame = tester.getRect(preview);
-    for (var i = 0; i < 4; i++) {
+    expect(find.byKey(const ValueKey('browse-card-0')), findsNothing);
+    for (var i = 1; i < 4; i++) {
       final tile = tester.getRect(find.byKey(ValueKey('browse-card-$i')));
       expect(frame.contains(tile.topLeft), isTrue);
       expect(frame.contains(tile.bottomRight), isTrue);
@@ -746,6 +747,14 @@ void main() {
     await hold.up();
     await tester.pumpAndSettle();
     expect(icon(Icons.paste), findsOneWidget);
+    final secondHold =
+        await tester.startGesture(tester.getCenter(icon(Icons.paste)));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('browse-card-1')), findsNothing);
+    expect(find.byKey(const ValueKey('browse-card-0')), findsOneWidget);
+    await secondHold.up();
+    await tester.pumpAndSettle();
     await tester.drag(icon(Icons.paste), const Offset(40, 0));
     await tester.pumpAndSettle();
     await tester.drag(icon(Icons.copy), const Offset(-40, 0));
@@ -937,7 +946,8 @@ void main() {
       final hold = await tester.startGesture(origin);
       await tester.pump(const Duration(milliseconds: 750));
       await tester.pumpAndSettle();
-      for (var i = 0; i < 4; i++) {
+      expect(find.byKey(const ValueKey('browse-card-0')), findsNothing);
+      for (var i = 1; i < 4; i++) {
         final tile = tester.getRect(find.byKey(ValueKey('browse-card-$i')));
         expect(tile.top, greaterThanOrEqualTo(0));
         expect(tile.right, lessThanOrEqualTo(360));
@@ -1460,6 +1470,17 @@ void main() {
     await tap('edit');
     final frame = find.byType(RdPreviewFrame);
     final top = tester.getRect(frame);
+    final feedback =
+        find.descendant(of: frame, matching: find.byType(AnimatedScale));
+    final press = await tester.startGesture(tester.getCenter(feedback));
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(feedback).scale, .88);
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(feedback).scale, 1.05);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(feedback).scale, 1);
     expect(top.bottom, lessThan(tester.getRect(find.text('绑定动作')).top));
     final heightGrip = find.bySemanticsLabel('调整预览高度');
     await tester.drag(heightGrip, const Offset(0, 86));

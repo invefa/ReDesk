@@ -468,6 +468,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       unawaited(_input.sendMouse('down', button));
     _held[pointer] = button;
     padMouseHeld[_input] = true;
+    _pressFeedback(pointer, slot);
+  }
+
+  void _pressFeedback(int pointer, int slot) {
     _pressed[pointer] = slot;
     _timers[pointer] = Timer(_settings.holdDelay, () {
       if (mounted) setState(() => _sustained.add(pointer));
@@ -478,13 +482,40 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   void _up(int pointer) {
     final button = _held.remove(pointer);
     if (button == null) return;
-    _timers.remove(pointer)?.cancel();
-    _pressed.remove(pointer);
-    _sustained.remove(pointer);
+    _endFeedback(pointer);
     if (!_held.containsValue(button) && !_dragButtons.containsValue(button))
       unawaited(_input.releasePadButton(button));
     padMouseHeld[_input] = _held.isNotEmpty;
+  }
+
+  void _endFeedback(int pointer) {
+    _timers.remove(pointer)?.cancel();
+    _pressed.remove(pointer);
+    _sustained.remove(pointer);
     if (mounted) setState(() {});
+  }
+
+  Widget _previewFeedback(int slot, Widget child) => Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) => _pressFeedback(e.pointer, slot),
+      onPointerUp: (e) => _endFeedback(e.pointer),
+      onPointerCancel: (e) => _endFeedback(e.pointer),
+      child: child);
+
+  Widget _pressMotion(int slot, Widget child) {
+    final pressed = _pressed.containsValue(slot);
+    final held = _settings.appearance['holdFeedback'] != false &&
+        _sustained.any((id) => _pressed[id] == slot);
+    return AnimatedScale(
+        scale: _settings.appearance['pressFeedback'] == false
+            ? 1
+            : held
+                ? 1.05
+                : pressed
+                    ? .88
+                    : 1,
+        duration: rdEffects.time(110),
+        child: child);
   }
 
   final _wheelOffset = ValueNotifier<double?>(null);
@@ -993,18 +1024,21 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final slot = widget.previewSlot;
     if (slot != null) {
       final grouped = _settings.layout.owner(slot) != null;
-      return IgnorePointer(
-          child: ColoredBox(
-              color: grouped
-                  ? Color(_settings.styleFor(slot)['color'] ?? _padColor.value)
-                      .withOpacity(_settings.opacityFor(slot) / 100)
-                  : Colors.transparent,
-              child: Opacity(
-                  opacity: _settings.opacityFor(slot) / 100,
-                  child: _isWheel(slot)
-                      ? _wheel(slot)
-                      : _buttonFace(slot, context, grouped,
-                          indicator: widget.previewIndicator))));
+      return _previewFeedback(
+          slot,
+          IgnorePointer(
+              child: ColoredBox(
+                  color: grouped
+                      ? Color(_settings.styleFor(slot)['color'] ??
+                              _padColor.value)
+                          .withOpacity(_settings.opacityFor(slot) / 100)
+                      : Colors.transparent,
+                  child: Opacity(
+                      opacity: _settings.opacityFor(slot) / 100,
+                      child: _isWheel(slot)
+                          ? _pressMotion(slot, _wheel(slot))
+                          : _buttonFace(slot, context, grouped,
+                              indicator: widget.previewIndicator)))));
     }
     return Positioned.fill(
         child: LayoutBuilder(builder: (context, constraints) {
@@ -1821,21 +1855,21 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                             return _ControlDeck(
                                                 delay: _settings.holdDelay,
                                                 initialIndex:
-                                                    (_deckSelection[panel.id] ??
-                                                            0) %
+                                                    (_deckSelection[panel.id] ?? 0) %
                                                         deck.length,
-                                                onSelected:
-                                                    (i) =>
-                                                        _deckSelection[panel.id] =
-                                                            i,
+                                                onSelected: (i) =>
+                                                    _deckSelection[panel.id] =
+                                                        i,
                                                 key: ValueKey(panel.id),
                                                 cards: deck,
                                                 style: style,
                                                 side: side,
                                                 enabled: _settings.locked,
+                                                pressFeedback:
+                                                    _settings.appearance['pressFeedback'] !=
+                                                        false,
                                                 corner: Offset(
-                                                    rect.center.dx <
-                                                            viewport.width / 2
+                                                    rect.center.dx < viewport.width / 2
                                                         ? 1
                                                         : -1,
                                                     rect.center.dy <
@@ -2316,25 +2350,32 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         ),
     );
     if (widget.ffi == null) {
+      final face = _pressMotion(slot, content);
+      // Single previews have an outer listener so scripts keep their gestures.
+      if (widget.previewSlot != null) return face;
       if (widget.trace != null && style['program'] != null) {
-        return ControlSurface(
-            key: ValueKey(slot),
-            program: style['program'],
-            variable: variable,
-            delay: _settings.holdDelay,
-            trace: widget.trace,
-            child: content);
+        return _previewFeedback(
+            slot,
+            ControlSurface(
+                key: ValueKey(slot),
+                program: style['program'],
+                variable: variable,
+                delay: _settings.holdDelay,
+                trace: widget.trace,
+                child: face));
       }
-      return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (widget.trace != null) {
-              widget.trace!(command);
-            } else {
-              widget.onEdit?.call(slot);
-            }
-          },
-          child: content);
+      return _previewFeedback(
+          slot,
+          GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (widget.trace != null) {
+                  widget.trace!(command);
+                } else {
+                  widget.onEdit?.call(slot);
+                }
+              },
+              child: face));
     }
     Widget child = content;
     final mouse = const {
@@ -2395,16 +2436,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           onPointerDown: (e) => _down(e.pointer, mouse, slot),
           onPointerUp: (e) => _up(e.pointer),
           onPointerCancel: (e) => _up(e.pointer),
-          child: AnimatedScale(
-              scale: _settings.appearance['pressFeedback'] == false
-                  ? 1
-                  : sustained
-                      ? 1.05
-                      : pressed
-                          ? 0.88
-                          : 1,
-              duration: rdEffects.time(110),
-              child: content));
+          child: _pressMotion(slot, content));
     } else if (action.scrollDirection != null) {
       final direction = action.scrollDirection!;
       child = _repeatButton(
@@ -2774,6 +2806,7 @@ class _ControlDeck extends StatefulWidget {
   final ValueChanged<int> onSelected;
   const _ControlDeck(
       {required this.delay,
+      required this.pressFeedback,
       required this.initialIndex,
       required this.onSelected,
       super.key,
@@ -2785,6 +2818,7 @@ class _ControlDeck extends StatefulWidget {
       required this.activate,
       required this.enabled});
   final List<ControlKey> cards;
+  final bool pressFeedback;
   final Map<String, dynamic> style;
   final double side;
   final Offset corner;
@@ -2803,6 +2837,7 @@ class _ControlDeckState extends State<_ControlDeck>
   int get count => widget.cards.length;
   Map<String, dynamic> get style => widget.style;
   bool? gestureAxis;
+  bool pressing = false;
   bool canceled = false;
   bool get vertical =>
       gestureAxis ??
@@ -3049,8 +3084,12 @@ class _ControlDeckState extends State<_ControlDeck>
             : 0);
   }
 
+  // Preserve member order while the current card stays on the deck.
+  int candidateAt(int position) => position < index ? position : position + 1;
+
   void browse(LongPressStartDetails d) {
     interrupt();
+    final alternatives = count - 1;
     final overlay = Overlay.of(context);
     final box = overlay.context.findRenderObject() as RenderBox;
     final source = context.findRenderObject() as RenderBox;
@@ -3081,13 +3120,14 @@ class _ControlDeckState extends State<_ControlDeck>
     final row = shape == 'row' ||
         (shape == 'auto' &&
             !beside &&
-            (count > rows || area.width > area.height));
+            (alternatives > rows || area.width > area.height));
     browseColumns = shape == 'grid'
         ? math.min(3, cols)
         : row
             ? cols
             : 1;
-    capacity = math.min(count, browseColumns * (shape == 'row' ? 1 : rows));
+    capacity =
+        math.min(alternatives, browseColumns * (shape == 'row' ? 1 : rows));
     browseUp = above;
     first = 0;
     closing = false;
@@ -3097,7 +3137,7 @@ class _ControlDeckState extends State<_ControlDeck>
           origin: p,
           area: area,
           side: widget.side,
-          count: count,
+          count: alternatives,
           ring: shape == 'ring',
           style: style);
       if (placement == null) return;
@@ -3118,7 +3158,8 @@ class _ControlDeckState extends State<_ControlDeck>
       browseUp = false;
       capacity = targets.length;
     } else {
-      if (shape == 'stair') capacity = math.min(count, math.min(rows, cols));
+      if (shape == 'stair')
+        capacity = math.min(alternatives, math.min(rows, cols));
       targets = List.generate(capacity, (i) {
         final dx = shape == 'stair'
             ? (i + 1) * pitch / 2 * (p.dx > area.center.dx ? -1 : 1)
@@ -3156,7 +3197,7 @@ class _ControlDeckState extends State<_ControlDeck>
                               math.max(1, style['browseOpen'] as int? ?? 240);
                           final layers = <Widget>[];
                           for (final i in order) {
-                            final id = first + i;
+                            final id = candidateAt(first + i);
                             final rank = ranks[i];
                             final local = ((spreading.value * (ms + stagger) -
                                         stagger *
@@ -3234,11 +3275,11 @@ class _ControlDeckState extends State<_ControlDeck>
             ? p.dy < strip.top
             : p.dy > strip.bottom;
     if (before) first = math.max(0, first - 1);
-    if (after) first = math.min(count - capacity, first + 1);
+    if (after) first = math.min(count - 1 - capacity, first + 1);
     hover = null;
     for (var i = 0; i < targets.length; i++) {
       if ((targets[i] - p).distance < pitch / 2) {
-        hover = first + i;
+        hover = candidateAt(first + i);
         break;
       }
     }
@@ -3443,7 +3484,10 @@ class _ControlDeckState extends State<_ControlDeck>
       final member = at(rolling && i == 2 ? -1 : i * dir);
       if (member != null && !(i == 1 && t > 0)) layers.add(card(member, i - t));
     }
-    Widget front = card(index, 0, content: true);
+    Widget front = AnimatedScale(
+        scale: pressing && widget.pressFeedback && t == 0 ? .88 : 1,
+        duration: rdEffects.time(110),
+        child: card(index, 0, content: true));
     if (draw && accumulated != Offset.zero && !rdEffects.off) {
       var displacement = accumulated * ((style['drawGain'] ?? 100) / 100);
       final limit = (style['drawLimit'] ?? 0).toDouble();
@@ -3546,8 +3590,13 @@ class _ControlDeckState extends State<_ControlDeck>
           onTap: () => widget.activate(widget.cards[index]),
           child: frame(context, null));
     return Listener(
-        onPointerDown: (_) => canceled = false,
+        onPointerDown: (_) {
+          canceled = false;
+          setState(() => pressing = true);
+        },
+        onPointerUp: (_) => setState(() => pressing = false),
         onPointerCancel: (_) {
+          setState(() => pressing = false);
           canceled = true;
           if (rolling && (reveal.value > 0 || reveal.isAnimating)) settle(0);
         },
