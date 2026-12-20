@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Orientation;
 
@@ -13,6 +14,10 @@ Future<void> applyRemoteOrientation(RemoteOrientation orientation) {
     case RemoteOrientation.system:
       return SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
     case RemoteOrientation.landscape:
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        return const MethodChannel('mChannel')
+            .invokeMethod<void>('remote_sensor_landscape');
+      }
       return SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
