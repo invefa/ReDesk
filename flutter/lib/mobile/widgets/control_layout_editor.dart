@@ -825,6 +825,10 @@ Future<void> _layoutEditor(
                               ]),
                               if (panel == null)
                                 RdSection('位置', [
+                                  if (ids.isNotEmpty)
+                                    RdTile(Icons.dashboard_customize_outlined,
+                                        '自动排列',
+                                        () => showAutoArrange(ctx, pad)),
                                   RdTile(Icons.align_horizontal_center, '对齐与吸附',
                                       () => _layoutOptions(ctx, pad, false)),
                                   RdTile(Icons.touch_app_outlined, '操作反馈',

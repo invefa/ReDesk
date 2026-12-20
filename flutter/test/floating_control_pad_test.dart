@@ -1476,6 +1476,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('layout editor opens and applies automatic arrangement',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await pad.saveLayout(
+        ControlLayout(keys: [ControlKey(0, 'left'), ControlKey(1, 'right')]));
+    await pad.setLocked(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(
+          ffi: _Ffi(),
+          settings: pad,
+          onAction: (_, context) {
+            showSessionControls(context, null);
+          }),
+      Builder(
+          builder: (context) => TextButton(
+              onPressed: () => showSessionControls(context, null),
+              child: const Text('open')))
+    ]))));
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      if (item.evaluate().isEmpty) return;
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('open');
+    pad.editBounds.addAll({
+      0: const Rect.fromLTWH(20, 300, 40, 40),
+      1: const Rect.fromLTWH(80, 300, 40, 40)
+    });
+    await tap('组件');
+    await tap('自动排列');
+    expect(find.text('右侧单列'), findsOneWidget);
+    await tap('顶部横排');
+    await tap('应用');
+    expect(pad.layout.key(0).portrait, isNotNull);
+    expect(pad.layout.key(1).portrait, isNotNull);
+    expect(pad.layout.key(0).portrait!.dy, 0);
+    expect(pad.layout.key(0).landscape, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
