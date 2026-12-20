@@ -11,9 +11,9 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 | 3. Linked state | Shared variables, state-driven appearance and preset trial | Implemented. Control program and preset tests pass. |
 | 4. Touch input | Touchpad and joystick modes, speed, dead zone, relative/absolute movement and tap | Implemented. Joystick tests pass and an earlier build was installed and launched on the phone. |
 | 5. Script components | Bounded Lua runtime, events, state, drawing, editor, preview and action ordering | Core implemented. Secondary-drag events and action reordering are included. Script tests cover limits, ordering and cancellation. |
-| 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and recovery entry points are covered by widget tests. Automatic arrangement is reachable from the position section, tested for orientation-specific application, left-to-right split order, edge-position spacing and insufficient-space rejection. Movement-conflict explanations, explicit override confirmation, fixed-control collision protection, and nested edit undo/redo have regression coverage. |
+| 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and recovery entry points are covered by widget tests. Automatic arrangement is reachable from the position section, tested for portrait/landscape coordinate isolation, left-to-right split order, edge-position spacing and insufficient-space rejection. Movement-conflict explanations, explicit override confirmation, fixed-control collision protection, and nested edit undo/redo have regression coverage. |
 | 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | Core functionality and malformed input validation are covered. Duplicate-name normalization and malformed positions, map fields, records, and unknown Lua schema fields have regression tests. Interchange format remains ReDesk/1. Phone import/editing acceptance remains open. |
-| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | Full Flutter regression passes 359 tests with 3 conditionally skipped. ADB currently detects the connected Redmi K80 Ultra. ARM64 build remains blocked by unaccepted local NDK 28.2.13676358 SDK licenses and missing local SDK 36, so current commit installation and touch acceptance remain open. |
+| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | Full Flutter regression passes 360 tests with 3 conditionally skipped. ADB currently detects the connected Redmi K80 Ultra. ARM64 build remains blocked by unaccepted local NDK 28.2.13676358 SDK licenses and missing local SDK 36, so current commit installation and touch acceptance remain open. |
 
 ## Recent increments
 
@@ -33,9 +33,10 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 - 61bb8c835 prevents automatic arrangement from applying when components cannot fit.
 - a60f951a4 tests left-to-right split order and the automatic arrangement space guard.
 - 85dfaf3cd verifies edge-position automatic arrangement preserves component spacing.
+- 684cdb4a5 verifies landscape automatic arrangement preserves portrait positions.
 
 The visual direction references HyperOS 2 through restrained hierarchy, spacing, text contrast and touch feedback. ReDesk should retain its Rd controls, theme colors and information architecture instead of reproducing system screens.
 
 ## Validation
 
-Last verified full run used the repository-pinned Flutter SDK and passed 359 tests with 3 conditional skips. The control program suite passed 15 tests, and floating control pad plus settings suites passed 65 tests. ADB detects the connected phone, but the current commit has not been installed because the host lacks SDK 36 and NDK 28.2.13676358 licenses. After the SDK prerequisites are available, verify package installation, launch, remote session, control editor and gesture interaction before marking phase 8 complete.
+Last verified full run used the repository-pinned Flutter SDK and passed 360 tests with 3 conditional skips. The control program suite passed 15 tests, and floating control pad plus settings suites passed 66 tests. ADB detects the connected phone, but the current commit has not been installed because the host lacks SDK 36 and NDK 28.2.13676358 licenses. After the SDK prerequisites are available, verify package installation, launch, remote session, control editor and gesture interaction before marking phase 8 complete.
