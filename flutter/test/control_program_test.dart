@@ -119,7 +119,7 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
   });
-  testWidgets('cancelling the secondary finger prevents later drag actions',
+  testWidgets('cancelling the secondary finger leaves the primary press active',
       (tester) async {
     final log = <String>[];
     final surface = find.byType(ControlSurface);
@@ -147,9 +147,20 @@ void main() {
     expect(log, ['left']);
     await secondary.cancel();
     await tester.pump();
-    await primary.moveBy(const Offset(20, 0));
+    await secondary.moveBy(const Offset(20, 0));
     await tester.pump();
     expect(log, ['left']);
+    final replacement = await tester.startGesture(
+        tester.getCenter(surface) + const Offset(18, 18),
+        pointer: 4);
+    await replacement.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(log, ['left', 'right']);
+    await replacement.up();
+    await tester.pump();
+    await primary.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(log, ['left', 'right']);
     await primary.up();
     await tester.pumpWidget(const SizedBox.shrink());
   });

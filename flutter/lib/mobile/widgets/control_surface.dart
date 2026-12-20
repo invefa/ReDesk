@@ -153,7 +153,11 @@ class _ControlSurfaceState extends State<ControlSurface>
           if (handles('move')) send('move', e.localPosition);
         },
         onPointerCancel: (e) {
-          if (pointer == e.pointer || secondaryPointer == e.pointer) cancel();
+          if (secondaryPointer == e.pointer) {
+            secondaryPointer = null;
+          } else if (pointer == e.pointer) {
+            cancel();
+          }
         },
         onPointerUp: (e) {
           if (secondaryPointer == e.pointer) {
