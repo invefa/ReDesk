@@ -72,8 +72,8 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                             opacity: visible ? 1 : 1 - t, child: child)));
               },
               child: Material(
-                  color: const Color(0xff20262e),
-                  borderRadius: BorderRadius.circular(5),
+                  color: RdStyle.overlaySurface,
+                  borderRadius: RdStyle.keyRadius,
                   child: PanelKeyFace(key, size: size))));
       layer.insert(entry);
     });
@@ -427,9 +427,9 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                 constraints: BoxConstraints(
                     maxHeight: 3 * (size.clamp(40, 56) + gap) + 8),
                 decoration: BoxDecoration(
-                    color: const Color(0xff20262e)
+                    color: RdStyle.overlaySurface
                         .withOpacity(widget.profile['opacity']),
-                    borderRadius: BorderRadius.circular(10)),
+                    borderRadius: RdStyle.controlRadius),
                 child: SingleChildScrollView(
                     controller: vertical,
                     child: Column(
@@ -458,8 +458,8 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                         child: Material(
                             elevation:
                                 rdEffects.level == 'lite' ? 0 : 4 * lift.value,
-                            color: const Color(0xff20262e),
-                            borderRadius: BorderRadius.circular(6),
+                            color: RdStyle.overlaySurface,
+                            borderRadius: RdStyle.keyRadius,
                             child: PanelKeyFace(moving!,
                                 size: size, active: lift.value > .45)))))
         ]));
@@ -535,8 +535,12 @@ Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
                                                   ? (wide ? 760 : 360) * .74
                                                   : double.infinity,
                                           padding: const EdgeInsets.all(4),
-                                          color: const Color(0xff20262e)
-                                              .withOpacity(profile['opacity']),
+                                          decoration: BoxDecoration(
+                                              color: RdStyle.overlaySurface
+                                                  .withOpacity(profile['opacity']),
+                                              borderRadius: dock == 'float'
+                                                  ? RdStyle.controlRadius
+                                                  : BorderRadius.zero),
                                           child: side || wide || lines.isEmpty
                                               ? line(
                                                   lines

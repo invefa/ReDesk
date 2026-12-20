@@ -114,10 +114,9 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                   const Text('编辑按键', style: RdStyle.panelTitle),
                                   const SizedBox(width: 12),
                                   DecoratedBox(
-                                      decoration: BoxDecoration(
-                                          color: const Color(0xff202731),
-                                          borderRadius:
-                                              BorderRadius.circular(6)),
+                                      decoration: const BoxDecoration(
+                                          color: RdStyle.overlaySurface,
+                                          borderRadius: RdStyle.keyRadius),
                                       child: PanelKeyFace(key, size: size))
                                 ]))),
                         FilledButton(
@@ -732,7 +731,7 @@ class PanelKeyFace extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: RdStyle.keyRadius,
                     color: locked
                         ? colors.primary
                         : active

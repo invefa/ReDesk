@@ -98,8 +98,10 @@ Future<String?> rdAnchoredChoice(
     final bottom =
         parent.size.height - media.viewInsets.bottom - media.padding.bottom - 8;
     final below = bottom - anchor.bottom - 4, above = anchor.top - top - 4;
-    final up = below < choices.length * 40 + 8 && above > below;
-    final height = (choices.length * 40.0 + 8)
+    final rowHeight = 24 + media.textScaler.scale(14);
+    final fullHeight = choices.length * rowHeight + 8;
+    final up = below < fullHeight && above > below;
+    final height = fullHeight
         .clamp(0.0, (up ? above : below).clamp(0.0, double.infinity));
     final width = (parent.size.width - 16).clamp(0.0, 212.0);
     final x = (anchor.right - width).clamp(
@@ -125,15 +127,16 @@ Future<String?> rdAnchoredChoice(
                   child: ListView.builder(
                       primary: false,
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      itemExtent: 40,
+                      itemExtent: rowHeight,
                       itemCount: keys.length,
                       controller: controller ??= ScrollController(
                           initialScrollOffset: (keys.indexOf(selected ?? '') *
-                                      40 -
+                                      rowHeight -
                                   height / 2 +
-                                  20)
-                              .clamp(0.0, choices.length * 40 + 8 - height)),
+                                  rowHeight / 2)
+                              .clamp(0.0, fullHeight - height)),
                       itemBuilder: (_, i) => InkWell(
+                          borderRadius: RdStyle.controlRadius,
                           onTap: () => close(keys[i]),
                           child: Padding(
                               padding:
@@ -145,7 +148,8 @@ Future<String?> rdAnchoredChoice(
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 14))),
                                 if (keys[i] == selected)
-                                  const Icon(Icons.check, size: 17)
+                                  Icon(Icons.check, size: 17,
+                                      color: Theme.of(ctx).colorScheme.primary)
                               ])))))))
     ]);
   });

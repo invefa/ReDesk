@@ -11,6 +11,7 @@ import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/main.dart';
+import 'package:flutter_hbb/mobile/ui/theme.dart' show RdStyle;
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -1030,7 +1031,29 @@ void showToast(String text,
   if(isMobile){
     _mobileToast?.remove();
     _mobileToast?.dispose();
-    final toast=OverlayEntry(builder:(ctx)=>IgnorePointer(child:SafeArea(child:Padding(padding:EdgeInsets.fromLTRB(16,8,16,MediaQuery.viewInsetsOf(ctx).bottom+52),child:Align(alignment:alignment,child:Container(decoration:BoxDecoration(color:const Color(0xf02c3139),borderRadius:BorderRadius.circular(9)),padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:Text(text,textAlign:TextAlign.center,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w400,decoration:TextDecoration.none,color:Colors.white))))))));
+    final toast = OverlayEntry(builder: (ctx) {
+      final bottom = MediaQuery.viewInsetsOf(ctx).bottom;
+      return IgnorePointer(
+          child: SafeArea(
+              child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, bottom + 52),
+                  child: Align(
+                      alignment: alignment,
+                      child: Container(
+                          constraints: const BoxConstraints(maxWidth: 380),
+                          decoration: BoxDecoration(
+                              color: RdStyle.overlaySurface.withOpacity(.96),
+                              borderRadius: RdStyle.controlRadius),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 9),
+                          child: Text(text,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w400,
+                                  decoration: TextDecoration.none,
+                                  color: Colors.white)))))));
+    });
     _mobileToast=toast;
     overlayState.insert(toast);
     Future.delayed(timeout==const Duration(seconds:3)?Duration(milliseconds:text.length>18?2500:1500):timeout,(){if(_mobileToast==toast){_mobileToast=null;toast.remove();toast.dispose();}});

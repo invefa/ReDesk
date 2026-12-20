@@ -230,9 +230,9 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                             }
                           },
                     child: Material(
-                        color: const Color(0xff171c24).withOpacity(alpha / 100),
+                        color: RdStyle.overlaySurface.withOpacity(alpha / 100),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: RdStyle.controlRadius,
                             side: BorderSide(
                                 color: rdEffects.frame("quality")
                                     ? Colors.white24

@@ -23,7 +23,7 @@ class _DisplayGroupState extends State<RdDisplayGroup> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Material(
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: RdStyle.controlRadius,
             clipBehavior: Clip.antiAlias,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ListTile(

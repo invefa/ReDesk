@@ -1688,14 +1688,17 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
                           ])))
             ]);
           });
+      final panelRadius = collapsed || floating
+          ? RdStyle.controlRadius
+          : BorderRadius.zero;
       final panel = Container(
           key: anchor,
           decoration: BoxDecoration(
-              color: const Color(0xff20262e).withOpacity(profile['opacity']),
-              borderRadius: BorderRadius.circular(collapsed ? 10 : 0)),
+              color: RdStyle.overlaySurface.withOpacity(profile['opacity']),
+              borderRadius: panelRadius),
           foregroundDecoration: rdEffects.frame('keyboard')
               ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(collapsed ? 10 : 0),
+                  borderRadius: panelRadius,
                   border: Border.all(color: Colors.white24, width: 0))
               : null,
           width: collapsed ? 40 : width,
@@ -2163,7 +2166,7 @@ class _EditBarState extends State<_EditBar> {
                           child: IgnorePointer(
                               ignoring: hidden,
                               child: AnimatedOpacity(
-                                  duration: const Duration(milliseconds: 100),
+                                  duration: rdEffects.time(100),
                                   opacity: hidden
                                       ? 0
                                       : near
@@ -2171,7 +2174,7 @@ class _EditBarState extends State<_EditBar> {
                                           : 1,
                                   child: Material(
                                       color: Theme.of(ctx).colorScheme.surface,
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: RdStyle.controlRadius,
                                       clipBehavior: Clip.antiAlias,
                                       child: SingleChildScrollView(
                                           scrollDirection: axis,

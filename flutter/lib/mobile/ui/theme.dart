@@ -2,6 +2,9 @@ import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 
 class RdStyle {
+  // Remote overlays keep light glyphs over arbitrary desktop content.
+  static const overlaySurface = Color(0xff222326);
+  static const keyRadius = BorderRadius.all(Radius.circular(6));
   static const pageInset = 12.0;
   static const contentInset = 16.0;
   static const rowHeight = 55.0;
