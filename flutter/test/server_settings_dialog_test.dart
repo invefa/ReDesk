@@ -23,7 +23,7 @@ void main() {
 
     expect(textField.controller, controller);
     expect(textField.autofocus, isTrue);
-    expect(textField.keyboardType, TextInputType.visiblePassword);
+    expect(textField.keyboardType, TextInputType.text);
     expect(textField.textCapitalization, TextCapitalization.none);
     expect(textField.autocorrect, isFalse);
     expect(textField.enableSuggestions, isFalse);

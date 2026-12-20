@@ -111,8 +111,10 @@ void main() {
     addTearDown(() => isMobile = wasMobile);
     isMobile = true;
     final ffi = _Ffi();
-    await tester.pumpWidget(RawTouchGestureDetectorRegion(
-        ffi: ffi, child: const ColoredBox(color: Colors.black)));
+    await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: RawTouchGestureDetectorRegion(
+            ffi: ffi, child: const ColoredBox(color: Colors.black))));
 
     await tester.tapAt(Offset.zero);
     await tester.pump(kDoubleTapMinTime);
@@ -153,8 +155,8 @@ void main() {
     expect(handle, findsOneWidget);
     final handleTopLeft = tester.getTopLeft(handle);
 
-    final gesture = await tester.startGesture(
-        tester.getCenter(find.byIcon(Icons.drag_indicator)));
+    final gesture = await tester
+        .startGesture(tester.getCenter(find.byIcon(Icons.drag_indicator)));
     await tester.pump();
     await gesture.moveBy(const Offset(0, -20));
     await tester.pump();

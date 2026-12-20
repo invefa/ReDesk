@@ -13,7 +13,7 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 | 5. Script components | Bounded Lua runtime, events, state, drawing, editor, preview and action ordering | Core implemented. Secondary-drag events and action reordering are included. Script tests cover limits, ordering and cancellation. |
 | 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and ordering exist. Remaining work includes auditing constraint guidance, nested group editing and recovery entry points. |
 | 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | Core functionality exists. Remaining work includes malformed imports, duplicate names, script preset version edges and phone editing acceptance. |
-| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | In progress. A full test run exposed two existing failures: a test host missing Directionality and a server-address keyboard expectation that no longer matches the plain-text field. The phone disconnected before the latest build could be installed. |
+| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | In progress. Full Flutter regression passes 348 tests with 5 skipped after repairing the missing test Directionality and updating the server-address keyboard expectation. The phone disconnected before the latest build could be installed. |
 
 ## Recent increments
 
