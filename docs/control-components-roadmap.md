@@ -11,9 +11,9 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 | 3. Linked state | Shared variables, state-driven appearance and preset trial | Implemented. Control program and preset tests pass. |
 | 4. Touch input | Touchpad and joystick modes, speed, dead zone, relative/absolute movement and tap | Implemented. Joystick tests pass and an earlier build was installed and launched on the phone. |
 | 5. Script components | Bounded Lua runtime, events, state, drawing, editor, preview and action ordering | Core implemented. Secondary-drag events and action reordering are included. Script tests cover limits, ordering and cancellation. |
-| 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and ordering exist. Remaining work includes auditing constraint guidance, nested group editing and recovery entry points. |
-| 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | Core functionality exists. Remaining work includes malformed imports, duplicate names, script preset version edges and phone editing acceptance. |
-| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | In progress. Full Flutter regression passes 348 tests with 5 skipped after repairing the missing test Directionality and updating the server-address keyboard expectation. The phone disconnected before the latest build could be installed. |
+| 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and recovery entry points are covered by widget tests. Movement-conflict explanations, explicit confirmation to override, and immovable-control collision tests are in place. Nested editing has draft, undo and redo coverage. |
+| 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | Core functionality and malformed input validation are covered. Duplicate-name normalization and malformed positions, map fields, and records have regression tests. Interchange format remains ReDesk/1. Phone import/editing acceptance remains open. |
+| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | Full Flutter regression passes 354 tests with 3 conditionally skipped. ARM64 build is blocked by unaccepted local NDK 28.2.13676358 SDK licenses. ADB currently lists no device, so current build installation, launch and touch acceptance remain open. |
 
 ## Recent increments
 
@@ -23,9 +23,14 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 - 63b2c2780 verifies that each discrete secondary drag event remains distinct.
 - f8228e934 sends one release action when a held primary pointer is cancelled.
 - 7afc4458b adds drag and move controls for script action ordering.
+- 1d161d81f tests Lua action reordering through editor save and runtime evaluation.
+- a5461a8be validates preset rename normalization and imported control records.
+- 438d1888b verifies movable groups do not displace fixed controls.
+- 54612ebfb explains movement conflicts in the component editor.
+- ff5afa520 normalizes malformed layout import errors to FormatException.
 
 The visual direction references HyperOS 2 through restrained hierarchy, spacing, text contrast and touch feedback. ReDesk should retain its Rd controls, theme colors and information architecture instead of reproducing system screens.
 
 ## Validation
 
-Run focused control tests from the Flutter directory with `flutter test --no-pub test/control_program_test.dart test/floating_control_pad_test.dart`. Keep real-device installation separate from test success. Verify package installation, app launch, the remote session, control editor and gesture interaction before marking phase 8 complete.
+Last verified full run used the repository-pinned Flutter SDK and passed 354 tests with 3 conditional skips. The control program suite passed 14 tests, and floating control pad plus settings suites passed 60 tests. Real-device installation remains separate from test success. Obtain explicit device SDK license acceptance and a connected phone, then verify package installation, launch, remote session, control editor and gesture interaction before marking phase 8 complete.
