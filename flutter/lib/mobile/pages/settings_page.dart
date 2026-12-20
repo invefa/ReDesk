@@ -333,7 +333,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     Builder(
                         builder: (row) => RdTile(Icons.keyboard_outlined,
                             '键盘与输入', () => showKeyboardInputSettings(row))),
-                    RdTile(Icons.dashboard_customize_outlined,'控制布局',()=>showSessionControls(context,null),value:'${pad.layout.panels.length + pad.layout.keys.length} 个组件'),
+                    RdTile(Icons.dashboard_customize_outlined,'控制布局',()=>showSessionControls(context,null),value:'${pad.layout.componentIds.length} 个组件'),
                     RdTile(Icons.display_settings, '新连接默认设置',
                         () => open('新连接默认设置'))
                   ], framed: true),

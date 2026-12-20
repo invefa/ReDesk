@@ -174,8 +174,14 @@ class ControlLayout {
       panels.where((p) => p.keys.any((k) => k.id == id)).firstOrNull;
   final List<int> _order = [];
   bool get hasCustomOrder => _order.isNotEmpty;
+  Map<int, int> get childParents => {
+        for (final p in panels)
+          for (final key in p.keys)
+            if (key.style['child'] == true) target(key.command)!: p.id
+      };
   List<int> get componentIds {
     final remaining = {...panels.map((p) => p.id), ...keys.map((k) => k.id)};
+    remaining.removeAll(childParents.keys);
     return [
       for (final id in _order)
         if (remaining.remove(id)) id,
@@ -301,8 +307,42 @@ class ControlLayout {
     }
   }
 
+  ControlPanel addChild(int parentId, String axis, String name) {
+    final parent = panel(parentId)!;
+    final child = ControlPanel(nextId, name,
+        keys: [],
+        axis: axis,
+        dock: 'anchor',
+        foldable: false,
+        visible: false,
+        dismiss: true,
+        style: axis == 'stack' ? {'stackEffect': 'shift'} : {});
+    panels.add(child);
+    parent.keys = [
+      ...parent.keys,
+      ControlKey(nextId, 'toggle:' + child.id.toString(),
+          style: {'child': true})
+    ];
+    return child;
+  }
+
+  ControlPanel? childOf(ControlKey key) {
+    if (key.style['child'] != true) return null;
+    final id = target(key.command);
+    return id == null ? null : panel(id);
+  }
+
   ControlPanel duplicatePanel(int sourceId) {
     final source = panel(sourceId)!;
+    if (source.keys.any((key) => childOf(key) != null)) {
+      final snapshot = component(sourceId);
+      final position = snapshot.panels.indexWhere((p) => p.id == sourceId);
+      final start = panels.length;
+      appendComponent(snapshot);
+      final clone = panels[start + position];
+      clone.name += ' 副本';
+      return clone;
+    }
     final clone = ControlPanel(nextId, source.name + ' 副本',
         keys: [],
         axis: source.axis,
@@ -377,7 +417,12 @@ class ControlLayout {
   }
 
   void removePanel(int id) {
+    final children =
+        panel(id)?.keys.map(childOf).whereType<ControlPanel>().toList() ?? [];
     panels.removeWhere((p) => p.id == id);
+    for (final child in children) {
+      removePanel(child.id);
+    }
     for (final list in [keys, ...panels.map((p) => p.keys)]) {
       list.removeWhere((k) => target(k.command) == id);
     }
@@ -434,7 +479,7 @@ class ControlLayout {
             'trackSpeed' => e.value is int && e.value >= 1 && e.value <= 40,
             'trackDeadZone' => e.value is int && e.value >= 0 && e.value <= 15,
             'touchSpeed' => e.value is int && e.value >= 25 && e.value <= 300,
-            'touchTap' || 'horizontal' || 'ends' => e.value is bool,
+            'child' || 'touchTap' || 'horizontal' || 'ends' => e.value is bool,
             'stackEffect' =>
               const ['draw', 'shift', 'flip', 'fade'].contains(e.value),
             'stackCorner' =>
@@ -561,10 +606,34 @@ class ControlLayout {
         }
         result.panels.add(p);
       }
+      final parents = <int, int>{};
+      for (final group in result.panels) {
+        for (final key
+            in group.keys.where((key) => key.style['child'] == true)) {
+          final child = result.childOf(key);
+          if (child == null ||
+              parents.containsKey(child.id) ||
+              child.visible ||
+              child.foldable ||
+              child.dock != 'anchor' ||
+              !child.dismiss ||
+              key.command != 'toggle:' + child.id.toString())
+            throw const FormatException();
+          parents[child.id] = group.id;
+          int? ancestor = group.id;
+          while (ancestor != null) {
+            if (ancestor == child.id) throw const FormatException();
+            ancestor = parents[ancestor];
+          }
+        }
+      }
+      if (result.keys.any((k) => k.style['child'] == true))
+        throw const FormatException();
       for (final k in result.allKeys) {
         final ref = target(k.command);
         if (ref != null
-            ? result.panel(ref) == null
+            ? result.panel(ref) == null ||
+                (parents.containsKey(ref) && k.style['child'] != true)
             : !layoutCommands.containsKey(k.command) &&
                 !ControlPadSettings.validCommand(k.command))
           throw const FormatException();

@@ -10,6 +10,30 @@ class _Store {
 }
 
 void main() {
+  test('nested components clone, export and delete their own descendants', () {
+    final layout = ControlLayout(panels: [ControlPanel(0, 'root')]);
+    final child = layout.addChild(0, 'grid', 'one');
+    final leaf = layout.addChild(child.id, 'stack', 'two');
+    leaf.keys.add(ControlKey(layout.nextId, 'Ctrl+C'));
+    final clone = layout.duplicatePanel(0);
+    expect(layout.componentIds, [0, clone.id]);
+    final copy = layout.copy();
+    copy.removePanel(0);
+    expect(copy.panels, hasLength(3));
+    expect(copy.componentIds, [clone.id]);
+    final restored = ControlLayout()..appendComponent(copy.component(clone.id));
+    expect(restored.childParents, hasLength(2));
+    expect(restored.copy().allKeys.last.command, 'Ctrl+C');
+    leaf.keys
+        .add(ControlKey(layout.nextId, 'toggle:0', style: {'child': true}));
+    layout.panel(0)!
+      ..visible = false
+      ..foldable = false
+      ..dock = 'anchor'
+      ..dismiss = true;
+    expect(layout.copy, throwsFormatException);
+  });
+
   test('mixed component order survives a layout copy and excludes members', () {
     final layout = ControlLayout.standard(mouse: true);
     final group = layout.panels.single;

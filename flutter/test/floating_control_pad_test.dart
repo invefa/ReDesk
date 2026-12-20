@@ -529,6 +529,160 @@ void main() {
     expect(fixed.points.every((p) => p.dx > fixed.center.dx), isTrue);
   });
 
+  testWidgets('editing nested groups stages changes until the outer save',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    final original = pad.layout;
+    addTearDown(() => pad.saveLayout(original, reset: true));
+    final layout = ControlLayout(panels: [ControlPanel(0, 'root')]);
+    final child = layout.addChild(0, 'grid', 'nested');
+    child.keys.add(ControlKey(layout.nextId, 'Ctrl+C'));
+    await pad.saveLayout(layout, reset: true);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => showSessionControls(ctx, null),
+                    child: const Text('open'))))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder.last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('open'));
+    await tap(find.text('root'));
+    for (final save in [false, true]) {
+      await tap(find.text('nested'));
+      await tap(find.byTooltip('重命名'));
+      await tester.enterText(find.byType(EditableText), 'renamed');
+      await tap(find.text('确定'));
+      await tap(find.byTooltip('撤销'));
+      expect(find.text('nested'), findsNWidgets(2));
+      expect(find.text('renamed'), findsNothing);
+      await tap(find.byTooltip('重做'));
+      await tap(find.text('保存'));
+      expect(find.text('renamed'), findsOneWidget);
+      expect(pad.layout.panels.last.name, 'nested');
+      await tap(save ? find.text('保存') : find.byTooltip('返回'));
+      if (!save) await tap(find.text('root'));
+    }
+    expect(pad.layout.panels.last.name, 'renamed');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('opening a sibling closes its branch without moving fixed keys',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final root = ControlPanel(0, 'root',
+        foldable: false, landscape: const Offset(.5, .5));
+    final layout = ControlLayout(panels: [root]);
+    final first = layout.addChild(0, 'grid', 'one');
+    final second = layout.addChild(0, 'grid', 'two');
+    final leaf = layout.addChild(first.id, 'grid', 'leaf');
+    leaf.keys.add(ControlKey(layout.nextId, 'Ctrl+C', style: {'icon': '复制'}));
+    second.keys.add(ControlKey(layout.nextId, 'Ctrl+V', style: {'icon': '粘贴'}));
+    final fixed = ControlKey(layout.nextId, 'Enter',
+        landscape: const Offset(.47, .405), style: {'movable': false});
+    layout.keys.add(fixed);
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final key = find.byKey(ValueKey(fixed.id));
+    final origin = tester.getCenter(key);
+    Future<void> open(String name) async {
+      await tester.tap(find.byTooltip('打开' + name));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(key), origin);
+    }
+
+    await open('one');
+    await open('leaf');
+    expect(find.byIcon(Icons.copy), findsOneWidget);
+    await open('two');
+    expect(find.byIcon(Icons.copy), findsNothing);
+    expect(find.byIcon(Icons.paste), findsOneWidget);
+    await open('one');
+    expect(find.byIcon(Icons.paste), findsNothing);
+    expect(find.byIcon(Icons.copy), findsNothing);
+  });
+  for (final axis in ['grid', 'stack', 'fan', 'ring', 'horizontal']) {
+    testWidgets('nested $axis opens, sends input and closes outside',
+        (tester) async {
+      final settings = ControlPadSettings();
+      final ffi = _Ffi();
+      final layout = ControlLayout(panels: [
+        ControlPanel(0, 'root',
+            foldable: false, landscape: const Offset(.5, .5))
+      ]);
+      final child = layout.addChild(0, axis, 'nested');
+      child.keys
+          .add(ControlKey(layout.nextId, 'Ctrl+C', style: {'icon': '复制'}));
+      if (axis == 'stack') {
+        child.keys
+            .add(ControlKey(layout.nextId, 'Ctrl+V', style: {'icon': '粘贴'}));
+      }
+      await settings.saveLayout(layout);
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Stack(children: [
+        FloatingControlPad(ffi: ffi, settings: settings)
+      ]))));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.copy), findsNothing);
+      await tester.tap(find.byIcon(Icons.widgets_outlined));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.byIcon(Icons.copy)));
+      await tester.pumpAndSettle();
+      expect(ffi.input.keys, ['Ctrl+C']);
+      expect(find.byIcon(Icons.copy), findsOneWidget);
+      await tester.tapAt(const Offset(12, 12));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.copy), findsNothing);
+    });
+  }
+  testWidgets(
+      'long press opens above the thumb in the upper half and sideways at the top',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    for (final y in [.4, .12, 0.0]) {
+      final settings = ControlPadSettings();
+      final layout = ControlLayout()..addEditingStack();
+      layout.panels.single.portrait = Offset(.98, y);
+      await settings.saveLayout(layout);
+      await tester.pumpWidget(MaterialApp(
+          home: Stack(children: [
+        FloatingControlPad.preview(key: ValueKey(y), settings: settings)
+      ])));
+      await tester.pumpAndSettle();
+      final origin = tester.getCenter(find.byIcon(Icons.copy));
+      final hold = await tester.startGesture(origin);
+      await tester.pump(const Duration(milliseconds: 750));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        final tile = tester.getRect(find.byKey(ValueKey('browse-card-$i')));
+        expect(tile.top, greaterThanOrEqualTo(0));
+        expect(tile.right, lessThanOrEqualTo(360));
+        if (y > 0) {
+          expect(tile.bottom, lessThan(origin.dy - 15));
+        } else {
+          expect(tile.right, lessThan(origin.dx - 15));
+        }
+      }
+      await hold.moveTo(
+          tester.getCenter(find.byKey(const ValueKey('browse-card-1'))));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.paste), findsOneWidget);
+    }
+  });
   testWidgets('rolling cards retrace their path and commit multiple steps',
       (tester) async {
     final settings = ControlPadSettings();

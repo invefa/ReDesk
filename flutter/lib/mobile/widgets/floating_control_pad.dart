@@ -365,6 +365,24 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   bool _isWheel(int slot) => isTrack(_settings.commandAt(slot));
   final _visibility = <int, bool>{};
   final _anchors = <int, Offset>{};
+  Map<int, int> _parents = {};
+  final _regions = <int, Object>{};
+  Object _region(int id) {
+    while (_parents.containsKey(id)) {
+      id = _parents[id]!;
+    }
+    return _regions.putIfAbsent(id, Object.new);
+  }
+
+  void _closeChildren(int id) {
+    for (final entry in _parents.entries) {
+      if (entry.value == id) {
+        _visibility[entry.key] = false;
+        _closeChildren(entry.key);
+      }
+    }
+  }
+
   final _drag = <int, Offset>{};
   late int _generation;
   bool _open(ControlPanel panel) =>
@@ -381,6 +399,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     }
     if (widget.collapse != oldWidget.collapse) {
       _releaseAll();
+      _visibility.removeWhere((id, _) => _parents.containsKey(id));
       for (final p in _settings.layout.panels.where((p) => p.foldable)) {
         _visibility[p.id] = !widget.collapse && p.visible;
       }
@@ -389,7 +408,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   void _toggle() {
-    final p = _settings.layout.panels.firstOrNull;
+    final p = _settings.layout.panels
+        .where((p) => !_parents.containsKey(p.id))
+        .firstOrNull;
     if (p != null) _activate('toggle:${p.id}', context);
   }
 
@@ -413,8 +434,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     }
     _releaseAll();
     setState(() {
-      _visibility[id] = command.startsWith('show:') ||
+      final open = command.startsWith('show:') ||
           command.startsWith('toggle:') && !_open(panel);
+      final parent = _parents[id];
+      if (open && parent != null) _closeChildren(parent);
+      if (!open) _closeChildren(id);
+      _visibility[id] = open;
       _positions.clear();
     });
   }
@@ -705,9 +730,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         occupied);
   }
 
-  List<Rect> _panelBounds = const [];
-  void _layout(Size viewport) {
-    final occupied = <Rect>[..._panelBounds];
+  void _layout(Size viewport, List<Rect> bounds) {
+    final occupied = <Rect>[...bounds];
     final slots = _settings.slots.where(_slotVisible);
     for (final slot in [
       ...slots.where((id) => !_settings.movable(id)),
@@ -841,6 +865,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final viewport = constraints.biggest;
       if (_viewport != viewport) {
         _anchors.clear();
+        _visibility.removeWhere((id, _) => _parents.containsKey(id));
         _drag.clear();
         _releaseAll();
         _moving = null;
@@ -849,25 +874,42 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _positions.clear();
       }
 
+      _parents = _settings.layout.childParents;
       _portraitDefaults(viewport);
       _groupRects.clear();
       final panels = <int, Widget>{};
       final bounds = <Rect>[];
-      for (final panel in _settings.layout.panels) {
-        if (panel.foldable || _open(panel) || !_settings.locked) {
-          final first = bounds.length;
-          panels[panel.id] = KeyedSubtree(
-              key: ValueKey("group-" + panel.id.toString()),
-              child: _panel(panel, viewport, bounds));
-          if (bounds.length > first)
-            _groupRects[panel.id] =
-                bounds.skip(first).reduce((a, b) => a.expandToInclude(b));
+      final children = <ControlPanel>[];
+      void place(ControlPanel panel, List<Rect> occupied) {
+        final first = occupied.length;
+        panels[panel.id] = KeyedSubtree(
+            key: ValueKey('group-${panel.id}'),
+            child: _panel(panel, viewport, occupied));
+        if (occupied.length > first) {
+          _groupRects[panel.id] =
+              occupied.skip(first).reduce((a, b) => a.expandToInclude(b));
         }
       }
-      _panelBounds = bounds;
+
+      for (final panel in _settings.layout.panels) {
+        if (_parents.containsKey(panel.id)) {
+          if (_settings.locked && _open(panel)) children.add(panel);
+        } else if (panel.foldable || _open(panel) || !_settings.locked) {
+          place(panel, bounds);
+        }
+      }
       if (_moving == null && _drag.isEmpty) {
         _positions.clear();
-        _layout(viewport);
+        _layout(viewport, bounds);
+      }
+      // A temporary submenu must never displace a permanent control.
+      if (children.isNotEmpty) {
+        final occupied = _controlRects(_positions, bounds);
+        final first = occupied.length;
+        for (final child in children) {
+          place(child, occupied);
+        }
+        bounds.addAll(occupied.skip(first));
       }
       if (!_settings.locked && widget.ffi != null) {
         _settings.editBounds
@@ -900,7 +942,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                   .clamp(0, 60) /
                               100)))),
         for (final entry in panels.entries)
-          if (!_drag.containsKey(entry.key)) entry.value,
+          if (!_drag.containsKey(entry.key) && !_parents.containsKey(entry.key))
+            entry.value,
         for (final slot in [
           ..._positions.keys.where((id) => id != moving),
           if (moving != null && _positions.containsKey(moving)) moving
@@ -919,7 +962,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                           : Builder(
                               builder: (ctx) => _buildButton(slot, ctx))))),
         for (final entry in panels.entries)
-          if (_drag.containsKey(entry.key)) entry.value,
+          if (_drag.containsKey(entry.key) || _parents.containsKey(entry.key))
+            entry.value,
         if (!_settings.locked)
           for (final entry in {
             ..._groupRects,
@@ -1104,7 +1148,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final available =
         Offset(viewport.width - side - 8, viewport.height - side - 8);
     if (available.dx < 0 || available.dy < 0) return null;
+    final anchor = _anchors[group.id];
     final fraction = switch (group.dock) {
+      'anchor' when anchor != null => Offset(
+          ((anchor.dx - side / 2 - 4) / math.max(1.0, available.dx))
+              .clamp(0.0, 1.0),
+          ((anchor.dy - side / 2 - 4) / math.max(1.0, available.dy))
+              .clamp(0.0, 1.0)),
       'left' => const Offset(0, .5),
       'right' => const Offset(1, .5),
       'top' => const Offset(.5, 0),
@@ -1251,6 +1301,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           if (!commit ||
               selected == null ||
               !(widget.available?.call(selected.command) ?? true)) return;
+          final child = _settings.layout.childOf(selected);
+          if (child != null) {
+            _visibility[group.id] = true;
+            _anchors[child.id] = center +
+                offsets[keys.indexOf(selected)] +
+                Offset(side / 2, side / 2);
+            _activate(selected.command, context);
+            return;
+          }
           final action = _actionFor(selected.command, context, selected.id);
           final scroll = action.scrollDirection;
           if (scroll == null) {
@@ -1690,16 +1749,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     range.dy == 0 ? 0 : dest.dy / range.dy));
           },
           child: body);
-    if (expanded && panel.dismiss && _settings.locked)
-      body = TapRegion(
-          onTapOutside: (_) {
-            if (mounted)
-              setState(() {
-                _visibility[panel.id] = false;
-                _positions.clear();
-              });
-          },
-          child: body);
+    if (expanded &&
+        _settings.locked &&
+        (panel.dismiss || _parents.containsValue(panel.id))) {
+      body = _groupRegion(panel, body);
+    }
     return AnimatedPositioned.fromRect(
         key: ValueKey('panel-' + panel.id.toString()),
         rect: rect,
@@ -1997,6 +2051,23 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
+  Widget _groupRegion(ControlPanel panel, Widget child) {
+    return TapRegion(
+      groupId: _region(panel.id),
+      onTapOutside: !panel.dismiss
+          ? null
+          : (_) {
+              if (!mounted || !_open(panel)) return;
+              setState(() {
+                _closeChildren(panel.id);
+                _visibility[panel.id] = false;
+                _positions.clear();
+              });
+            },
+      child: child,
+    );
+  }
+
   Widget _buildButton(int slot, BuildContext ctx, {bool grouped = false}) {
     final command = _settings.commandAt(slot);
     final action = _actionFor(command, ctx, slot);
@@ -2149,6 +2220,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         label is String && label.isNotEmpty ? label : action.semanticsLabel;
     final showLabel = _settings.appearance['holdLabels'] == true &&
         movementConflict(command, style) == null;
+    final owner = _settings.layout.owner(slot);
+    if (owner != null &&
+        (owner.axis == 'fan' || owner.axis == 'ring') &&
+        (_parents.containsKey(owner.id) || _parents.containsValue(owner.id))) {
+      child = _groupRegion(owner, child);
+    }
     return Tooltip(
         message: name,
         triggerMode: showLabel
@@ -2574,6 +2651,7 @@ class _ControlDeckState extends State<_ControlDeck>
   OverlayEntry? browser;
   int? hover;
   Rect strip = Rect.zero;
+  bool browseUp = false;
   int first = 0, capacity = 1, browseColumns = 1;
   @override
   void didUpdateWidget(_ControlDeck old) {
@@ -2771,16 +2849,35 @@ class _ControlDeckState extends State<_ControlDeck>
     if (area.isEmpty) return;
     browseOrigin = p;
     final shape = style['browseShape'] ?? 'auto';
-    final above = p.dy > area.center.dy;
-    final row = shape == 'row' || (shape == 'auto' && area.width > area.height);
-    final cols = (area.width / pitch).floor() + 1;
-    final rows = (area.height / pitch).floor() + 1;
+    final finger = box.globalToLocal(d.globalPosition);
+    // Keep the nearest card clear even when the thumb lands off centre.
+    final top = math.min(p.dy - pitch, finger.dy - widget.side / 2 - 18);
+    final left = math.min(p.dx - pitch, finger.dx - widget.side / 2 - 18);
+    final right = math.max(p.dx + pitch, finger.dx + widget.side / 2 + 18);
+    final above = top >= area.top;
+    final beside = !above && (left >= area.left || right <= area.right);
+    final useLeft = left - area.left >= area.right - right;
+    final available = above
+        ? Rect.fromLTRB(area.left, area.top, area.right, top)
+        : beside
+            ? (useLeft
+                ? Rect.fromLTRB(area.left, area.top, left, area.bottom)
+                : Rect.fromLTRB(right, area.top, area.right, area.bottom))
+            : Rect.fromLTRB(area.left, math.min(area.bottom, p.dy + pitch),
+                area.right, area.bottom);
+    final cols = (available.width / pitch).floor() + 1;
+    final rows = (available.height / pitch).floor() + 1;
+    final row = shape == 'row' ||
+        (shape == 'auto' &&
+            !beside &&
+            (count > rows || area.width > area.height));
     browseColumns = shape == 'grid'
         ? math.min(3, cols)
         : row
             ? cols
             : 1;
-    capacity = math.min(count, browseColumns * (row ? 1 : rows));
+    capacity = math.min(count, browseColumns * (shape == 'row' ? 1 : rows));
+    browseUp = above;
     first = 0;
     closing = false;
     lastChoice = null;
@@ -2793,8 +2890,21 @@ class _ControlDeckState extends State<_ControlDeck>
           ring: shape == 'ring',
           style: style);
       if (placement == null) return;
-      browseOrigin = placement.center;
-      targets = placement.points;
+      final bounds = pointBounds(placement.points);
+      final shift =
+          bounds.height <= available.height && bounds.width <= available.width
+              ? fitTranslation(bounds, available)
+              : Offset.zero;
+      final center = placement.center + shift;
+      final fits = center.dx >= area.left &&
+          center.dx <= area.right &&
+          center.dy >= area.top &&
+          center.dy <= area.bottom;
+      browseOrigin = fits ? center : placement.center;
+      targets = fits
+          ? placement.points.map((v) => v + shift).toList()
+          : placement.points;
+      browseUp = false;
       capacity = targets.length;
     } else {
       if (shape == 'stair') capacity = math.min(count, math.min(rows, cols));
@@ -2808,7 +2918,7 @@ class _ControlDeckState extends State<_ControlDeck>
             Offset(dx, (above ? -1 : 1) * (1 + i ~/ browseColumns) * pitch);
       });
       final bounds = pointBounds(targets);
-      final delta = fitTranslation(bounds, area);
+      final delta = fitTranslation(bounds, available);
       targets = targets.map((v) => v + delta).toList();
     }
     strip = pointBounds(targets).inflate(pitch / 2);
@@ -2901,10 +3011,19 @@ class _ControlDeckState extends State<_ControlDeck>
     if (browser == null || closing) return;
     final p = (Overlay.of(context).context.findRenderObject() as RenderBox)
         .globalToLocal(d.globalPosition);
-    if (strip.height <= pitch + .01 ? p.dx < strip.left : p.dy < strip.top)
-      first = math.max(0, first - 1);
-    if (strip.height <= pitch + .01 ? p.dx > strip.right : p.dy > strip.bottom)
-      first = math.min(count - capacity, first + 1);
+    final horizontal = strip.height <= pitch + .01;
+    final before = horizontal
+        ? p.dx < strip.left
+        : browseUp
+            ? p.dy > strip.bottom
+            : p.dy < strip.top;
+    final after = horizontal
+        ? p.dx > strip.right
+        : browseUp
+            ? p.dy < strip.top
+            : p.dy > strip.bottom;
+    if (before) first = math.max(0, first - 1);
+    if (after) first = math.min(count - capacity, first + 1);
     hover = null;
     for (var i = 0; i < targets.length; i++) {
       if ((targets[i] - p).distance < pitch / 2) {

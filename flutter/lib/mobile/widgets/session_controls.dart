@@ -51,8 +51,11 @@ Future<String?> _chooseAction(BuildContext context,
     {required bool keyboard,
     bool grouped = false,
     bool allowTargets = true,
+    ControlLayout? layout,
     bool programOnly = false,
     ValueChanged<String>? onAdd}) {
+  final source = layout ?? ControlPadSettings.instance.layout;
+  final children = source.childParents;
   bool continuous = false;
   int added = 0;
   final modifiers = <String>{};
@@ -213,21 +216,21 @@ Future<String?> _chooseAction(BuildContext context,
                                                       onPressed: () =>
                                                           pick(e.key)),
                                             if (allowTargets)
-                                              for (final panel
-                                                  in ControlPadSettings
-                                                      .instance.layout.panels)
-                                                for (final op in const {
-                                                  'toggle': '切换',
-                                                  'show': '展开',
-                                                  'hide': '收起'
-                                                }.entries)
-                                                  if (matches(
-                                                      op.value + panel.name))
-                                                    ActionChip(
-                                                        label: Text(op.value +
-                                                            panel.name),
-                                                        onPressed: () => pick(
-                                                            '${op.key}:${panel.id}'))
+                                              for (final panel in source.panels)
+                                                if (!children
+                                                    .containsKey(panel.id))
+                                                  for (final op in const {
+                                                    'toggle': '切换',
+                                                    'show': '展开',
+                                                    'hide': '收起'
+                                                  }.entries)
+                                                    if (matches(
+                                                        op.value + panel.name))
+                                                      ActionChip(
+                                                          label: Text(op.value +
+                                                              panel.name),
+                                                          onPressed: () => pick(
+                                                              '${op.key}:${panel.id}'))
                                           ]),
                                         if (keyboard &&
                                             (category == 0 || category == 3))
@@ -412,6 +415,13 @@ Future<void> editControlKey(
     BuildContext context, ControlPadSettings pad, int? slot,
     {String? initial, int? panelId}) async {
   final next = pad.layout.copy();
+  if (slot != null) {
+    final child = next.childOf(next.key(slot));
+    if (child != null) {
+      await _editGroup(context, pad, null, child.id);
+      return;
+    }
+  }
   final id = slot ?? next.nextId;
   final owner = panelId == null ? next.owner(id) : next.panel(panelId);
   final list = owner?.keys ?? next.keys;
@@ -524,7 +534,9 @@ Future<void> editControlKey(
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () async {
                             final selected = await _chooseAction(ctx,
-                                keyboard: false, grouped: owner != null);
+                                keyboard: false,
+                                grouped: owner != null,
+                                layout: next);
                             if (selected != null && ctx.mounted)
                               refresh(() {
                                 if (selected != command &&

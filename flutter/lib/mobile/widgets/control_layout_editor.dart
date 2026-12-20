@@ -191,9 +191,24 @@ Future<void> _saveComponent(BuildContext context, ControlPadSettings pad,
   await pad.saveComponent(result, snapshot);
 }
 
+Future<void> _editGroup(
+    BuildContext context, ControlPadSettings pad, FFI? ffi, int id) async {
+  final draft = _groupDraft(pad);
+  await draft.setLocked(false);
+  if (!context.mounted) return;
+  await _layoutEditor(context, draft, ffi, panelId: id, createInto: pad);
+}
+
+ControlPadSettings _groupDraft(ControlPadSettings pad) => ControlPadSettings()
+  ..layout = pad.layout.copy()
+  ..buttonSize = pad.buttonSize
+  ..defaultOpacity = pad.defaultOpacity
+  ..appearance = {...pad.appearance};
+
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
     {int? panelId, ControlPadSettings? createInto}) async {
+  final existing = panelId != null && createInto?.layout.panel(panelId) != null;
   var tab = 0;
   await rdSheet<void>(
       context: context,
@@ -216,7 +231,7 @@ Future<void> _layoutEditor(
                     MediaQuery.orientationOf(ctx) == Orientation.landscape;
                 Future<void> add() async {
                   final command = await _chooseAction(ctx,
-                      keyboard: false, grouped: panel != null);
+                      keyboard: false, grouped: panel != null, layout: layout);
                   if (command != null && ctx.mounted)
                     await editControlKey(ctx, pad, null,
                         initial: command, panelId: panelId);
@@ -226,6 +241,26 @@ Future<void> _layoutEditor(
                   final next = pad.layout.copy();
                   update(next.panel(panelId!)!);
                   return pad.saveLayout(next);
+                }
+
+                Future<void> childEditor(BuildContext anchor) async {
+                  const kinds = {
+                    'horizontal': '条状',
+                    'grid': '网格',
+                    'fan': '扇形',
+                    'ring': '环形',
+                    'stack': '堆叠'
+                  };
+                  final axis =
+                      await rdAnchoredChoice(anchor, kinds, selected: '');
+                  if (axis == null || !ctx.mounted) return;
+                  final draft = _groupDraft(pad);
+                  final child =
+                      draft.layout.addChild(panelId!, axis, kinds[axis]!);
+                  await draft.setLocked(false);
+                  if (!ctx.mounted) return;
+                  await _layoutEditor(ctx, draft, ffi,
+                      panelId: child.id, createInto: pad);
                 }
 
                 Future<void> rename() async {
@@ -264,8 +299,7 @@ Future<void> _layoutEditor(
                   final id = next.nextId;
                   next.panels.add(ControlPanel(id, result, keys: []));
                   await pad.saveLayout(next);
-                  if (ctx.mounted)
-                    await _layoutEditor(ctx, pad, ffi, panelId: id);
+                  if (ctx.mounted) await _editGroup(ctx, pad, ffi, id);
                 }
 
                 Future<void> catalog() async {
@@ -335,10 +369,7 @@ Future<void> _layoutEditor(
                                               await add();
                                               return;
                                             }
-                                            final draft = ControlPadSettings()
-                                              ..layout = layout.copy()
-                                              ..buttonSize = pad.buttonSize
-                                              ..appearance = pad.appearance;
+                                            final draft = _groupDraft(pad);
                                             final id = draft.layout.nextId;
                                             if (item.$1 == 'cross') {
                                               draft.layout.addDirectionalPad();
@@ -358,6 +389,8 @@ Future<void> _layoutEditor(
                                                       }.contains(item.$1),
                                                       keys: []));
                                             }
+                                            await draft.setLocked(false);
+                                            if (!sheet.mounted) return;
                                             await _layoutEditor(
                                                 sheet, draft, null,
                                                 panelId: id, createInto: pad);
@@ -516,7 +549,14 @@ Future<void> _layoutEditor(
                       child: Stack(children: [
                         FloatingControlPad.preview(
                             settings: model,
-                            onEdit: (id) => editControlKey(ctx, pad, id))
+                            onEdit: (id) {
+                              final child = layout.childOf(layout.key(id));
+                              if (child != null) {
+                                _editGroup(ctx, pad, ffi, child.id);
+                              } else {
+                                editControlKey(ctx, pad, id);
+                              }
+                            })
                       ]));
                 }
 
@@ -537,6 +577,20 @@ Future<void> _layoutEditor(
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: RdStyle.panelTitle)),
+                            if (createInto != null && !pad.locked) ...[
+                              IconButton(
+                                  tooltip: '撤销',
+                                  icon: const Icon(Icons.undo, size: 18),
+                                  onPressed: pad.canRewind
+                                      ? () => pad.rewind()
+                                      : null),
+                              IconButton(
+                                  tooltip: '重做',
+                                  icon: const Icon(Icons.redo, size: 18),
+                                  onPressed: pad.canRedo
+                                      ? () => pad.rewind(redo: true)
+                                      : null)
+                            ],
                             if (panel != null)
                               IconButton(
                                   tooltip: '重命名',
@@ -544,15 +598,20 @@ Future<void> _layoutEditor(
                                   icon: const Icon(Icons.edit_outlined,
                                       size: 19)),
                             TextButton(
-                                onPressed: () async {
-                                  if (createInto != null) {
-                                    if (panel == null || panel.keys.isEmpty)
-                                      return;
-                                    await createInto.saveLayout(layout.copy());
-                                  }
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                },
-                                child: Text(createInto == null ? '完成' : '创建'))
+                                onPressed: panel != null && panel.keys.isEmpty
+                                    ? null
+                                    : () async {
+                                        if (createInto != null) {
+                                          await createInto
+                                              .saveLayout(layout.copy());
+                                        }
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      },
+                                child: Text(createInto == null
+                                    ? '完成'
+                                    : existing
+                                        ? '保存'
+                                        : '创建'))
                           ])),
                       Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -617,10 +676,8 @@ Future<void> _layoutEditor(
                               ],
                               if (panel == null)
                                 ListTile(
-                                    title: Text('控制组件 · ' +
-                                        (layout.panels.length +
-                                                layout.keys.length)
-                                            .toString()),
+                                    title:
+                                        Text('控制组件 · ' + ids.length.toString()),
                                     trailing: IconButton(
                                         tooltip: '添加组件',
                                         icon: const Icon(Icons.add),
@@ -678,12 +735,34 @@ Future<void> _layoutEditor(
                                                         child: Icon(
                                                             Icons.drag_handle,
                                                             size: 20))),
-                                            onTap: () => _layoutEditor(
-                                                ctx, pad, ffi,
-                                                panelId: group.id),
+                                            onTap: () => _editGroup(
+                                                ctx, pad, ffi, group.id),
                                           );
                                         }
                                         final k = layout.key(ids[i]);
+                                        final child = layout.childOf(k);
+                                        if (child != null)
+                                          return ListTile(
+                                              key: ValueKey(k.id),
+                                              dense: true,
+                                              leading: const Icon(
+                                                  Icons.folder_open,
+                                                  size: 20),
+                                              title: Text(child.name),
+                                              subtitle: Text('子组合 · ' +
+                                                  child.keys.length.toString() +
+                                                  ' 项'),
+                                              trailing:
+                                                  ReorderableDragStartListener(
+                                                      index: i,
+                                                      child: const Padding(
+                                                          padding:
+                                                              EdgeInsets.all(8),
+                                                          child: Icon(
+                                                              Icons.drag_handle,
+                                                              size: 20))),
+                                              onTap: () => _editGroup(
+                                                  ctx, pad, ffi, child.id));
                                         return ListTile(
                                             key: ValueKey(k.id),
                                             dense: true,
@@ -711,7 +790,13 @@ Future<void> _layoutEditor(
                                                 editControlKey(ctx, pad, k.id));
                                       }),
                                 if (panel != null)
-                                  RdTile(Icons.add, '添加成员', add)
+                                  RdTile(Icons.add, '添加成员', add),
+                                if (panel != null)
+                                  Builder(
+                                      builder: (anchor) => RdTile(
+                                          Icons.create_new_folder_outlined,
+                                          '添加子组合',
+                                          () => childEditor(anchor)))
                               ]),
                               if (panel == null)
                                 RdSection('位置', [
@@ -724,26 +809,34 @@ Future<void> _layoutEditor(
                                       wide ? '重置横屏位置' : '重置竖屏位置',
                                       () => pad.resetPositions(wide))
                                 ])
-                              else
+                              else if (existing)
                                 RdSection('管理', [
-                                  RdTile(
-                                      Icons.bookmark_add_outlined,
-                                      '保存为组件预设',
-                                      () => _saveComponent(
-                                          ctx, pad, layout, panel.id)),
-                                  RdTile(Icons.copy_outlined, '复制组合', () {
-                                    final next = layout.copy();
-                                    next.duplicatePanel(panel.id);
-                                    pad.saveLayout(next);
-                                  }),
+                                  if (!layout.childParents
+                                      .containsKey(panel.id))
+                                    RdTile(
+                                        Icons.bookmark_add_outlined,
+                                        '保存为组件预设',
+                                        () => _saveComponent(ctx, createInto!,
+                                            layout, panel.id)),
+                                  if (!layout.childParents
+                                      .containsKey(panel.id))
+                                    RdTile(Icons.copy_outlined, '复制组合',
+                                        () async {
+                                      final next = layout.copy();
+                                      next.duplicatePanel(panel.id);
+                                      await createInto!.saveLayout(next);
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                    }),
                                   RdTile(Icons.delete_outline, '删除组合',
                                       () async {
                                     if (await _confirmLayout(ctx, '删除组合？',
                                             '组合内的按键和指向此组合的控制组件将一并删除。') &&
                                         ctx.mounted) {
-                                      Navigator.pop(ctx);
-                                      await pad.saveLayout(
-                                          layout.copy()..removePanel(panel.id));
+                                      final destination = createInto!;
+                                      await destination.saveLayout(
+                                          destination.layout.copy()
+                                            ..removePanel(panel.id));
+                                      if (ctx.mounted) Navigator.pop(ctx);
                                     }
                                   })
                                 ])
@@ -1042,18 +1135,19 @@ Future<void> _layoutEditor(
                                 ],
                                 slider('按键间距', 0, 16, panel.gap,
                                     (v) => change((p) => p.gap = v)),
-                                choice(
-                                    '位置',
-                                    panel.dock,
-                                    const {
-                                      'anchor': '跟随触发键',
-                                      'free': '自由定位',
-                                      'top': '顶部',
-                                      'bottom': '底部',
-                                      'left': '左侧',
-                                      'right': '右侧'
-                                    },
-                                    (v) => change((p) => p.dock = v))
+                                if (!layout.childParents.containsKey(panel.id))
+                                  choice(
+                                      '位置',
+                                      panel.dock,
+                                      const {
+                                        'anchor': '跟随触发键',
+                                        'free': '自由定位',
+                                        'top': '顶部',
+                                        'bottom': '底部',
+                                        'left': '左侧',
+                                        'right': '右侧'
+                                      },
+                                      (v) => change((p) => p.dock = v))
                               ]),
                               if (panel.axis == 'fan' ||
                                   panel.axis == 'ring' ||
@@ -1173,36 +1267,37 @@ Future<void> _layoutEditor(
                                         onChanged: (v) => property('slide', v)),
                                 ])
                               ],
-                              RdSection('显示与操作', [
-                                RdSwitchTile(
-                                    title: const Text('允许折叠'),
-                                    value: panel.foldable,
-                                    onChanged: (v) => change((p) {
-                                          p.foldable = v;
-                                          if (!v) {
-                                            p.visible = true;
-                                            p.dismiss = false;
-                                          }
-                                        })),
-                                if (panel.foldable)
+                              if (!layout.childParents.containsKey(panel.id))
+                                RdSection('显示与操作', [
                                   RdSwitchTile(
-                                      title: const Text('连接时展开'),
-                                      value: panel.visible,
-                                      onChanged: (v) =>
-                                          change((p) => p.visible = v)),
-                                if (panel.foldable)
-                                  RdSwitchTile(
-                                      title: const Text('点按外部收起'),
-                                      value: panel.dismiss,
-                                      onChanged: (v) =>
-                                          change((p) => p.dismiss = v)),
-                                if (panel.dock == 'free')
-                                  RdSwitchTile(
-                                      title: const Text('自动靠边'),
-                                      value: panel.snap,
-                                      onChanged: (v) =>
-                                          change((p) => p.snap = v))
-                              ])
+                                      title: const Text('允许折叠'),
+                                      value: panel.foldable,
+                                      onChanged: (v) => change((p) {
+                                            p.foldable = v;
+                                            if (!v) {
+                                              p.visible = true;
+                                              p.dismiss = false;
+                                            }
+                                          })),
+                                  if (panel.foldable)
+                                    RdSwitchTile(
+                                        title: const Text('连接时展开'),
+                                        value: panel.visible,
+                                        onChanged: (v) =>
+                                            change((p) => p.visible = v)),
+                                  if (panel.foldable)
+                                    RdSwitchTile(
+                                        title: const Text('点按外部收起'),
+                                        value: panel.dismiss,
+                                        onChanged: (v) =>
+                                            change((p) => p.dismiss = v)),
+                                  if (panel.dock == 'free')
+                                    RdSwitchTile(
+                                        title: const Text('自动靠边'),
+                                        value: panel.snap,
+                                        onChanged: (v) =>
+                                            change((p) => p.snap = v))
+                                ])
                             ],
                             if (tab == 2 && panel == null)
                               RdSection('布局预设', [
@@ -1623,13 +1718,13 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
 }
 
 String _summary(ControlLayout layout) {
-  final count = layout.keys.length + layout.panels.length;
+  final count = layout.componentIds.length;
   if (count == 0) return '空布局';
   if (count > 1)
     return '$count 个组件 · ' + layout.allKeys.length.toString() + ' 个按键';
   if (layout.keys.isNotEmpty)
     return '独立按键 · ' + _controlLabel(layout, layout.keys.first.command);
-  final p = layout.panels.first;
+  final p = layout.panel(layout.componentIds.single)!;
   return p.name + ' · ' + p.keys.length.toString() + ' 个成员';
 }
 
@@ -1729,8 +1824,10 @@ Future<void> showBatchControls(
   final layout = pad.layout.copy();
   final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
   final ids = <int>{};
+  final children = layout.childParents;
   final names = {
-    for (final p in layout.panels) p.id: p.name,
+    for (final p in layout.panels)
+      if (!children.containsKey(p.id)) p.id: p.name,
     for (final k in layout.keys) k.id: _controlLabel(layout, k.command)
   };
   final presets =
