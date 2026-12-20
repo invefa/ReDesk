@@ -1104,16 +1104,19 @@ Future<void> _layoutEditor(
                                         style['stackSnap'] ?? 20,
                                         (v) => property('stackSnap', v),
                                         unit: '%'),
-                                    for (final item in const {
-                                      'stackIndicator': '中心指示条',
-                                      'stackHighlight': '选中边框'
-                                    }.entries)
-                                      RdSwitchTile(
-                                          title: Text(item.value),
-                                          value: style[item.key] != false,
-                                          onChanged: (v) =>
-                                              property(item.key, v)),
+                                    RdSwitchTile(
+                                        title: const Text('中心指示条'),
+                                        value: style['stackIndicator'] != false,
+                                        onChanged: (v) =>
+                                            property('stackIndicator', v)),
                                   ],
+                                  if (const ['shift', 'draw']
+                                      .contains(style['stackEffect'] ?? 'draw'))
+                                    RdSwitchTile(
+                                        title: const Text('选中边框'),
+                                        value: style['stackHighlight'] != false,
+                                        onChanged: (v) =>
+                                            property('stackHighlight', v)),
                                   for (final field in const [
                                     ('stackDepth', '可见层数', 1, 3, 3, ''),
                                     ('stackGap', '层间偏移', 0, 8, 3, ' dp'),

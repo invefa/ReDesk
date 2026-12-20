@@ -2828,6 +2828,8 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   double travel = 0;
+  bool get passedDrawThreshold =>
+      travel.abs() >= widget.side * (style['drawThreshold'] ?? 35) / 100;
   int? destination;
   OverlayEntry? browser;
   int? hover;
@@ -3014,7 +3016,7 @@ class _ControlDeckState extends State<_ControlDeck>
       inertia = inertia / inertia.distance * (widget.side * .65);
     settle(speed.abs() > 520
         ? (anyDirection ? 1 : speed.sign.toInt())
-        : travel.abs() >= widget.side * (style['drawThreshold'] ?? 35) / 100
+        : passedDrawThreshold
             ? travel.sign.toInt()
             : 0);
   }
@@ -3254,7 +3256,9 @@ class _ControlDeckState extends State<_ControlDeck>
     return Transform.translate(
         offset: deckCorner * amount * (1 - lift),
         child: Transform.scale(
-            scale: factor * (1 + emphasis * (style['stackZoom'] ?? 8) / 100),
+            scale: factor *
+                (1 +
+                    (rolling ? emphasis : 0) * (style['stackZoom'] ?? 8) / 100),
             child: Opacity(
                 opacity: (1 - depth * .23 * (1 - lift)) *
                     (key.style['opacity'] ?? style['opacity'] ?? 100) /
@@ -3437,7 +3441,11 @@ class _ControlDeckState extends State<_ControlDeck>
               child: card(index, committed ? curve * (depth - 1) : 0,
                   content: true)));
       if (next != null) {
-        final under = card(next, 1 - ahead, content: true);
+        final selected = returningCard ? committed : passedDrawThreshold;
+        final under = card(next, 1 - ahead,
+            content: true,
+            emphasis: selected ? 1 - curve : 0,
+            accent: Theme.of(context).colorScheme.primary);
         if (committed && phase > .36) {
           layers.insert(0, moving);
           front = under;

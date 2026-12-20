@@ -901,6 +901,37 @@ void main() {
       expect(find.byIcon(Icons.paste), findsOneWidget);
     }
   });
+  testWidgets('draw highlights the incoming card only past the threshold',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final layout = ControlLayout()..addEditingStack();
+    layout.panels.single
+      ..landscape = const Offset(.5, .5)
+      ..style = {'stackEffect': 'draw', 'drawThreshold': 80};
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad.preview(settings: settings)]))));
+    await tester.pumpAndSettle();
+    final origin = tester.getCenter(find.byIcon(Icons.copy));
+    final drag = await tester.startGesture(origin);
+    final highlight = find.byWidgetPredicate((w) {
+      if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
+      final border = (w.decoration as BoxDecoration).border;
+      return border is Border && border.top.width == 2;
+    });
+    await drag.moveTo(origin - const Offset(60, 0));
+    await tester.pump();
+    expect(highlight, findsOneWidget);
+    await drag.moveTo(origin - const Offset(12, 0));
+    await tester.pump();
+    expect(highlight, findsNothing);
+    await drag.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.copy), findsOneWidget);
+  });
+
   testWidgets('rolling cards retrace their path and commit multiple steps',
       (tester) async {
     final settings = ControlPadSettings();
