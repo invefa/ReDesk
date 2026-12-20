@@ -46,6 +46,7 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   return theme.copyWith(
     colorScheme: theme.colorScheme.copyWith(
         surface: surface,
+        surfaceContainerLow: dark ? const Color(0xff151619) : page,
         surfaceContainerHighest: muted,
         onSurface: ink,
         onSurfaceVariant: secondary,

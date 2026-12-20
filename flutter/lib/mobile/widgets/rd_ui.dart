@@ -385,29 +385,37 @@ Future<T?> rdSheet<T>(
         required WidgetBuilder builder,
         RdSheetKind kind = RdSheetKind.quick,
         bool isScrollControlled = true,
-        bool useSafeArea = true}) =>
-    showModalBottomSheet<T>(
+        bool useSafeArea = true}) {
+  final colors = Theme.of(context).colorScheme;
+  final dark = colors.brightness == Brightness.dark;
+  return showModalBottomSheet<T>(
         sheetAnimationStyle: rdEffects.animation,
         context: context,
         useSafeArea: useSafeArea,
         isScrollControlled: isScrollControlled,
         showDragHandle: false,
         clipBehavior: Clip.antiAlias,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        shape: const RoundedRectangleBorder(borderRadius: RdStyle.sheetRadius),
+        backgroundColor: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+            borderRadius: RdStyle.sheetRadius,
+            side: dark
+                ? const BorderSide(color: Color(0x29ffffff), width: .6)
+                : BorderSide.none),
         builder: (ctx) => Theme(
             data: Theme.of(ctx).copyWith(
                 visualDensity: VisualDensity.compact,
-                listTileTheme: const ListTileThemeData(
-                    shape: RoundedRectangleBorder(
+                listTileTheme: ListTileThemeData(
+                    shape: const RoundedRectangleBorder(
                         borderRadius: RdStyle.controlRadius),
-                    dense: true,
                     minTileHeight: 48,
-                    titleTextStyle:
-                        TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
+                    titleTextStyle: RdStyle.rowTitle.copyWith(
+                        color: colors.onSurface, fontSize: 15, height: 1.35),
+                    subtitleTextStyle: TextStyle(
+                        color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
                     minLeadingWidth: 20,
                     horizontalTitleGap: 10,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: RdStyle.contentInset),
                     minVerticalPadding: 6),
                 chipTheme: Theme.of(ctx).chipTheme.copyWith(
                     padding:
@@ -429,6 +437,7 @@ Future<T?> rdSheet<T>(
                                     ? .83
                                     : .76),
                         child: Builder(builder: builder)))));
+}
 
 class RdFrameChoice extends StatelessWidget {
   const RdFrameChoice(this.id, {super.key, this.legacy = true, this.onChanged});
