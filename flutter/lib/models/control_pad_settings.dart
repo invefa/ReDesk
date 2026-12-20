@@ -511,7 +511,12 @@ class ControlLayout {
             'length' => e.value is int && e.value >= 260 && e.value <= 500,
             'trackSpeed' => e.value is int && e.value >= 1 && e.value <= 40,
             'trackDeadZone' => e.value is int && e.value >= 0 && e.value <= 15,
-            'touchSpeed' => e.value is int && e.value >= 25 && e.value <= 300,
+            'touchSpeed' ||
+            'joystickSpeed' =>
+              e.value is int && e.value >= 25 && e.value <= 300,
+            'joystickDeadZone' =>
+              e.value is int && e.value >= 0 && e.value <= 60,
+            'touchMode' => const ['touchpad', 'joystick'].contains(e.value),
             'child' || 'touchTap' || 'horizontal' || 'ends' => e.value is bool,
             'stackEffect' =>
               const ['draw', 'shift', 'flip', 'fade'].contains(e.value),

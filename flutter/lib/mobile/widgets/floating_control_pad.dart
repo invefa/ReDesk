@@ -104,6 +104,68 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   final _positions = <int, Offset>{};
+  int? _joystickPointer, _joystickSlot;
+  Offset _joystickVector = Offset.zero;
+  Timer? _joystickTimer;
+  void _stopJoystick({bool rebuild = true}) {
+    _joystickTimer?.cancel();
+    _joystickTimer = null;
+    _joystickPointer = _joystickSlot = null;
+    _joystickVector = Offset.zero;
+    if (rebuild && mounted) setState(() {});
+  }
+
+  void _startJoystick(PointerDownEvent event, int slot, BuildContext ctx) {
+    if (!_settings.locked || !_input.keyboardPerm || _joystickPointer != null)
+      return;
+    _joystickPointer = event.pointer;
+    _joystickSlot = slot;
+    _joystickVector = Offset.zero;
+    _joystickTimer?.cancel();
+    _joystickTimer = Timer.periodic(const Duration(milliseconds: 32), (_) {
+      if (!mounted ||
+          _joystickPointer == null ||
+          _joystickSlot != slot ||
+          _joystickVector == Offset.zero ||
+          !_input.keyboardPerm) return;
+      final style = _settings.styleFor(slot);
+      final speed = ((style['joystickSpeed'] ?? 100) / 100).clamp(0.25, 3.0);
+      final delta = _joystickVector * (speed * 14.4);
+      if (_input.relativeMouseMode.value) {
+        _input.sendMobileRelativeMouseMove(delta.dx, delta.dy);
+      } else {
+        widget.ffi!.cursorModel.updatePan(delta, Offset.zero, false);
+      }
+    });
+    setState(() {});
+  }
+
+  void _moveJoystick(PointerMoveEvent event, int slot, Size size) {
+    if (event.pointer != _joystickPointer || _joystickSlot != slot) return;
+    final radius = size.shortestSide / 2;
+    if (radius <= 0) return;
+    var offset = event.localPosition - Offset(size.width / 2, size.height / 2);
+    final distance = offset.distance;
+    if (distance > radius) offset = offset / distance * radius;
+    final dead = ((_settings.styleFor(slot)['joystickDeadZone'] ?? 14) / 100)
+        .clamp(0.0, 0.6);
+    final raw = offset.distance / radius;
+    final power = ((raw - dead) / (1 - dead)).clamp(0.0, 1.0);
+    final curve = math.pow(power, 1.35).toDouble();
+    _joystickVector =
+        offset.distance == 0 ? Offset.zero : offset / distance * curve;
+    setState(() {});
+  }
+
+  void _endJoystick(PointerEvent event, int slot, BuildContext ctx,
+      Map<String, dynamic> style, double distance) {
+    if (event.pointer != _joystickPointer || _joystickSlot != slot) return;
+    final click =
+        event is PointerUpEvent && distance < 8 && style['touchTap'] != false;
+    _stopJoystick();
+    if (click) _dispatch('left', ctx, slot);
+  }
+
   int? _wheelPointer;
   int? _wheelSlot;
   double _wheelStart = 0;
@@ -317,6 +379,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     for (final timer in [..._pendingTaps.values, ..._holds.values]) {
       timer.cancel();
     }
+    _stopJoystick(rebuild: false);
     for (final pointer in _dragButtons.keys.toList()) {
       _endMotion(pointer);
     }
@@ -2230,6 +2293,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               _dispatch(value, ctx, slot);
           },
           child: content);
+    } else if (command == 'touchArea' && style['touchMode'] == 'joystick') {
+      var moved = 0.0;
+      child = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _startJoystick(e, slot, ctx),
+          onPointerMove: (e) {
+            if (e.pointer == _joystickPointer) {
+              moved = (e.localPosition -
+                      Offset(_width(slot) / 2, _height(slot) / 2))
+                  .distance;
+              _moveJoystick(e, slot, _size(slot));
+            }
+          },
+          onPointerUp: (e) => _endJoystick(e, slot, ctx, style, moved),
+          onPointerCancel: (e) =>
+              _endJoystick(e, slot, ctx, style, double.infinity),
+          child: _JoystickPad(
+              offset: _joystickSlot == slot ? _joystickVector : Offset.zero,
+              pressed: _joystickSlot == slot,
+              diameter: _size(slot).shortestSide));
     } else if (command == 'touchArea') {
       child = GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -3447,6 +3530,65 @@ class _ControlDeckState extends State<_ControlDeck>
                         animation:
                             Listenable.merge([motion, returning, reveal]),
                         builder: frame)))));
+  }
+}
+
+class _JoystickPad extends StatelessWidget {
+  const _JoystickPad(
+      {required this.offset, required this.pressed, required this.diameter});
+  final Offset offset;
+  final bool pressed;
+  final double diameter;
+  @override
+  Widget build(BuildContext context) {
+    final side = diameter.clamp(48.0, 240.0);
+    final inset = side * .10;
+    final thumb = side * .25;
+    final travel = side / 2 - inset - thumb / 2;
+    final position = offset * travel;
+    final color = Theme.of(context).colorScheme.primary;
+    return SizedBox(
+        width: side,
+        height: side,
+        child: Stack(alignment: Alignment.center, children: [
+          Container(
+              width: side,
+              height: side,
+              decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withOpacity(.94),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .outlineVariant
+                          .withOpacity(.55)))),
+          Container(
+              width: side * .40,
+              height: side * .40,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: color.withOpacity(.18), width: 1))),
+          AnimatedPositioned(
+              duration: rdEffects.time(pressed ? 40 : 170),
+              curve: Curves.easeOutCubic,
+              left: side / 2 + position.dx - thumb / 2,
+              top: side / 2 + position.dy - thumb / 2,
+              child: Container(
+                  width: thumb,
+                  height: thumb,
+                  decoration: BoxDecoration(
+                      color: color.withOpacity(pressed ? 0.92 : 0.72),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: color.withOpacity(.34)),
+                      boxShadow: [
+                        BoxShadow(
+                            color: color.withOpacity(.12),
+                            blurRadius: side * .08)
+                      ]))),
+        ]));
   }
 }
 

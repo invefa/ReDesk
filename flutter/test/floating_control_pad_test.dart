@@ -10,6 +10,7 @@ import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 
 class _Store {
   final values = <String, String>{};
@@ -23,6 +24,9 @@ class _Input extends Fake implements InputModel {
   @override
   Future<void> releasePadButton(MouseButtons button) => sendMouse('up', button);
   final taps = <MouseButtons>[];
+  final relativeMoves = <Offset>[];
+  @override
+  final relativeMouseMode = false.obs;
   final mouseEvents = <(String, MouseButtons)>[];
   final scrolls = <int>[];
   final keys = <String>[];
@@ -38,6 +42,10 @@ class _Input extends Fake implements InputModel {
 
   @override
   Future<void> scroll(int y, {int x = 0}) async => scrolls.add(y);
+
+  @override
+  Future<void> sendMobileRelativeMouseMove(double dx, double dy) async =>
+      relativeMoves.add(Offset(dx, dy));
 }
 
 class _VisibleMonitor extends QualityMonitorModel {
@@ -493,6 +501,76 @@ void main() {
     final sent = ffi.input.keys.length;
     await tester.pump(const Duration(milliseconds: 300));
     expect(ffi.input.keys, hasLength(sent));
+  });
+
+  testWidgets('joystick ignores its dead zone and stops after release',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout(keys: [
+      ControlKey(1, 'touchArea', style: {
+        'widthPct': 300,
+        'heightPct': 300,
+        'touchMode': 'joystick',
+        'joystickSpeed': 100,
+        'joystickDeadZone': 14,
+        'touchTap': false
+      })
+    ]));
+    final ffi = _Ffi();
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    final target = find.byKey(const ValueKey(1));
+    final gesture = await tester.startGesture(tester.getCenter(target));
+    await gesture.moveBy(const Offset(4, 0));
+    await tester.pump(const Duration(milliseconds: 96));
+    expect((ffi.cursorModel as _Cursor).moves, isEmpty);
+    await gesture.moveBy(const Offset(32, 0));
+    await tester.pump(const Duration(milliseconds: 96));
+    final moves = (ffi.cursorModel as _Cursor).moves;
+    expect(moves, isNotEmpty);
+    expect(moves.every((delta) => delta.dx > 0), isTrue);
+    await gesture.up();
+    final sent = moves.length;
+    await tester.pump(const Duration(milliseconds: 96));
+    expect(moves, hasLength(sent));
+    expect(ffi.input.taps, isEmpty);
+  });
+
+  testWidgets(
+      'joystick uses relative mouse mode and taps left on a short press',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout(keys: [
+      ControlKey(1, 'touchArea', style: {
+        'widthPct': 300,
+        'heightPct': 300,
+        'touchMode': 'joystick',
+        'joystickDeadZone': 10
+      })
+    ]));
+    final ffi = _Ffi();
+    ffi.input.relativeMouseMode.value = true;
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    final target = find.byKey(const ValueKey(1));
+    final gesture = await tester.startGesture(tester.getCenter(target));
+    await gesture.moveBy(const Offset(36, -12));
+    await tester.pump(const Duration(milliseconds: 96));
+    expect(ffi.input.relativeMoves, isNotEmpty);
+    expect(
+        ffi.input.relativeMoves.every((delta) => delta.dx > 0 && delta.dy < 0),
+        isTrue);
+    await gesture.cancel();
+    final sent = ffi.input.relativeMoves.length;
+    await tester.pump(const Duration(milliseconds: 96));
+    expect(ffi.input.relativeMoves, hasLength(sent));
+
+    final tap = await tester.startGesture(tester.getCenter(target));
+    await tap.up();
+    await tester.pump();
+    expect(ffi.input.taps, [MouseButtons.left]);
   });
   testWidgets('independent scroll keys stop only their own pointer',
       (tester) async {

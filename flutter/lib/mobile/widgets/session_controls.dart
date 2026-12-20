@@ -612,20 +612,57 @@ Future<void> editControlKey(
                                       style: TextStyle(fontSize: 12)))
                             ]),
                       if (command == 'touchArea') ...[
-                        RdSwitchTile(
-                            title: const Text('轻触左键'),
-                            value: style['touchTap'] != false,
-                            onChanged: (v) =>
-                                refresh(() => style['touchTap'] = v)),
-                        RdSlider(
-                            stacked: true,
-                            title: '指针速度',
-                            min: 25,
-                            max: 300,
-                            value: (style['touchSpeed'] ?? 100).toDouble(),
-                            unit: '%',
-                            onChanged: (v) =>
-                                refresh(() => style['touchSpeed'] = v.round()))
+                        ListTile(
+                            title: const Text('操作方式'),
+                            trailing: RdSelect(
+                                value: style['touchMode'] ?? 'touchpad',
+                                options: const {
+                                  'touchpad': '触控板',
+                                  'joystick': '摇杆'
+                                },
+                                onChanged: (v) =>
+                                    refresh(() => style['touchMode'] = v))),
+                        if (style['touchMode'] == 'joystick') ...[
+                          RdSlider(
+                              stacked: true,
+                              title: '摇杆速度',
+                              min: 25,
+                              max: 300,
+                              value: (style['joystickSpeed'] ?? 100).toDouble(),
+                              unit: '%',
+                              onChanged: (v) => refresh(
+                                  () => style['joystickSpeed'] = v.round())),
+                          RdSlider(
+                              stacked: true,
+                              title: '中心死区',
+                              min: 0,
+                              max: 60,
+                              value:
+                                  (style['joystickDeadZone'] ?? 14).toDouble(),
+                              unit: '%',
+                              onChanged: (v) => refresh(
+                                  () => style['joystickDeadZone'] = v.round())),
+                          RdSwitchTile(
+                              title: const Text('轻触左键'),
+                              value: style['touchTap'] != false,
+                              onChanged: (v) =>
+                                  refresh(() => style['touchTap'] = v))
+                        ] else ...[
+                          RdSwitchTile(
+                              title: const Text('轻触左键'),
+                              value: style['touchTap'] != false,
+                              onChanged: (v) =>
+                                  refresh(() => style['touchTap'] = v)),
+                          RdSlider(
+                              stacked: true,
+                              title: '指针速度',
+                              min: 25,
+                              max: 300,
+                              value: (style['touchSpeed'] ?? 100).toDouble(),
+                              unit: '%',
+                              onChanged: (v) => refresh(
+                                  () => style['touchSpeed'] = v.round()))
+                        ]
                       ],
                       if (getWheel())
                         for (final item in {
