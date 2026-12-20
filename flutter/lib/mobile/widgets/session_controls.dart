@@ -657,12 +657,20 @@ Future<void> editControlKey(
                                 if (!movesOnHold(style) ||
                                     !holdCompanions.contains(item.key))
                                   binding(item.key, item.value),
-                              const Padding(
-                                  padding: EdgeInsets.symmetric(
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
                                       horizontal: 16, vertical: 6),
                                   child: Text(
-                                      '长按绑定鼠标键时会保持按下，松手自动释放。拖动绑定鼠标键时会按住该键并移动指针。',
-                                      style: TextStyle(fontSize: 12)))
+                                      movesOnHold(style)
+                                          ? '长按后拖动组件，松手保存位置。轻点仍执行绑定动作。'
+                                          : '长按绑定鼠标键时会保持按下，松手自动释放。拖动绑定鼠标键时会按住该键并移动指针。',
+                                      style: Theme.of(ctx)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              color: Theme.of(ctx)
+                                                  .colorScheme
+                                                  .onSurfaceVariant)))
                             ]),
                       if (command == 'touchArea') ...[
                         ListTile(

@@ -5,6 +5,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('segment highlight fills the selected tab after switching',
+      (tester) async {
+    var index = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StatefulBuilder(
+                builder: (context, update) => RdSegments(
+                    options: const ['组件', '默认设置', '预设库'],
+                    index: index,
+                    select: (value) => update(() => index = value))))));
+    final indicator = find.descendant(
+        of: find.byType(FractionallySizedBox), matching: find.byType(Material));
+    expect(tester.getSize(indicator).height, greaterThanOrEqualTo(36));
+    await tester.tap(find.text('预设库'));
+    await tester.pumpAndSettle();
+    expect(
+        tester.getRect(indicator).contains(tester.getCenter(find.text('预设库'))),
+        isTrue);
+    expect(
+        tester.getRect(indicator).contains(tester.getCenter(find.text('组件'))),
+        isFalse);
+  });
+
   testWidgets('selector near bottom edge keeps scaled choices actionable',
       (tester) async {
     tester.view.devicePixelRatio = 1;

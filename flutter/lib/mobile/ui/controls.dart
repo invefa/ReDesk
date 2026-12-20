@@ -179,6 +179,7 @@ class RdSegments extends StatelessWidget {
                                 0),
                             child: FractionallySizedBox(
                                 widthFactor: 1 / options.length,
+                                heightFactor: 1,
                                 child: Material(
                                     color: colors.onSurface.withOpacity(.085),
                                     borderRadius: RdStyle.controlRadius)))),
