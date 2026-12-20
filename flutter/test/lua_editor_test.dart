@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_hbb/mobile/ui/code_editor.dart';
+import 'package:flutter_hbb/mobile/ui/lua_language.dart';
+
+void main() {
+  test(
+      'action renumbering ignores strings, dynamic calls, comments and lookalikes',
+      () {
+    const code =
+        'action(1) -- action(2)\nlocal s="action(2)"\n--[[ action(2) ]]\naction( 2 ) action(state) myaction(1)';
+    expect(remapLuaActions(code, [2, 1]),
+        'action(2) -- action(2)\nlocal s="action(2)"\n--[[ action(2) ]]\naction( 1 ) action(state) myaction(1)');
+  });
+  test('selection edits undo as a unit and preserve Unicode and size limits',
+      () {
+    final doc = LuaDocument('中文\nfoo\nbar');
+    addTearDown(doc.dispose);
+    doc.selection = const TextSelection(baseOffset: 3, extentOffset: 10);
+    doc.lines('注释');
+    expect(doc.text, '中文\n-- foo\n-- bar');
+    doc.undo();
+    expect(doc.text, '中文\nfoo\nbar');
+    doc.undo(redo: true);
+    expect(doc.text, '中文\n-- foo\n-- bar');
+    expect(doc.insert('x' * 8193), isFalse);
+    doc.jump(2);
+    expect(doc.column, 1);
+    final typing = LuaTyping(pairs: true, indent: true);
+    TextEditingValue input(String value) => TextEditingValue(
+        text: value, selection: TextSelection.collapsed(offset: value.length));
+    expect(
+        typing.formatEditUpdate(input('if x then'), input('if x then\n')).text,
+        'if x then\n  ');
+    expect(typing.formatEditUpdate(input('action'), input('action(')).text,
+        'action()');
+  });
+  testWidgets(
+      'Lua editor completes actions, resizes, folds and retains fullscreen changes',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    final doc = LuaDocument('');
+    addTearDown(doc.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ListView(children: [
+      RdCodeEditor(
+          document: doc,
+          actions: const ['复制'],
+          events: const {'tap'},
+          check: () => null,
+          preview: (_) => const Text('试用中'))
+    ]))));
+    await tester.enterText(find.byType(TextField), 'act');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('action(n)'));
+    await tester.pumpAndSettle();
+    expect(doc.text, 'action()');
+    await tester.tap(find.text('1 · 复制'));
+    await tester.pumpAndSettle();
+    expect(doc.text, 'action(1)');
+    final grip = find.byIcon(Icons.drag_handle);
+    final y = tester.getCenter(grip).dy;
+    await tester.drag(grip, const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(grip).dy, greaterThan(y + 30));
+    await tester.tap(find.byTooltip('收起脚本'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byTooltip('展开脚本'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('全屏编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'remember(1)');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('试用'));
+    await tester.pumpAndSettle();
+    expect(find.text('试用中'), findsOneWidget);
+    tester.view.physicalSize = const Size(760, 360);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 185);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(doc.text, 'remember(1)');
+    await tester.tap(find.byTooltip('脚本接口'));
+    await tester.pumpAndSettle();
+    expect(find.text('脚本接口'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'circle');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('circle(x, y, r, color)'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('插入'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('插入'));
+    await tester.pumpAndSettle();
+    expect(doc.text, contains('circle('));
+    await tester.pumpWidget(const SizedBox());
+  });
+}

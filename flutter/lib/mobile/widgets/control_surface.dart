@@ -94,7 +94,8 @@ class _ControlSurfaceState extends State<ControlSurface>
         final actions =
             next.actions.map((i) => steps[i]['command']).join(' → ');
         final state = 'state = ' + next.state.toString();
-        widget.trace!(actions.isEmpty ? state : '$actions · $state');
+        final result = actions.isEmpty ? state : '$actions · $state';
+        widget.trace!('${controlEvents[event]} · $result');
       }
       if (next.actions.isEmpty || widget.dispatch == null) return;
       final run = ++generation;

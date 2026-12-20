@@ -364,7 +364,7 @@ void main() {
 
     await tap('edit');
     await tap('自定义行为');
-    await tap('使用 Lua 脚本');
+    await tap('Lua 脚本');
     await tester.tap(find.byType(ControlSurface));
     await tester.pump(const Duration(milliseconds: 260));
     await tester.pumpAndSettle();
@@ -378,7 +378,7 @@ void main() {
     await tester.enterText(editor, 'if event == "hold" then action(9) end');
     await tester.pumpAndSettle();
     await tap('完成');
-    expect(find.textContaining('长按 · 动作编号未绑定'), findsOneWidget);
+    expect(find.textContaining('长按 · 动作编号未绑定'), findsWidgets);
     await tester.enterText(editor, 'if event == "hold" then action(1) end');
     await tester.pumpAndSettle();
     await tap('完成');
@@ -418,6 +418,8 @@ void main() {
 
     await tap('edit');
     await tap('自定义行为');
+    await tester.drag(find.text('载入脚本示例'), const Offset(0,-410));
+    await tester.pumpAndSettle();
     final title = find.text('1  左键');
     final firstTile =
         find.ancestor(of: title, matching: find.byType(ExpansionTile));
@@ -430,6 +432,7 @@ void main() {
     await tester.ensureVisible(moveDown);
     await tester.tap(moveDown);
     await tester.pumpAndSettle();
+    await tap('保留编号');
     await tap('完成');
     final save = find.text('保存').last;
     await tester.ensureVisible(save);

@@ -33,7 +33,18 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   };
   var variableName = program['variable'] as String? ?? '';
   var nameRevision = 0;
-  var codeRevision = 0;
+  final document = LuaDocument(code);
+  final feedback = ValueNotifier<List<String>>([]);
+  void record(String message) {
+    final now = DateTime.now().toString().substring(11, 19);
+    feedback.value = ['$now  $message', ...feedback.value.take(29)];
+  }
+
+  document.addListener(() {
+    if (code == document.text) return;
+    code = document.text;
+    if (program.containsKey('lua')) program['lua'] = code;
+  });
   final trial = ValueNotifier<double>(0);
   var revision = 0;
   var trace = '点击或拖动试用 · 仅记录动作';
@@ -74,28 +85,60 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
               });
             }
 
-            void save() {
-              if (lua) {
-                for (final event in events) {
-                  try {
-                    ControlFrame.evaluate(program, event, 0);
-                  } on FormatException catch (e) {
-                    update(
-                        () => trace = '${controlEvents[event]} · ${e.message}');
-                    return;
-                  } on ArgumentError catch (e) {
-                    update(() => trace = e.toString());
-                    return;
-                  }
+            String? check() {
+              if (!lua) return null;
+              for (final event in events) {
+                try {
+                  ControlFrame.evaluate(program, event, 0);
+                } on FormatException catch (e) {
+                  return controlEvents[event]! + ' · ' + e.message;
+                } on ArgumentError catch (e) {
+                  return e.toString();
                 }
+              }
+              return null;
+            }
+
+            void save() {
+              final error = check();
+              if (error != null) {
+                record(error);
+                update(() => trace = error);
+                return;
               }
               Navigator.pop(ctx, program);
             }
 
-            void moveStep(int from, int to) {
+            Future<void> moveStep(int from, int to) async {
               if (to < 0 || to >= steps.length || from == to) return;
-              final step = steps.removeAt(from);
-              steps.insert(to, step);
+              final order = List.generate(steps.length, (i) => i);
+              order.insert(to, order.removeAt(from));
+              final mapped = remapLuaActions(code,
+                  List.generate(order.length, (i) => order.indexOf(i) + 1));
+              bool sync = false;
+              if (lua && RegExp(r'\baction\s*\(').hasMatch(luaCodeOnly(code))) {
+                final choice = await showDialog<bool>(
+                    context: ctx,
+                    builder: (d) => AlertDialog(
+                            scrollable: true,
+                            title: const Text('同步动作编号？'),
+                            content: const Text(
+                                '同步会更新 action(1) 这样的固定编号。动态计算的编号需要手动核对。'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(d, false),
+                                  child: const Text('保留编号')),
+                              FilledButton(
+                                  onPressed: () => Navigator.pop(d, true),
+                                  child: const Text('同步编号'))
+                            ]));
+                if (choice == null || !ctx.mounted) return;
+                sync = choice;
+              }
+              change(() {
+                steps.insert(to, steps.removeAt(from));
+                if (sync) document.insert(mapped, start: 0, end: code.length);
+              });
             }
 
             Widget stepRow(int i) {
@@ -124,15 +167,13 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                       const Spacer(),
                       IconButton(
                           tooltip: '上移',
-                          onPressed: i == 0
-                              ? null
-                              : () => change(() => moveStep(i, i - 1)),
+                          onPressed: i == 0 ? null : () => moveStep(i, i - 1),
                           icon: const Icon(Icons.arrow_upward, size: 18)),
                       IconButton(
                           tooltip: '下移',
                           onPressed: i == steps.length - 1
                               ? null
-                              : () => change(() => moveStep(i, i + 1)),
+                              : () => moveStep(i, i + 1),
                           icon: const Icon(Icons.arrow_downward, size: 18)),
                       IconButton(
                           tooltip: '删除',
@@ -189,6 +230,27 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                     program['variable'] = name.trim();
                   }
                 });
+            Widget trialButton() => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ControlSurface(
+                    key: ValueKey(revision),
+                    program: program,
+                    variable: trial,
+                    delay: preview.holdDelay,
+                    trace: (s) {
+                      if (ctx.mounted) {
+                        record(s);
+                        update(() => trace = s);
+                      }
+                    },
+                    child: ValueListenableBuilder<double>(
+                        valueListenable: trial,
+                        builder: (_, value, __) => FloatingControlPad.preview(
+                            settings: preview,
+                            previewSlot: id,
+                            previewIndicator: indicator?['value'] == value
+                                ? indicator
+                                : null))));
             final inset = MediaQuery.viewInsetsOf(ctx).bottom;
             return Padding(
                 padding: EdgeInsets.fromLTRB(4, 0, 4, inset),
@@ -358,12 +420,14 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                   ]
                                                 ],
                                               ),
-                                              RdSwitchTile(
-                                                  title:
-                                                      const Text('使用 Lua 脚本'),
-                                                  value: lua,
-                                                  onChanged: (v) => change(() {
-                                                        if (v) {
+                                              RdSegments(
+                                                  options: const [
+                                                    '动作序列',
+                                                    'Lua 脚本'
+                                                  ],
+                                                  index: lua ? 1 : 0,
+                                                  select: (mode) => change(() {
+                                                        if (mode == 1) {
                                                           program['events'] =
                                                               events.toList();
                                                           program['lua'] = code;
@@ -383,17 +447,67 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                 const Icon(Icons
                                                                     .expand_more),
                                                             onTap: () async {
+                                                              final samples =
+                                                                  <String,
+                                                                      (
+                                                                String,
+                                                                List<String>,
+                                                                String
+                                                              )>{
+                                                                if (steps
+                                                                    .isNotEmpty)
+                                                                  'tap': (
+                                                                    '点击切换状态并执行动作 1',
+                                                                    ['tap'],
+                                                                    _sampleScript
+                                                                  ),
+                                                                'move': (
+                                                                  '拖动定位光点',
+                                                                  ['move'],
+                                                                  'circle(x, y, 0.09, 0xff65daab)'
+                                                                ),
+                                                                'hold': (
+                                                                  '长按缩小，松开复原',
+                                                                  [
+                                                                    'hold',
+                                                                    'release'
+                                                                  ],
+                                                                  'if event == "hold" then\n  transform(0, 0, 0.80, 0)\nelse\n  transform(0, 0, 1, 0)\nend\nanimate(140, 1)'
+                                                                ),
+                                                                if (steps
+                                                                    .isNotEmpty)
+                                                                  'double': (
+                                                                    '双击执行动作',
+                                                                    ['double'],
+                                                                    'if event == "double" then\n  action(1)\nend'
+                                                                  ),
+                                                                'light': (
+                                                                  '状态指示灯',
+                                                                  ['tap'],
+                                                                  'remember(1 - state)\nif state == 1 then\n  circle(0.8, 0.2, 0.1, 0xff65daab)\nend'
+                                                                ),
+                                                                'press': (
+                                                                  '按压反馈',
+                                                                  [
+                                                                    'hold',
+                                                                    'release'
+                                                                  ],
+                                                                  'if event == "hold" then\n  transform(0, 0, 0.9, 0.1)\nend\nanimate(160, 2)'
+                                                                ),
+                                                                'shared': (
+                                                                  '共享状态切换',
+                                                                  ['tap'],
+                                                                  '-- 在状态联动中为多个按键填写相同的变量名\nremember(1 - state)'
+                                                                )
+                                                              };
                                                               final sample =
                                                                   await rdAnchoredChoice(
                                                                       anchor, {
-                                                                if (steps
-                                                                    .isNotEmpty)
-                                                                  'tap':
-                                                                      '点击切换状态并执行动作 1',
-                                                                'move':
-                                                                    '拖动定位光点',
-                                                                'hold':
-                                                                    '长按缩小，松开复原'
+                                                                for (final e
+                                                                    in samples
+                                                                        .entries)
+                                                                  e.key:
+                                                                      e.value.$1
                                                               });
                                                               if (sample ==
                                                                       null ||
@@ -409,34 +523,23 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                 return;
                                                               if (!ctx.mounted)
                                                                 return;
+                                                              final item =
+                                                                  samples[
+                                                                      sample]!;
                                                               change(() {
                                                                 events
                                                                   ..clear()
-                                                                  ..add(sample);
-                                                                if (sample ==
-                                                                    'hold')
-                                                                  events.add(
-                                                                      'release');
-                                                                code = switch (
-                                                                    sample) {
-                                                                  'move' =>
-                                                                    'circle(x, y, 0.09, 0xff65daab)',
-                                                                  'hold' =>
-                                                                    '''if event == "hold" then
-  transform(0, 0, 0.80, 0)
-else
-  transform(0, 0, 1, 0)
-end
-animate(140, 1)''',
-                                                                  _ =>
-                                                                    _sampleScript
-                                                                };
+                                                                  ..addAll(
+                                                                      item.$2);
                                                                 program['events'] =
                                                                     events
                                                                         .toList();
-                                                                program['lua'] =
-                                                                    code;
-                                                                codeRevision++;
+                                                                document.insert(
+                                                                    item.$3,
+                                                                    start: 0,
+                                                                    end: document
+                                                                        .text
+                                                                        .length);
                                                               });
                                                             })),
                                                 Wrap(spacing: 6, children: [
@@ -464,32 +567,65 @@ animate(140, 1)''',
                                                                       .toList();
                                                             }))
                                                 ]),
-                                                RdInput(
-                                                    key: ValueKey(
-                                                        'lua-$codeRevision'),
-                                                    initialValue: code,
-                                                    maxLines: 8,
-                                                    maxLength: 8192,
-                                                    type:
-                                                        TextInputType.multiline,
-                                                    onChanged: (v) =>
-                                                        change(() {
-                                                          code = v;
-                                                          program['lua'] = v;
-                                                        })),
-                                                const RdExpandable('api',
-                                                    title: Text('脚本接口'),
-                                                    children: [
-                                                      SelectableText(
-                                                          'event 为 tap、double、hold、move、secondDrag 或 release。secondDrag 在主指长按后由另一指移动触发。x、y 是 0 到 1 的相对位置。state 初值为 0，remember(n) 保存新值。\naction(n) 调用下方第 n 项，编号从 1 开始。调整顺序后请核对编号。\ncircle(x,y,r,ARGB) · rect(x,y,w,h,圆角,ARGB)\ntransform(x,y,缩放,弧度) · animate(毫秒,曲线)\n曲线 0 线性、1 减速、2 缓入缓出。')
-                                                    ])
+                                                RdCodeEditor(
+                                                    document: document,
+                                                    events: events,
+                                                    actions: [
+                                                      for (final step in steps)
+                                                        _controlLabel(
+                                                            preview.layout,
+                                                            step['command'])
+                                                    ],
+                                                    check: check,
+                                                    preview: (_) =>
+                                                        Column(children: [
+                                                          Expanded(
+                                                              child: Center(
+                                                                  child:
+                                                                      trialButton())),
+                                                          ValueListenableBuilder<
+                                                                  List<String>>(
+                                                              valueListenable:
+                                                                  feedback,
+                                                              builder: (_, items, __) => Text(
+                                                                  items.firstOrNull ??
+                                                                      '点击试用',
+                                                                  style: RdStyle
+                                                                      .caption,
+                                                                  maxLines: 2,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis))
+                                                        ])),
+                                                ValueListenableBuilder<
+                                                        List<String>>(
+                                                    valueListenable: feedback,
+                                                    builder: (_, items, __) =>
+                                                        RdExpandable('trace',
+                                                            title: const Text(
+                                                                '运行反馈'),
+                                                            children: [
+                                                              TextButton(
+                                                                  onPressed: () =>
+                                                                      feedback.value =
+                                                                          [],
+                                                                  child:
+                                                                      const Text(
+                                                                          '清空')),
+                                                              for (final item
+                                                                  in items)
+                                                                SelectableText(
+                                                                    item,
+                                                                    style: RdStyle
+                                                                        .caption)
+                                                            ])),
                                               ] else
                                                 const Text(
                                                     '初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),
                                             ],
                                             inset: 10),
                                         RdSection(
-                                            '动作序列',
+                                            lua ? '动作列表' : '动作序列',
                                             [
                                               if (lua)
                                                 ReorderableListView.builder(
@@ -500,10 +636,11 @@ animate(140, 1)''',
                                                         false,
                                                     itemCount: steps.length,
                                                     onReorder: (from, to) =>
-                                                        change(() {
-                                                          if (to > from) to--;
-                                                          moveStep(from, to);
-                                                        }),
+                                                        moveStep(
+                                                            from,
+                                                            to > from
+                                                                ? to - 1
+                                                                : to),
                                                     itemBuilder:
                                                         (_, i) => Row(
                                                                 key: ObjectKey(
@@ -546,27 +683,11 @@ animate(140, 1)''',
                                             ],
                                             inset: 8)
                                       ]),
-                                      child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: ControlSurface(
-                                              key: ValueKey(revision),
-                                              program: program,
-                                              variable: trial,
-                                              delay: preview.holdDelay,
-                                              trace: (s) =>
-                                                  update(() => trace = s),
-                                              child: ValueListenableBuilder<
-                                                      double>(
-                                                  valueListenable: trial,
-                                                  builder: (_, value, __) =>
-                                                      FloatingControlPad.preview(
-                                                          settings: preview,
-                                                          previewSlot: id,
-                                                          previewIndicator:
-                                                              indicator?['value'] ==
-                                                                      value
-                                                                  ? indicator
-                                                                  : null))))))
+                                      child: trialButton()))
                             ]))));
-          })).whenComplete(trial.dispose);
+          })).whenComplete(() {
+    trial.dispose();
+    document.dispose();
+    feedback.dispose();
+  });
 }

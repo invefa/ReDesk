@@ -1,0 +1,401 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flex_color_picker/flex_color_picker.dart'
+    show showColorPickerDialog, ColorPickerType;
+import '../../models/control_program.dart';
+import 'effects.dart';
+import 'lua_language.dart';
+import '../widgets/rd_ui.dart';
+part 'code_tools.dart';
+
+class RdCodeEditor extends StatefulWidget {
+  const RdCodeEditor(
+      {super.key,
+      required this.document,
+      required this.events,
+      required this.actions,
+      required this.check,
+      required this.preview,
+      this.full = false});
+  final LuaDocument document;
+  final List<String> actions;
+  final Set<String> events;
+  final String? Function() check;
+  final WidgetBuilder preview;
+  final bool full;
+  @override
+  State<RdCodeEditor> createState() => _CodeState();
+}
+
+class _CodeState extends State<RdCodeEditor> {
+  final scroll = ScrollController();
+  final horizontal = ScrollController();
+  final focus = FocusNode();
+  LuaDocument get doc => widget.document;
+  bool collapsed = false, showPreview = false;
+  double previewWidth = 220;
+  Offset offset = const Offset(12, 12);
+  double? dragging;
+  String? error;
+  Timer? debounce;
+  late String source;
+  bool get wrap => rdEffects.enabled('codeWrap');
+  double get font => (rdEffects.option('codeFont') as num? ?? 13).toDouble();
+  @override
+  void initState() {
+    super.initState();
+    source = doc.text;
+    doc.addListener(changed);
+    focus.addListener(refresh);
+  }
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
+  void changed() {
+    if (source != doc.text) {
+      source = doc.text;
+      error = null;
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 350), () {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) validate();
+      });
+    }
+    refresh();
+  }
+
+  void validate({bool report = false}) {
+    final result = widget.check();
+    final line = int.tryParse(
+        RegExp(r'component:(\d+)').firstMatch(result ?? '')?[1] ?? '');
+    setState(() {
+      error = result;
+      doc.errorLine = line;
+    });
+    if (line != null) doc.refreshHighlight();
+    if (report) {
+      if (line != null) {
+        doc.jump(line);
+        _revealCaret();
+        focus.requestFocus();
+      }
+      if (result == null) message('已通过当前触发手势检查');
+    }
+  }
+
+  void _revealCaret() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients || _lineOffsets.isEmpty) return;
+      final y = _lineOffsets[(doc.line - 1).clamp(0, _lineOffsets.length - 1)];
+      scroll.jumpTo((y - 12).clamp(0.0, scroll.position.maxScrollExtent));
+    });
+  }
+
+  List<double> _lineOffsets = const [];
+  void message(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    doc.removeListener(changed);
+    scroll.dispose();
+    horizontal.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> expand() async {
+    focus.unfocus();
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => RdCodeEditor(
+            document: doc,
+            events: widget.events,
+            actions: widget.actions,
+            check: widget.check,
+            preview: widget.preview,
+            full: true)));
+    if (mounted) validate();
+  }
+
+  Widget button(String text, IconData icon, VoidCallback? onTap) => IconButton(
+      tooltip: text,
+      icon: Icon(icon, size: 19),
+      onPressed: onTap,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 38, minHeight: 38));
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final key = wide ? 'codeHeightWide' : 'codeHeightTall';
+    final saved = rdEffects.option(key) as num?;
+    final height = (dragging ?? saved?.toDouble() ?? 184)
+        .clamp(96.0, math.max(150.0, MediaQuery.sizeOf(context).height * .68));
+    if (widget.full)
+      return Scaffold(
+          resizeToAvoidBottomInset: true,
+          body: SafeArea(child: LayoutBuilder(builder: (ctx, box) {
+            final split = box.maxWidth >= 570 && showPreview;
+            final w = previewWidth.clamp(
+                150.0, math.max(150.0, box.maxWidth - 340.0));
+            final editor = Column(children: [
+              if (box.maxHeight >= 200)
+                Row(children: [
+                  button('返回', Icons.arrow_back, () => Navigator.pop(ctx)),
+                  const Expanded(child: Text('Lua 脚本')),
+                  button('脚本接口', Icons.menu_book_outlined, () => reference()),
+                  button(
+                      '试用',
+                      showPreview
+                          ? Icons.visibility_off_outlined
+                          : Icons.play_arrow_rounded,
+                      () => setState(() => showPreview = !showPreview)),
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('完成'))
+                ]),
+              Expanded(child: body()),
+            ]);
+            if (split)
+              return Row(children: [
+                Expanded(child: editor),
+                GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragUpdate: (d) => setState(() => previewWidth =
+                        (w - d.delta.dx).clamp(150.0, box.maxWidth - 340.0)),
+                    child: const SizedBox(
+                        width: 24,
+                        height: double.infinity,
+                        child: Center(
+                            child: Icon(Icons.drag_indicator, size: 16)))),
+                SizedBox(width: w.toDouble(), child: widget.preview(ctx))
+              ]);
+            return Stack(children: [
+              Positioned.fill(child: editor),
+              if (showPreview && box.maxHeight > 235)
+                Positioned(
+                    left:
+                        offset.dx.clamp(0.0, math.max(0.0, box.maxWidth - 150)),
+                    top: offset.dy.clamp(48.0, box.maxHeight - 150),
+                    child: Material(
+                        elevation: 5,
+                        borderRadius: RdStyle.controlRadius,
+                        color: Theme.of(ctx).colorScheme.surface,
+                        child: SizedBox(
+                            width: 150,
+                            height: 144,
+                            child: Column(children: [
+                              GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanUpdate: (d) =>
+                                      setState(() => offset += d.delta),
+                                  child: const SizedBox(
+                                      width: 150,
+                                      height: 30,
+                                      child:
+                                          Icon(Icons.drag_handle, size: 19))),
+                              Expanded(child: widget.preview(ctx))
+                            ]))))
+            ]);
+          })));
+    return Column(children: [
+      Row(children: [
+        Expanded(
+            child: InkWell(
+                onTap: () => setState(() => collapsed = !collapsed),
+                child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('脚本')))),
+        button('脚本接口', Icons.menu_book_outlined, () => reference()),
+        button('全屏编辑', Icons.fullscreen, expand),
+        button(collapsed ? '展开脚本' : '收起脚本',
+            collapsed ? Icons.expand_more : Icons.expand_less, () {
+          focus.unfocus();
+          setState(() => collapsed = !collapsed);
+        })
+      ]),
+      if (!collapsed) ...[
+        SizedBox(height: height + 78, child: body()),
+        GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: () {
+              rdEffects.set(key, null);
+              setState(() => dragging = null);
+            },
+            onVerticalDragUpdate: (d) => setState(() => dragging =
+                ((dragging ?? height) + d.delta.dy).clamp(96.0,
+                    math.max(150.0, MediaQuery.sizeOf(context).height * .68))),
+            onVerticalDragEnd: (_) {
+              rdEffects.set(key, dragging);
+              dragging = null;
+            },
+            child: Semantics(
+                container: true,
+                label: '调整脚本高度',
+                child: const SizedBox(
+                    height: 25,
+                    width: double.infinity,
+                    child: Center(child: Icon(Icons.drag_handle, size: 18)))))
+      ]
+    ]);
+  }
+
+  Widget body() => LayoutBuilder(builder: (ctx, box) {
+        final compact = box.maxHeight < 155;
+        final colors = Theme.of(ctx).colorScheme;
+        final actions = focus.hasFocus && rdEffects.enabled('codeHints')
+            ? suggestions()
+            : <Widget>[];
+        return Material(
+            color: colors.onSurface.withOpacity(.045),
+            borderRadius: RdStyle.controlRadius,
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              Expanded(child: field()),
+              if (!compact && error != null)
+                InkWell(
+                    onTap: () => validate(report: true),
+                    child: Text(error!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: colors.error))),
+              if (!compact && actions.isNotEmpty)
+                SizedBox(
+                    height: 34,
+                    child: ListView(
+                        scrollDirection: Axis.horizontal, children: actions))
+              else if (!compact)
+                Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(
+                              '第 ' +
+                                  doc.line.toString() +
+                                  ' 行，第 ' +
+                                  doc.column.toString() +
+                                  ' 列',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: RdStyle.caption)),
+                      Text(doc.text.length.toString() + ' / 8192',
+                          style: RdStyle.caption)
+                    ])),
+              if (box.maxHeight >= 76)
+                TextFieldTapRegion(
+                    child: SizedBox(
+                        height: 40,
+                        child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: tools())))
+            ]));
+      });
+  Widget field() => LayoutBuilder(builder: (ctx, box) {
+        final colors = Theme.of(ctx).colorScheme;
+        final style = TextStyle(
+            fontFamily: 'monospace',
+            fontSize: font,
+            height: 1.55,
+            color: colors.onSurface);
+        final scaler = MediaQuery.textScalerOf(ctx);
+        final gutter = scaler.scale(font) * 3.4;
+        final visible = math.max(1.0, box.maxWidth - gutter - 6);
+        final measures = <String, Size>{};
+        final painter = TextPainter(
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            strutStyle:
+                StrutStyle.fromTextStyle(style, forceStrutHeight: true));
+        double width = visible, y = 0;
+        final rows = doc.text.split('\n');
+        final stops = <double>[];
+        for (final row in rows) {
+          stops.add(y);
+          final size = measures.putIfAbsent(row, () {
+            painter.text =
+                TextSpan(text: row.isEmpty ? ' ' : row, style: style);
+            painter.layout(maxWidth: wrap ? visible : double.infinity);
+            return painter.size;
+          });
+          y += size.height;
+          width = math.max(width, size.width + 6);
+        }
+        painter.dispose();
+        _lineOffsets = stops;
+        final index = doc.line - 1;
+        final activeHeight =
+            (index + 1 < stops.length ? stops[index + 1] : y) - stops[index];
+        Widget editor = TextField(
+            controller: doc,
+            focusNode: focus,
+            scrollController: scroll,
+            maxLines: null,
+            minLines: null,
+            expands: true,
+            keyboardType: TextInputType.multiline,
+            textAlignVertical: TextAlignVertical.top,
+            style: style,
+            strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+            autocorrect: false,
+            smartQuotesType: SmartQuotesType.disabled,
+            smartDashesType: SmartDashesType.disabled,
+            decoration: null,
+            scrollPadding: const EdgeInsets.only(bottom: 90, top: 8),
+            inputFormatters: [
+              LuaTyping(
+                  pairs: rdEffects.enabled('codePairs'),
+                  indent: rdEffects.enabled('codeIndent')),
+              TextInputFormatter.withFunction((old, next) =>
+                  next.text.length > 8192 || next.text.contains('\x00')
+                      ? old
+                      : next)
+            ]);
+        if (!wrap)
+          editor = SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              controller: horizontal,
+              child: SizedBox(width: width, child: editor));
+        return Padding(
+            padding: const EdgeInsets.only(top: 6, right: 6),
+            child: Stack(children: [
+              Positioned.fill(
+                  child: AnimatedBuilder(
+                      animation: scroll,
+                      builder: (_, child) {
+                        final dy = scroll.hasClients ? scroll.offset : 0.0;
+                        return Stack(children: [
+                          Positioned(
+                              left: 0,
+                              right: 0,
+                              top: stops[index] - dy,
+                              height: activeHeight,
+                              child: ColoredBox(
+                                  color: colors.primary.withOpacity(.075))),
+                          for (int i = 0; i < stops.length; i++)
+                            if (stops[i] >= dy - 48 &&
+                                stops[i] < dy + box.maxHeight)
+                              Positioned(
+                                  left: 0,
+                                  width: gutter - 7,
+                                  top: stops[i] - dy,
+                                  child: Text((i + 1).toString(),
+                                      textAlign: TextAlign.right,
+                                      style: style.copyWith(
+                                          color: doc.errorLine == i + 1
+                                              ? colors.error
+                                              : i == index
+                                                  ? colors.primary
+                                                  : colors.outline)))
+                        ]);
+                      })),
+              Positioned.fill(left: gutter, child: editor)
+            ]));
+      });
+}

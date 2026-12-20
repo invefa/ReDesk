@@ -1,0 +1,446 @@
+part of 'code_editor.dart';
+
+extension _CodeTools on _CodeState {
+  void insert(String s, {int? start, int? end, int? cursor}) {
+    if (!doc.insert(s, start: start, end: end, cursor: cursor))
+      message('脚本最多 8192 个字符');
+    focus.requestFocus();
+  }
+
+  void symbol(String s) {
+    final closer = LuaTyping.brackets[s] ?? '';
+    final selected =
+        doc.selection.isValid ? doc.selection.textInside(doc.text) : '';
+    insert(s + selected + closer, cursor: s.length + selected.length);
+  }
+
+  List<Widget> suggestions() {
+    if (!doc.selection.isCollapsed || !doc.value.composing.isCollapsed)
+      return [];
+    final before = doc.text.substring(0, doc.caret);
+    final line = before.split('\n').last;
+    final items = <Widget>[];
+    void offer(String title, String text, int length, {int? cursor}) {
+      items.add(TextButton(
+          onPressed: () =>
+              insert(text, start: doc.caret - length, cursor: cursor),
+          child: Text(title, style: const TextStyle(fontSize: 12))));
+    }
+
+    final event =
+        RegExp(r'''\bevent\s*[=~]=\s*(["'])(\w*)$''').firstMatch(line);
+    if (event != null) {
+      final prefix = event[2]!;
+      for (final key in {...widget.events, ...controlEvents.keys}) {
+        if (key.startsWith(prefix))
+          offer(
+              key + ' · ' + controlEvents[key]!,
+              key +
+                  (doc.text.substring(doc.caret).startsWith(event[1]!)
+                      ? ''
+                      : event[1]!),
+              prefix.length);
+      }
+      return items;
+    }
+    final code = luaCodeOnly(before);
+    final direct = RegExp(r'\baction\s*\(\s*(\d+)\s*\)')
+        .firstMatch(luaCodeOnly(doc.text.split('\n')[doc.line - 1]));
+    final slot = int.tryParse(direct?[1] ?? '');
+    if (slot != null && slot > 0 && slot <= widget.actions.length) {
+      items.add(Center(
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text('动作 $slot · ' + widget.actions[slot - 1],
+                  style: RdStyle.caption))));
+    }
+    final call = RegExp(r'(\w+)\(([^()]*)$').firstMatch(code);
+    if (call != null) {
+      final entry = luaReference.where((e) => e.name == call[1]).firstOrNull;
+      final args = call[2]!.split(',');
+      if (entry != null)
+        items.add(Center(
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(entry.signature, style: RdStyle.caption))));
+      final typed = args.last.trim();
+      if (RegExp(r'^\d*$').hasMatch(typed)) {
+        if (call[1] == 'action' && args.length == 1) {
+          for (int i = 0; i < widget.actions.length; i++)
+            offer((i + 1).toString() + ' · ' + widget.actions[i],
+                (i + 1).toString(), typed.length);
+        }
+        if (call[1] == 'animate' && args.length == 2) {
+          for (final e in const ['线性', '减速', '缓入缓出'].asMap().entries)
+            offer(e.value, e.key.toString(), typed.length);
+        }
+      }
+    }
+    final prefix = RegExp(r'[a-zA-Z_]\w*$').firstMatch(code)?[0];
+    if (prefix != null) {
+      for (final e in luaReference
+          .where((e) => e.section != '事件' && e.name.startsWith(prefix))) {
+        final fn = e.signature.contains('(') &&
+            !doc.text.substring(doc.caret).startsWith('(');
+        offer(e.signature, e.name + (fn ? '()' : ''), prefix.length,
+            cursor: e.name.length + (fn ? 1 : 0));
+      }
+      for (final keyword
+          in luaKeywords.where((s) => s.startsWith(prefix) && s != prefix))
+        offer(keyword, keyword, prefix.length);
+    }
+    return items;
+  }
+
+  List<Widget> tools() {
+    final colors = RegExp(r'0[xX][0-9a-fA-F]{8}\b').allMatches(
+        doc.text.substring(0, doc.caret).split('\n').last +
+            doc.text.substring(doc.caret).split('\n').first);
+    final start = doc.caret - doc.column + 1;
+    return [
+      if (widget.full)
+        button('返回编辑页', Icons.fullscreen_exit, () => Navigator.pop(context)),
+      button('撤销', Icons.undo, doc.canUndo ? () => doc.undo() : null),
+      button('重做', Icons.redo, doc.canRedo ? () => doc.undo(redo: true) : null),
+      button('缩进', Icons.keyboard_tab, () => doc.lines('缩进')),
+      button('取消缩进', Icons.format_indent_decrease, () => doc.lines('取消缩进')),
+      button('注释', Icons.code, () => doc.lines('注释')),
+      button('插入片段', Icons.add_box_outlined, () => reference(snippets: true)),
+      button('编辑工具', Icons.more_horiz, menu),
+      for (final match in colors)
+        IconButton(
+            tooltip: '修改 ' + match[0]!,
+            icon: Icon(Icons.circle, color: Color(int.parse(match[0]!))),
+            onPressed: () async {
+              final old = doc.text;
+              final value = await showColorPickerDialog(
+                  context, Color(int.parse(match[0]!)),
+                  enableOpacity: true,
+                  pickersEnabled: const {
+                    ColorPickerType.wheel: true,
+                    ColorPickerType.accent: false
+                  });
+              if (mounted && doc.text == old)
+                insert('0x' + value.value.toRadixString(16).padLeft(8, '0'),
+                    start: start + match.start, end: start + match.end);
+            }),
+      for (final s in [
+        ...LuaTyping.brackets.keys,
+        '=',
+        '==',
+        '~=',
+        '--',
+        ',',
+        '+',
+        '-',
+        '*',
+        '/',
+        '<',
+        '>'
+      ])
+        TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(38, 38)),
+            onPressed: () => symbol(s),
+            child: Text(s + (LuaTyping.brackets[s] ?? ''))),
+    ];
+  }
+
+  Future<void> menu() async {
+    final op = await rdSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(
+            child: SingleChildScrollView(
+                child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Wrap(spacing: 8, runSpacing: 6, children: [
+                      for (final title in [
+                        '检查代码',
+                        '查找替换',
+                        '跳转行',
+                        '复制行',
+                        '删除行',
+                        '上移',
+                        '下移',
+                        '脚本接口',
+                        '收藏选区',
+                        '编辑设置'
+                      ])
+                        RdMultiSelect(
+                            label: Text(title),
+                            selected: false,
+                            onSelected: (_) => Navigator.pop(ctx, title))
+                    ])))));
+    if (!mounted || op == null) return;
+    switch (op) {
+      case '检查代码':
+        validate(report: true);
+      case '脚本接口':
+        await reference();
+      case '查找替换':
+      case '跳转行':
+        await search(op == '跳转行');
+      case '收藏选区':
+        final text =
+            doc.selection.isValid ? doc.selection.textInside(doc.text) : '';
+        if (text.isEmpty) {
+          message('请先选择要收藏的代码');
+          return;
+        }
+        rdEffects.set('luaSnippets', {text, ...favorites}.take(20).toList());
+        message('已保存到个人片段');
+      case '编辑设置':
+        await settings();
+      default:
+        doc.lines(op);
+    }
+  }
+
+  List<String> get favorites => (rdEffects.option('luaSnippets') as List? ?? [])
+      .whereType<String>()
+      .toList();
+  Future<void> settings() async {
+    await rdSheet<void>(
+        context: context,
+        builder: (ctx) => ListenableBuilder(
+            listenable: rdEffects,
+            builder: (_, __) => SafeArea(
+                    child: SingleChildScrollView(
+                        child: RdSection('编辑设置', [
+                  RdSlider(
+                      title: '字号',
+                      min: 11,
+                      max: 20,
+                      value: font,
+                      onChanged: (v) => rdEffects.set('codeFont', v.round())),
+                  for (final e in const {
+                    'codeWrap': '自动换行',
+                    'codePairs': '括号与引号配对',
+                    'codeIndent': '自动缩进',
+                    'codeHints': '代码提示'
+                  }.entries)
+                    RdSwitchTile(
+                        title: Text(e.value),
+                        value: rdEffects.enabled(e.key),
+                        onChanged: (v) => rdEffects.set(e.key, v)),
+                ])))));
+    refresh();
+  }
+
+  Future<void> search(bool jump) async {
+    String term = '', replacement = '';
+    String? hint;
+    await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(builder: (_, update) {
+              void run(String op) {
+                if (jump) {
+                  final n = int.tryParse(term);
+                  if (n == null || n < 1 || n > doc.text.split('\n').length) {
+                    update(() => hint = '行号超出范围');
+                    return;
+                  }
+                  doc.jump(n);
+                  Navigator.pop(ctx);
+                  return;
+                }
+                if (term.isEmpty) return;
+                if (op == '全部替换') {
+                  if (!doc.text.contains(term)) {
+                    update(() => hint = '没有匹配项');
+                    return;
+                  }
+                  if (!doc.insert(doc.text.replaceAll(term, replacement),
+                      start: 0, end: doc.text.length)) {
+                    update(() => hint = '超出长度限制');
+                    return;
+                  }
+                  Navigator.pop(ctx);
+                  return;
+                }
+                if (op == '替换' &&
+                    doc.selection.isValid &&
+                    doc.selection.textInside(doc.text) == term) {
+                  if (!doc.insert(replacement)) {
+                    update(() => hint = '超出长度限制');
+                    return;
+                  }
+                }
+                final previous = op == '上一个';
+                var pos = previous
+                    ? doc.text
+                        .substring(
+                            0,
+                            doc.selection.isValid
+                                ? doc.selection.start
+                                : doc.caret)
+                        .lastIndexOf(term)
+                    : doc.text.indexOf(term, doc.caret);
+                if (pos < 0)
+                  pos = previous
+                      ? doc.text.lastIndexOf(term)
+                      : doc.text.indexOf(term);
+                if (pos < 0) {
+                  update(() => hint = '没有匹配项');
+                  return;
+                }
+                doc.selection = TextSelection(
+                    baseOffset: pos, extentOffset: pos + term.length);
+                update(() => hint = '第 ' +
+                    doc.line.toString() +
+                    ' 行 · ' +
+                    doc.text.split('\n')[doc.line - 1]);
+              }
+
+              return AlertDialog(
+                  scrollable: true,
+                  title: Text(jump ? '跳转行' : '查找替换'),
+                  content: Column(mainAxisSize: MainAxisSize.min, children: [
+                    TextField(
+                        autofocus: true,
+                        keyboardType:
+                            jump ? TextInputType.number : TextInputType.text,
+                        decoration:
+                            InputDecoration(hintText: jump ? '行号' : '查找'),
+                        onChanged: (v) => term = v),
+                    if (!jump)
+                      TextField(
+                          decoration: const InputDecoration(hintText: '替换为'),
+                          onChanged: (v) => replacement = v),
+                    if (hint != null) Text(hint!, maxLines: 2)
+                  ]),
+                  actions: [
+                    for (final op
+                        in (jump ? ['跳转'] : ['上一个', '下一个', '替换', '全部替换']))
+                      TextButton(onPressed: () => run(op), child: Text(op)),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('完成'))
+                  ]);
+            }));
+    if (mounted) {
+      focus.requestFocus();
+      _revealCaret();
+    }
+  }
+
+  Future<void> reference({bool snippets = false}) async {
+    var filter = '全部', query = '';
+    final code = await rdSheet<String>(
+        context: context,
+        kind: RdSheetKind.editor,
+        builder: (ctx) => StatefulBuilder(builder: (_, update) {
+              final entries = [
+                if (snippets) ...[
+                  for (final s in favorites)
+                    LuaEntry('收藏', s.split('\n').first, '个人片段', s),
+                  const LuaEntry(
+                      '常用', '条件判断', '根据条件执行代码', 'if state == 1 then\n  \nend'),
+                  const LuaEntry('常用', '按压动画', '缩小后减速过渡',
+                      'transform(0, 0, 0.9, 0)\nanimate(160, 1)'),
+                  for (final action in widget.actions.asMap().entries)
+                    LuaEntry(
+                        '动作',
+                        action.value,
+                        '调用动作 ' + (action.key + 1).toString(),
+                        'action(' + (action.key + 1).toString() + ')'),
+                ],
+                ...luaReference
+              ];
+              final sections = entries.map((e) => e.section).toSet();
+              final visible = entries
+                  .where((e) =>
+                      (filter == '全部' || e.section == filter) &&
+                      (e.signature + e.description + e.example)
+                          .toLowerCase()
+                          .contains(query))
+                  .toList();
+              return Padding(
+                  padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+                  child: SafeArea(
+                      child: ListView(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text(snippets ? '插入代码片段' : '脚本接口',
+                                  style: RdStyle.panelTitle)),
+                          CloseButton(onPressed: () => Navigator.pop(ctx))
+                        ]),
+                        TextField(
+                            decoration: const InputDecoration(
+                                hintText: '搜索名称或用法',
+                                prefixIcon: Icon(Icons.search)),
+                            onChanged: (v) =>
+                                update(() => query = v.toLowerCase())),
+                        SizedBox(
+                            height: 52,
+                            child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  for (final s in ['全部', ...sections])
+                                    Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 6),
+                                        child: RdMultiSelect(
+                                            label: Text(s),
+                                            selected: filter == s,
+                                            onSelected: (_) =>
+                                                update(() => filter = s)))
+                                ])),
+                        if (visible.isEmpty) const Center(child: Text('没有匹配项')),
+                        for (final section in sections)
+                          if (visible.any((e) => e.section == section))
+                            RdSection(section, [
+                              for (final e
+                                  in visible.where((e) => e.section == section))
+                                RdExpandable((section, e.signature, e.example),
+                                    title: Text(e.signature,
+                                        style: const TextStyle(
+                                            fontFamily: 'monospace',
+                                            fontSize: 13),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis),
+                                    subtitle: Text(e.description),
+                                    children: [
+                                      Padding(
+                                          padding: const EdgeInsets.all(10),
+                                          child: SelectableText(e.example,
+                                              style: const TextStyle(
+                                                  fontFamily: 'monospace',
+                                                  fontSize: 13))),
+                                      Wrap(children: [
+                                        if (section == '收藏')
+                                          TextButton(
+                                              onPressed: () => update(() {
+                                                    rdEffects.set(
+                                                        'luaSnippets',
+                                                        favorites
+                                                          ..remove(e.example));
+                                                    if (favorites.isEmpty)
+                                                      filter = '全部';
+                                                  }),
+                                              child: const Text('移除')),
+                                        TextButton(
+                                            onPressed: () => Clipboard.setData(
+                                                ClipboardData(text: e.example)),
+                                            child: const Text('复制')),
+                                        TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, e.example),
+                                            child: const Text('插入'))
+                                      ])
+                                    ])
+                            ])
+                      ])));
+            }));
+    if (!mounted || code == null) return;
+    final spaces = RegExp(r'^\s*')
+        .firstMatch(doc.text.substring(0, doc.caret).split('\n').last)![0]!;
+    final text = code.replaceAll('\n', '\n' + spaces);
+    insert(text,
+        cursor: text.endsWith('\n' + spaces + 'end')
+            ? text.lastIndexOf('\n')
+            : null);
+  }
+}
