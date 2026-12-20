@@ -70,6 +70,33 @@ void main() {
     data['layout']['keys'] = [];
     reject();
   });
+  test('import rejects unknown Lua program, indicator and step fields', () {
+    final program = {
+      'variable': 'shared',
+      'indicator': {'value': 1, 'color': 0xff255743},
+      'steps': [
+        {'command': 'left', 'event': 'tap', 'delay': 0}
+      ]
+    };
+    bool valid(Map value) =>
+        validProgram(value, ControlPadSettings.validCommand);
+    expect(valid(program), isTrue);
+    expect(valid({...program, 'future': true}), isFalse);
+    expect(
+        valid({
+          ...program,
+          'indicator': {...program['indicator'] as Map, 'future': true}
+        }),
+        isFalse);
+    expect(
+        valid({
+          ...program,
+          'steps': [
+            {...(program['steps'] as List).single as Map, 'future': true}
+          ]
+        }),
+        isFalse);
+  });
   test('a shared variable survives export, but its live value does not', () {
     final program = {
       'variable': '编辑',

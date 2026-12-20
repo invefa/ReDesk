@@ -33,6 +33,8 @@ bool validProgram(dynamic data, bool Function(String) allowed) {
   final indicator = data['indicator'];
   if (indicator != null) {
     if (indicator is! Map ||
+        indicator.keys.any(
+            (key) => !const {'value', 'icon', 'color', 'hide'}.contains(key)) ||
         indicator['value'] is! int ||
         indicator['value'] < 0 ||
         indicator['value'] > 9 ||
@@ -58,6 +60,13 @@ bool validProgram(dynamic data, bool Function(String) allowed) {
   if (steps.length > 16 || (steps.isEmpty && code == null)) return false;
   for (final step in steps) {
     if (step is! Map ||
+        step.keys.any((key) => !const {
+              'command',
+              'event',
+              'delay',
+              'when',
+              'set'
+            }.contains(key)) ||
         step['command'] is! String ||
         (!stateActions.containsKey(step['command']) &&
             !allowed(step['command'])) ||
