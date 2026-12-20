@@ -1649,6 +1649,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('automatic arrangement stores landscape positions separately',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 390);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await pad.saveLayout(ControlLayout(keys: [
+      ControlKey(0, 'left', portrait: const Offset(.2, .3)),
+      ControlKey(1, 'right', portrait: const Offset(.7, .6))
+    ]));
+    await pad.setLocked(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: pad),
+      Builder(
+          builder: (context) => TextButton(
+              onPressed: () => showSessionControls(context, null),
+              child: const Text('open')))
+    ]))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    pad.editBounds.addAll({
+      0: const Rect.fromLTWH(20, 120, 40, 40),
+      1: const Rect.fromLTWH(80, 120, 40, 40)
+    });
+    await tester.tap(find.text('组件'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自动排列'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('顶部横排'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(pad.layout.key(0).landscape!.dy, 0);
+    expect(pad.layout.key(1).landscape!.dy, 0);
+    expect(pad.layout.key(0).portrait, const Offset(.2, .3));
+    expect(pad.layout.key(1).portrait, const Offset(.7, .6));
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
