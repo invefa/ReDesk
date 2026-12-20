@@ -419,6 +419,16 @@ Future<bool> _allowMovement(BuildContext context, String? conflict) async {
       false;
 }
 
+String _movementHelp(String action, Map<String, dynamic> style) {
+  final conflict = movementConflict(action, style);
+  if (conflict == null) return '可在远控画面中拖动调整位置。';
+  if (action == 'stack' || action == 'fan' || action == 'ring')
+    return '默认固定位置，避免与$conflict冲突。长按后可从编辑模式调整位置。';
+  if (action == 'wheel' || action == 'slider' || action == 'touchArea')
+    return '拖动用于$conflict；默认固定位置，避免误触。长按后可从编辑模式调整位置。';
+  return '默认固定位置，避免与$conflict冲突。长按后可从编辑模式调整位置。';
+}
+
 Future<void> editControlKey(
     BuildContext context, ControlPadSettings pad, int? slot,
     {String? initial, int? panelId}) async {
@@ -817,10 +827,17 @@ Future<void> editControlKey(
                                 : null;
                             final current = style[e.key]?.toString() ??
                                 (conflict == null ? 'auto' : 'false');
+                            final subtitle = e.key == 'movable'
+                                ? (current == 'true'
+                                    ? '可在远控画面中直接拖动此组件。'
+                                    : _movementHelp(command, style))
+                                : conflict != null && current == 'false'
+                                    ? '跟随默认自由移动时会干扰$conflict'
+                                    : null;
                             return ListTile(
                                 title: Text(e.value),
-                                subtitle: conflict != null && current == 'false'
-                                    ? Text('避免干扰' + conflict,
+                                subtitle: subtitle != null
+                                    ? Text(subtitle,
                                         style:
                                             Theme.of(row).textTheme.bodySmall)
                                     : null,

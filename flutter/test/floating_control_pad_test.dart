@@ -354,6 +354,7 @@ void main() {
 
     await tap('edit');
     await tap('自由移动');
+    expect(find.textContaining('长按后可从编辑模式调整位置。'), findsOneWidget);
     await tap('开启');
     expect(find.text('允许自由移动？'), findsOneWidget);
     await tap('取消');
