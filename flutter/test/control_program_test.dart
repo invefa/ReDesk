@@ -112,8 +112,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(log, ['left']);
     await secondary.moveBy(const Offset(16, 0));
+    await secondary.moveBy(const Offset(8, 0));
     await tester.pump();
-    expect(log, ['left', 'right']);
+    expect(log, ['left', 'right', 'right']);
     await secondary.up();
     await primary.up();
     await tester.pump();
