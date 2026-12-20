@@ -343,6 +343,41 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
+  final _holdPositions = <int, Offset>{};
+
+  Widget _groupMovement(ControlPanel panel, Widget child,
+      GestureDragUpdateCallback update, VoidCallback finish) {
+    void cancel() {
+      _holdPositions.remove(panel.id);
+      if (_drag.containsKey(panel.id)) _endGroup(panel.id);
+    }
+
+    if (!_settings.locked || !_settings.inheritsHold(panel.axis, panel.style)) {
+      return GestureDetector(
+          onPanUpdate: update,
+          onPanCancel: cancel,
+          onPanEnd: (_) => finish(),
+          child: child);
+    }
+    return ControlHold(
+        delay: _settings.holdDelay,
+        onLongPressStart: (d) => _holdPositions[panel.id] = d.globalPosition,
+        onLongPressMoveUpdate: (d) {
+          final previous = _holdPositions[panel.id];
+          if (previous == null) return;
+          _holdPositions[panel.id] = d.globalPosition;
+          update(DragUpdateDetails(
+              globalPosition: d.globalPosition,
+              delta: d.globalPosition - previous));
+        },
+        onLongPressCancel: cancel,
+        onLongPressEnd: (_) {
+          _holdPositions.remove(panel.id);
+          if (_drag.containsKey(panel.id)) finish();
+        },
+        child: child);
+  }
+
   void _endGroup(int id) {
     if (!mounted) return;
     setState(() {
@@ -384,6 +419,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   };
 
   void _releaseAll() {
+    _holdPositions.clear();
     for (final timer in [..._pendingTaps.values, ..._holds.values]) {
       timer.cancel();
     }
@@ -910,7 +946,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           style['movable'] ?? (conflict == null && _settings.defaultMovable);
       final face =
           Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
-      if (movesOnHold(style) || !movable) return face;
+      if (movesOnHold(style) ||
+          !movable ||
+          _settings.inheritsHold(_settings.commandAt(slot), style)) return face;
       if (conflict == null) {
         return GestureDetector(
             onPanUpdate: (d) => _move(slot, viewport, d),
@@ -1473,23 +1511,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   (pages == 1 &&
                       style['slide'] == false &&
                       _settings.defaultMovable))))
-        handle = GestureDetector(
-            onPanUpdate: (d) =>
-                _moveGroup(group.id, point, d, limit, group.snap),
-            onPanCancel: () => setState(() {
-                  _drag.remove(group.id);
-                  _clearGuides();
-                }),
-            onPanEnd: (_) {
-              final dest = limit(_groupDrop(group.id, point));
-              _endGroup(group.id);
-              _settings.position(
-                  group.id,
-                  _wide,
-                  Offset(available.dx == 0 ? 0 : dest.dx / available.dx,
-                      available.dy == 0 ? 0 : dest.dy / available.dy));
-            },
-            child: handle);
+        handle = _groupMovement(group, handle,
+            (d) => _moveGroup(group.id, point, d, limit, group.snap), () {
+          final dest = limit(_groupDrop(group.id, point));
+          _endGroup(group.id);
+          _settings.position(
+              group.id,
+              _wide,
+              Offset(available.dx == 0 ? 0 : dest.dx / available.dx,
+                  available.dy == 0 ? 0 : dest.dy / available.dy));
+        });
       children.add(AnimatedPositioned.fromRect(
           key: ValueKey('handle-' + group.id.toString()),
           duration: _drag.containsKey(group.id) || _selectingGroup == group.id
@@ -1837,27 +1868,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                               ]
                             ]))))));
     if (movable)
-      body = GestureDetector(
-          onPanUpdate: (e) =>
-              _moveGroup(panel.id, dragOrigin, e, limit, panel.snap),
-          onPanCancel: () => setState(() {
-                _drag.remove(panel.id);
-                _clearGuides();
-              }),
-          onPanEnd: (_) {
-            final current = limit(_groupDrop(panel.id, dragOrigin));
-            final range = bar ? handleExtent : extent;
-            final handle = current + shift;
-            final dest = Offset(
-                handle.dx.clamp(0.0, range.dx), handle.dy.clamp(0.0, range.dy));
-            _endGroup(panel.id);
-            _settings.position(
-                panel.id,
-                _wide,
-                Offset(range.dx == 0 ? 0 : dest.dx / range.dx,
-                    range.dy == 0 ? 0 : dest.dy / range.dy));
-          },
-          child: body);
+      body = _groupMovement(panel, body,
+          (e) => _moveGroup(panel.id, dragOrigin, e, limit, panel.snap), () {
+        final current = limit(_groupDrop(panel.id, dragOrigin));
+        final range = bar ? handleExtent : extent;
+        final handle = current + shift;
+        final dest = Offset(
+            handle.dx.clamp(0.0, range.dx), handle.dy.clamp(0.0, range.dy));
+        _endGroup(panel.id);
+        _settings.position(
+            panel.id,
+            _wide,
+            Offset(range.dx == 0 ? 0 : dest.dx / range.dx,
+                range.dy == 0 ? 0 : dest.dy / range.dy));
+      });
     if (expanded &&
         _settings.locked &&
         (panel.dismiss || _parents.containsValue(panel.id))) {
@@ -2098,7 +2122,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       return;
     }
     final style = _settings.styleFor(slot);
-    if (movesOnHold(style)) {
+    if (movesOnHold(style) ||
+        _settings.inheritsHold(_settings.commandAt(slot), style)) {
       if (!extra && _viewport != null) {
         _move(
             slot,
@@ -2227,7 +2252,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final sustained = _settings.appearance['holdFeedback'] != false &&
         _sustained.any((id) => _pressed[id] == slot);
     final active = pressed || (action.command == 'dragLock' && _dragLocked);
-    final style = _settings.styleFor(slot);
+    final originalStyle = _settings.styleFor(slot);
+    final style = !grouped && _settings.inheritsHold(command, originalStyle)
+        ? {...originalStyle, 'hold': moveControl}
+        : originalStyle;
     final icon = padIcons[indicator?['icon'] ?? style['icon']];
     final label = style['label'];
     final content = Container(

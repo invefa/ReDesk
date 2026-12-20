@@ -38,6 +38,7 @@ bool standaloneControl(String command) =>
     isTrack(command) || command == 'touchArea';
 
 const moveControl = 'moveControl';
+const movementModes = {'Y': '直接拖动', 'hold': '长按移动', 'N': '仅编辑时移动'};
 const holdCompanions = ['drag', 'secondDrag', 'release'];
 
 bool movesOnHold(Map<String, dynamic> style) =>
@@ -45,7 +46,7 @@ bool movesOnHold(Map<String, dynamic> style) =>
 
 String? movementConflict(String action, Map<String, dynamic> style) {
   if (style.containsKey('program')) return '自定义行为';
-  if (const ['hold', 'drag', 'secondDrag'].any(style.containsKey))
+  if (style.containsKey('hold') || holdCompanions.any(style.containsKey))
     return '长按手势';
   if (action == 'touchArea') return '触控区移动指针';
   if (action == 'slider') return '拖动滑轨';
@@ -873,15 +874,24 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   int defaultOpacity = 100;
-  bool defaultMovable = true;
+  String defaultMovement = 'Y';
+  bool get defaultMovable => defaultMovement != 'N';
+
+  bool inheritsHold(String action, Map<String, dynamic> style) =>
+      defaultMovement == 'hold' &&
+      !style.containsKey('movable') &&
+      movementConflict(action, style) == null;
   Future<void> setDefaultOpacity(int value) {
     final next = value.clamp(10, 100);
     return _apply(
         'pad-default-opacity', next.toString(), () => defaultOpacity = next);
   }
 
-  Future<void> setDefaultMovable(bool value) => _apply(
-      'pad-default-movable', value ? 'Y' : 'N', () => defaultMovable = value);
+  Future<void> setDefaultMovement(String value) {
+    if (!movementModes.containsKey(value)) throw ArgumentError.value(value);
+    return _apply('pad-default-movable', value, () => defaultMovement = value);
+  }
+
   bool flag(int id, String name, bool fallback) {
     final value = styleFor(id)[name];
     return value is bool ? value : fallback;
@@ -1107,7 +1117,8 @@ class ControlPadSettings extends ChangeNotifier {
     }
     defaultOpacity =
         (int.tryParse(read('pad-default-opacity')) ?? 100).clamp(10, 100);
-    defaultMovable = read('pad-default-movable') != 'N';
+    final movement = read('pad-default-movable');
+    defaultMovement = movementModes.containsKey(movement) ? movement : 'Y';
     buttonSize = (int.tryParse(read('pad-button-size')) ?? defaultButtonSize)
         .clamp(minButtonSize, maxButtonSize);
     keyboardMargin = (int.tryParse(read('keyboard-margin')) ?? 12).clamp(0, 80);
@@ -1160,7 +1171,7 @@ class ControlPadSettings extends ChangeNotifier {
       position(slot, landscape, Offset(x.clamp(0, 1), y.clamp(0, 1)));
   Future<void> restoreDefaults() async {
     await setDefaultOpacity(100);
-    await setDefaultMovable(true);
+    await setDefaultMovement('Y');
     await _apply('pad-appearance', '{}', () => appearance = {});
     await setButtonSize(defaultButtonSize);
     await setKeyboardMargin(12);

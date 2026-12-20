@@ -130,6 +130,28 @@ void main() {
     expect(pad.layout.panels.single.name, '工具栏');
   });
 
+  test('movement default survives reload and yields to explicit gestures',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.setDefaultMovement('hold');
+    pad.load();
+    expect(pad.inheritsHold('Ctrl+C', {}), isTrue);
+    expect(pad.inheritsHold('Ctrl+C', {'movable': false}), isFalse);
+    expect(pad.inheritsHold('Ctrl+C', {'movable': true}), isFalse);
+    expect(pad.inheritsHold('Ctrl+C', {'release': 'Esc'}), isFalse);
+    expect(pad.inheritsHold('left', {}), isFalse);
+    expect(pad.inheritsHold('stack', {}), isFalse);
+    expect(pad.inheritsHold('horizontal', {}), isTrue);
+    for (final value in ['Y', 'N']) {
+      await pad.setDefaultMovement(value);
+      pad.load();
+      expect(pad.defaultMovable, value == 'Y');
+    }
+  });
+
   test('per-key overrides inherit unrelated defaults independently', () async {
     final store = _Store();
     final pad = ControlPadSettings()

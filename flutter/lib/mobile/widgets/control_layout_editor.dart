@@ -206,6 +206,7 @@ Future<void> _editGroup(
 
 ControlPadSettings _groupDraft(ControlPadSettings pad) => ControlPadSettings()
   ..layout = pad.layout.copy()
+  ..defaultMovement = pad.defaultMovement
   ..buttonSize = pad.buttonSize
   ..defaultOpacity = pad.defaultOpacity
   ..appearance = {...pad.appearance};
@@ -889,10 +890,8 @@ Future<void> _layoutEditor(
                                 const ListTile(
                                     title: Text('边框'),
                                     trailing: RdFrameChoice('pad')),
-                                RdSwitchTile(
-                                    title: const Text('自由移动'),
-                                    value: pad.defaultMovable,
-                                    onChanged: pad.setDefaultMovable)
+                                choice('默认移动方式', pad.defaultMovement,
+                                    movementModes, pad.setDefaultMovement)
                               ]),
                               RdSection('指针经过', [
                                 choice(

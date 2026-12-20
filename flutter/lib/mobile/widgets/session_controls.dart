@@ -484,7 +484,7 @@ Future<void> editControlKey(
     ..layout = next
     ..buttonSize = pad.buttonSize
     ..defaultOpacity = pad.defaultOpacity
-    ..defaultMovable = pad.defaultMovable;
+    ..defaultMovement = pad.defaultMovement;
   final result = await rdSheet<bool>(
       kind: RdSheetKind.editor,
       context: context,
@@ -882,7 +882,11 @@ Future<void> editControlKey(
                             final subtitle = e.key == 'movable'
                                 ? (current == 'true'
                                     ? '可在远控画面中直接拖动此组件。'
-                                    : _movementHelp(command, style))
+                                    : current == 'auto'
+                                        ? movementModes[pad.defaultMovement]
+                                        : conflict == null
+                                            ? '仅在编辑布局时移动。'
+                                            : _movementHelp(command, style))
                                 : conflict != null && current == 'false'
                                     ? '跟随默认自由移动时会干扰$conflict'
                                     : null;

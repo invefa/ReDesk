@@ -390,6 +390,38 @@ void main() {
     expect(tester.getCenter(find.byIcon(Icons.widgets_outlined)), handle);
   });
 
+  testWidgets(
+      'inherited long press moves a collapsed toolbar by incremental deltas',
+      (tester) async {
+    final pad = ControlPadSettings()..defaultMovement = 'hold';
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..visible = false
+      ..snap = false
+      ..landscape = const Offset(.5, .5)
+      ..style = {};
+    await pad.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad(ffi: _Ffi(), settings: pad)]))));
+    await tester.pumpAndSettle();
+    final ball = find.byIcon(Icons.widgets_outlined);
+    final start = tester.getCenter(ball);
+    await tester.drag(ball, const Offset(70, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(ball), start);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 3; i++) {
+      await gesture.moveBy(const Offset(25, 0));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(ball).dx - start.dx, closeTo(75, 2));
+  });
+
   testWidgets('corner fan supports paging, folding and restoring the edge',
       (tester) async {
     final pad = ControlPadSettings();
