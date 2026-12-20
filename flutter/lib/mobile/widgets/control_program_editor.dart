@@ -191,7 +191,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                 });
             final inset = MediaQuery.viewInsetsOf(ctx).bottom;
             return Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, inset),
+                padding: EdgeInsets.fromLTRB(4, 0, 4, inset),
                 child: SafeArea(
                     top: false,
                     child: LayoutBuilder(
@@ -212,269 +212,360 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                     child: const Text('完成'))
                               ]),
                               Expanded(
-                                  child: ListView(children: [
-                                ExpansionTile(
-                                  tilePadding: EdgeInsets.zero,
-                                  title: const Text('状态联动'),
-                                  subtitle: Text(program['variable'] == null
-                                      ? '仅此按键'
-                                      : '共享 · ' + program['variable']),
-                                  children: [
-                                    RdInput(
-                                        key: ValueKey(nameRevision),
-                                        initialValue: variableName,
-                                        hint: '共享变量名，留空则独立',
-                                        maxLength: 32,
-                                        onChanged: setName),
-                                    if (names.isNotEmpty)
-                                      Wrap(spacing: 6, children: [
-                                        for (final name in names)
-                                          ActionChip(
-                                              label: Text(name),
-                                              onPressed: () {
-                                                nameRevision++;
-                                                setName(name);
-                                              })
-                                      ]),
-                                    const Text(
-                                        '同名按键共享当前会话的状态，初始值为 0。可在更换动作时选择「切换状态 0 / 1」。'),
-                                    RdSwitchTile(
-                                        title: const Text('根据状态改变外观'),
-                                        value: indicator != null,
-                                        onChanged: (v) => change(() {
-                                              if (v) {
-                                                program['indicator'] = {
-                                                  'value': 1,
-                                                  'color': 0xff255743
-                                                };
-                                              } else {
-                                                program.remove('indicator');
-                                              }
-                                            })),
-                                    if (indicator != null) ...[
-                                      ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: const Text('生效状态'),
-                                          trailing: RdSelect(
-                                              value:
-                                                  indicator['value'].toString(),
-                                              options: {
-                                                for (int n = 0; n < 10; n++)
-                                                  '$n': '状态 $n'
-                                              },
-                                              onChanged: (v) => change(() =>
-                                                  indicator['value'] =
-                                                      int.parse(v)))),
-                                      ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: const Text('底色'),
-                                          trailing: RdSelect(
-                                              value: indicator['color']
-                                                      ?.toString() ??
-                                                  '',
-                                              options: {
-                                                '': '原样',
-                                                for (final e in const {
-                                                  0xff255743: '松绿',
-                                                  0xff305885: '蓝色',
-                                                  0xff95571c: '琥珀',
-                                                  0xff923f4a: '暗红'
-                                                }.entries)
-                                                  e.key.toString(): e.value
-                                              },
-                                              onChanged: (v) => change(() =>
-                                                  indicator['color'] =
-                                                      int.tryParse(v)))),
-                                      ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: const Text('图标'),
-                                          trailing: RdSelect(
-                                              value: indicator['icon'] ?? '',
-                                              icons: padIcons,
-                                              options: {
-                                                '': '原样',
-                                                for (final name
-                                                    in padIcons.keys)
-                                                  name: name
-                                              },
-                                              onChanged: (v) => change(() =>
-                                                  indicator['icon'] =
-                                                      v.isEmpty ? null : v))),
-                                      if (program['variable'] != null &&
-                                          preview.layout.owner(id) == null)
-                                        RdSwitchTile(
-                                            title: const Text('其他状态下隐藏'),
-                                            value: indicator['hide'] == true,
-                                            onChanged: (v) => change(
-                                                () => indicator['hide'] = v)),
-                                    ]
-                                  ],
-                                ),
-                                RdSwitchTile(
-                                    title: const Text('使用 Lua 脚本'),
-                                    value: lua,
-                                    onChanged: (v) => change(() {
-                                          if (v) {
-                                            program['events'] = events.toList();
-                                            program['lua'] = code;
-                                          } else {
-                                            program.remove('events');
-                                            program.remove('lua');
-                                          }
-                                        })),
-                                if (lua) ...[
-                                  Builder(
-                                      builder: (anchor) => ListTile(
-                                          title: const Text('载入脚本示例'),
-                                          trailing:
-                                              const Icon(Icons.expand_more),
-                                          onTap: () async {
-                                            final sample =
-                                                await rdAnchoredChoice(anchor, {
-                                              if (steps.isNotEmpty)
-                                                'tap': '点击切换状态并执行动作 1',
-                                              'move': '拖动定位光点',
-                                              'hold': '长按缩小，松开复原'
-                                            });
-                                            if (sample == null || !ctx.mounted)
-                                              return;
-                                            if (code.isNotEmpty &&
-                                                code != _sampleScript &&
-                                                !await _confirmLayout(
-                                                    ctx,
-                                                    '替换当前脚本？',
-                                                    '示例将替换脚本内容和触发手势，保留动作列表。'))
-                                              return;
-                                            if (!ctx.mounted) return;
-                                            change(() {
-                                              events
-                                                ..clear()
-                                                ..add(sample);
-                                              if (sample == 'hold')
-                                                events.add('release');
-                                              code = switch (sample) {
-                                                'move' =>
-                                                  'circle(x, y, 0.09, 0xff65daab)',
-                                                'hold' =>
-                                                  '''if event == "hold" then
+                                  child: _ControlPreview(
+                                      height: 76,
+                                      caption: trace,
+                                      fields: ListView(children: [
+                                        RdSection(
+                                            '',
+                                            [
+                                              ExpansionTile(
+                                                tilePadding: EdgeInsets.zero,
+                                                title: const Text('状态联动'),
+                                                subtitle: Text(
+                                                    program['variable'] == null
+                                                        ? '仅此按键'
+                                                        : '共享 · ' +
+                                                            program[
+                                                                'variable']),
+                                                children: [
+                                                  RdInput(
+                                                      key: ValueKey(
+                                                          nameRevision),
+                                                      initialValue:
+                                                          variableName,
+                                                      hint: '共享变量名，留空则独立',
+                                                      maxLength: 32,
+                                                      onChanged: setName),
+                                                  if (names.isNotEmpty)
+                                                    Wrap(spacing: 6, children: [
+                                                      for (final name in names)
+                                                        ActionChip(
+                                                            label: Text(name),
+                                                            onPressed: () {
+                                                              nameRevision++;
+                                                              setName(name);
+                                                            })
+                                                    ]),
+                                                  const Text(
+                                                      '同名按键共享当前会话的状态，初始值为 0。可在更换动作时选择「切换状态 0 / 1」。'),
+                                                  RdSwitchTile(
+                                                      title: const Text(
+                                                          '根据状态改变外观'),
+                                                      value: indicator != null,
+                                                      onChanged: (v) =>
+                                                          change(() {
+                                                            if (v) {
+                                                              program[
+                                                                  'indicator'] = {
+                                                                'value': 1,
+                                                                'color':
+                                                                    0xff255743
+                                                              };
+                                                            } else {
+                                                              program.remove(
+                                                                  'indicator');
+                                                            }
+                                                          })),
+                                                  if (indicator != null) ...[
+                                                    ListTile(
+                                                        contentPadding:
+                                                            EdgeInsets.zero,
+                                                        title:
+                                                            const Text('生效状态'),
+                                                        trailing: RdSelect(
+                                                            value: indicator[
+                                                                    'value']
+                                                                .toString(),
+                                                            options: {
+                                                              for (int n = 0;
+                                                                  n < 10;
+                                                                  n++)
+                                                                '$n': '状态 $n'
+                                                            },
+                                                            onChanged: (v) => change(
+                                                                () => indicator[
+                                                                        'value'] =
+                                                                    int.parse(
+                                                                        v)))),
+                                                    ListTile(
+                                                        contentPadding:
+                                                            EdgeInsets.zero,
+                                                        title: const Text('底色'),
+                                                        trailing: RdSelect(
+                                                            value: indicator[
+                                                                        'color']
+                                                                    ?.toString() ??
+                                                                '',
+                                                            options: {
+                                                              '': '原样',
+                                                              for (final e
+                                                                  in const {
+                                                                0xff255743:
+                                                                    '松绿',
+                                                                0xff305885:
+                                                                    '蓝色',
+                                                                0xff95571c:
+                                                                    '琥珀',
+                                                                0xff923f4a: '暗红'
+                                                              }.entries)
+                                                                e.key.toString():
+                                                                    e.value
+                                                            },
+                                                            onChanged: (v) => change(
+                                                                () => indicator[
+                                                                        'color'] =
+                                                                    int.tryParse(
+                                                                        v)))),
+                                                    ListTile(
+                                                        contentPadding:
+                                                            EdgeInsets.zero,
+                                                        title: const Text('图标'),
+                                                        trailing: RdSelect(
+                                                            value: indicator[
+                                                                    'icon'] ??
+                                                                '',
+                                                            icons: padIcons,
+                                                            options: {
+                                                              '': '原样',
+                                                              for (final name
+                                                                  in padIcons
+                                                                      .keys)
+                                                                name: name
+                                                            },
+                                                            onChanged: (v) => change(
+                                                                () => indicator[
+                                                                    'icon'] = v
+                                                                        .isEmpty
+                                                                    ? null
+                                                                    : v))),
+                                                    if (program[
+                                                                'variable'] !=
+                                                            null &&
+                                                        preview.layout
+                                                                .owner(id) ==
+                                                            null)
+                                                      RdSwitchTile(
+                                                          title: const Text(
+                                                              '其他状态下隐藏'),
+                                                          value: indicator[
+                                                                  'hide'] ==
+                                                              true,
+                                                          onChanged: (v) => change(
+                                                              () => indicator[
+                                                                  'hide'] = v)),
+                                                  ]
+                                                ],
+                                              ),
+                                              RdSwitchTile(
+                                                  title:
+                                                      const Text('使用 Lua 脚本'),
+                                                  value: lua,
+                                                  onChanged: (v) => change(() {
+                                                        if (v) {
+                                                          program['events'] =
+                                                              events.toList();
+                                                          program['lua'] = code;
+                                                        } else {
+                                                          program
+                                                              .remove('events');
+                                                          program.remove('lua');
+                                                        }
+                                                      })),
+                                              if (lua) ...[
+                                                Builder(
+                                                    builder: (anchor) =>
+                                                        ListTile(
+                                                            title: const Text(
+                                                                '载入脚本示例'),
+                                                            trailing:
+                                                                const Icon(Icons
+                                                                    .expand_more),
+                                                            onTap: () async {
+                                                              final sample =
+                                                                  await rdAnchoredChoice(
+                                                                      anchor, {
+                                                                if (steps
+                                                                    .isNotEmpty)
+                                                                  'tap':
+                                                                      '点击切换状态并执行动作 1',
+                                                                'move':
+                                                                    '拖动定位光点',
+                                                                'hold':
+                                                                    '长按缩小，松开复原'
+                                                              });
+                                                              if (sample ==
+                                                                      null ||
+                                                                  !ctx.mounted)
+                                                                return;
+                                                              if (code.isNotEmpty &&
+                                                                  code !=
+                                                                      _sampleScript &&
+                                                                  !await _confirmLayout(
+                                                                      ctx,
+                                                                      '替换当前脚本？',
+                                                                      '示例将替换脚本内容和触发手势，保留动作列表。'))
+                                                                return;
+                                                              if (!ctx.mounted)
+                                                                return;
+                                                              change(() {
+                                                                events
+                                                                  ..clear()
+                                                                  ..add(sample);
+                                                                if (sample ==
+                                                                    'hold')
+                                                                  events.add(
+                                                                      'release');
+                                                                code = switch (
+                                                                    sample) {
+                                                                  'move' =>
+                                                                    'circle(x, y, 0.09, 0xff65daab)',
+                                                                  'hold' =>
+                                                                    '''if event == "hold" then
   transform(0, 0, 0.80, 0)
 else
   transform(0, 0, 1, 0)
 end
 animate(140, 1)''',
-                                                _ => _sampleScript
-                                              };
-                                              program['events'] =
-                                                  events.toList();
-                                              program['lua'] = code;
-                                              codeRevision++;
-                                            });
-                                          })),
-                                  Wrap(spacing: 6, children: [
-                                    for (final event in controlEvents.entries)
-                                      FilterChip(
-                                          label: Text(event.value),
-                                          selected: events.contains(event.key),
-                                          onSelected: (v) => change(() {
-                                                if (v) {
-                                                  events.add(event.key);
-                                                } else if (events.length > 1) {
-                                                  events.remove(event.key);
-                                                }
-                                                program['events'] =
-                                                    events.toList();
-                                              }))
-                                  ]),
-                                  RdInput(
-                                      key: ValueKey('lua-$codeRevision'),
-                                      initialValue: code,
-                                      maxLines: 8,
-                                      maxLength: 8192,
-                                      type: TextInputType.multiline,
-                                      onChanged: (v) => change(() {
-                                            code = v;
-                                            program['lua'] = v;
-                                          })),
-                                  const ExpansionTile(
-                                      title: Text('脚本接口'),
-                                      children: [
-                                        SelectableText(
-                                            'event 为 tap、double、hold、move、secondDrag 或 release。secondDrag 在主指长按后由另一指移动触发。x、y 是 0 到 1 的相对位置。state 初值为 0，remember(n) 保存新值。\naction(n) 调用下方第 n 项，编号从 1 开始。调整顺序后请核对编号。\ncircle(x,y,r,ARGB) · rect(x,y,w,h,圆角,ARGB)\ntransform(x,y,缩放,弧度) · animate(毫秒,曲线)\n曲线 0 线性、1 减速、2 缓入缓出。')
-                                      ])
-                                ] else
-                                  const Text('初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),
-                                if (lua)
-                                  ReorderableListView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      buildDefaultDragHandles: false,
-                                      itemCount: steps.length,
-                                      onReorder: (from, to) => change(() {
-                                            if (to > from) to--;
-                                            moveStep(from, to);
-                                          }),
-                                      itemBuilder: (_, i) => Row(
-                                              key: ObjectKey(steps[i]),
-                                              children: [
-                                                Expanded(child: stepRow(i)),
-                                                ReorderableDragStartListener(
-                                                    index: i,
-                                                    child: const Padding(
-                                                        padding:
-                                                            EdgeInsets.all(8),
-                                                        child: Icon(
-                                                            Icons.drag_handle,
-                                                            size: 20)))
-                                              ]))
-                                else
-                                  for (int i = 0; i < steps.length; i++)
-                                    stepRow(i),
-                                if (steps.length < 16)
-                                  TextButton.icon(
-                                      onPressed: () => pick(),
-                                      icon: const Icon(Icons.add),
-                                      label: const Text('添加动作')),
-                                if (current != null)
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(
-                                          ctx, <String, dynamic>{}),
-                                      child: const Text('恢复普通手势')),
-                                if (inset > 0 || space.maxHeight < 200)
-                                  Text(trace),
-                              ])),
-                              if (inset == 0 && space.maxHeight >= 200) ...[
-                                const Divider(),
-                                SizedBox(
-                                    height: 76,
-                                    child: Center(
-                                        child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: ControlSurface(
-                                                key: ValueKey(revision),
-                                                program: program,
-                                                variable: trial,
-                                                delay: preview.holdDelay,
-                                                trace: (s) =>
-                                                    update(() => trace = s),
-                                                child: ValueListenableBuilder<
-                                                        double>(
-                                                    valueListenable: trial,
-                                                    builder: (_, value, __) =>
-                                                        FloatingControlPad.preview(
-                                                            settings: preview,
-                                                            previewSlot: id,
-                                                            previewIndicator:
-                                                                indicator?['value'] ==
-                                                                        value
-                                                                    ? indicator
-                                                                    : null)))))),
-                                Text(trace,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(ctx).textTheme.bodySmall),
-                                const SizedBox(height: 8)
-                              ]
+                                                                  _ =>
+                                                                    _sampleScript
+                                                                };
+                                                                program['events'] =
+                                                                    events
+                                                                        .toList();
+                                                                program['lua'] =
+                                                                    code;
+                                                                codeRevision++;
+                                                              });
+                                                            })),
+                                                Wrap(spacing: 6, children: [
+                                                  for (final event
+                                                      in controlEvents.entries)
+                                                    FilterChip(
+                                                        label:
+                                                            Text(event.value),
+                                                        selected:
+                                                            events.contains(
+                                                                event.key),
+                                                        onSelected: (v) =>
+                                                            change(() {
+                                                              if (v) {
+                                                                events.add(
+                                                                    event.key);
+                                                              } else if (events
+                                                                      .length >
+                                                                  1) {
+                                                                events.remove(
+                                                                    event.key);
+                                                              }
+                                                              program['events'] =
+                                                                  events
+                                                                      .toList();
+                                                            }))
+                                                ]),
+                                                RdInput(
+                                                    key: ValueKey(
+                                                        'lua-$codeRevision'),
+                                                    initialValue: code,
+                                                    maxLines: 8,
+                                                    maxLength: 8192,
+                                                    type:
+                                                        TextInputType.multiline,
+                                                    onChanged: (v) =>
+                                                        change(() {
+                                                          code = v;
+                                                          program['lua'] = v;
+                                                        })),
+                                                const ExpansionTile(
+                                                    title: Text('脚本接口'),
+                                                    children: [
+                                                      SelectableText(
+                                                          'event 为 tap、double、hold、move、secondDrag 或 release。secondDrag 在主指长按后由另一指移动触发。x、y 是 0 到 1 的相对位置。state 初值为 0，remember(n) 保存新值。\naction(n) 调用下方第 n 项，编号从 1 开始。调整顺序后请核对编号。\ncircle(x,y,r,ARGB) · rect(x,y,w,h,圆角,ARGB)\ntransform(x,y,缩放,弧度) · animate(毫秒,曲线)\n曲线 0 线性、1 减速、2 缓入缓出。')
+                                                    ])
+                                              ] else
+                                                const Text(
+                                                    '初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),
+                                            ],
+                                            inset: 10),
+                                        RdSection(
+                                            '动作序列',
+                                            [
+                                              if (lua)
+                                                ReorderableListView.builder(
+                                                    shrinkWrap: true,
+                                                    physics:
+                                                        const NeverScrollableScrollPhysics(),
+                                                    buildDefaultDragHandles:
+                                                        false,
+                                                    itemCount: steps.length,
+                                                    onReorder: (from, to) =>
+                                                        change(() {
+                                                          if (to > from) to--;
+                                                          moveStep(from, to);
+                                                        }),
+                                                    itemBuilder:
+                                                        (_, i) => Row(
+                                                                key: ObjectKey(
+                                                                    steps[i]),
+                                                                children: [
+                                                                  Expanded(
+                                                                      child:
+                                                                          stepRow(
+                                                                              i)),
+                                                                  ReorderableDragStartListener(
+                                                                      index: i,
+                                                                      child: const Padding(
+                                                                          padding: EdgeInsets.all(
+                                                                              8),
+                                                                          child: Icon(
+                                                                              Icons.drag_handle,
+                                                                              size: 20)))
+                                                                ]))
+                                              else
+                                                for (int i = 0;
+                                                    i < steps.length;
+                                                    i++)
+                                                  stepRow(i),
+                                              if (steps.length < 16)
+                                                TextButton.icon(
+                                                    onPressed: () => pick(),
+                                                    icon: const Icon(Icons.add),
+                                                    label: const Text('添加动作')),
+                                              if (current != null)
+                                                TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                            ctx, <String,
+                                                                dynamic>{}),
+                                                    child:
+                                                        const Text('恢复普通手势')),
+                                              if (inset > 0 ||
+                                                  space.maxHeight < 200)
+                                                Text(trace),
+                                            ],
+                                            inset: 8)
+                                      ]),
+                                      child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: ControlSurface(
+                                              key: ValueKey(revision),
+                                              program: program,
+                                              variable: trial,
+                                              delay: preview.holdDelay,
+                                              trace: (s) =>
+                                                  update(() => trace = s),
+                                              child: ValueListenableBuilder<
+                                                      double>(
+                                                  valueListenable: trial,
+                                                  builder: (_, value, __) =>
+                                                      FloatingControlPad.preview(
+                                                          settings: preview,
+                                                          previewSlot: id,
+                                                          previewIndicator:
+                                                              indicator?['value'] ==
+                                                                      value
+                                                                  ? indicator
+                                                                  : null))))))
                             ]))));
           })).whenComplete(trial.dispose);
 }

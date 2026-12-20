@@ -33,13 +33,15 @@ class _Change {
 // Keep values only. A history entry must never retain a dismissed editor.
 class RdRecovery extends StatefulWidget {
   const RdRecovery(this.page, this.fields,
-      {super.key, required this.sources, this.onRestored});
+      {super.key, required this.sources, this.onRestored, this.draft = false});
+  final bool draft;
   final String page;
   final Map<String, RdSettingValue> fields;
   final List<Listenable> sources;
   final VoidCallback? onRestored;
   static final _changes = <_Change>[];
   static final _dragKey = Object();
+  static Object? get currentDrag => Zone.current[_dragKey];
   static void duringDrag(Object? drag, VoidCallback change) {
     runZoned(change, zoneValues: {_dragKey: drag});
   }
@@ -50,7 +52,7 @@ class RdRecovery extends StatefulWidget {
 
 class _RdRecoveryState extends State<RdRecovery> {
   late _Values opened, last;
-  final past = <_Change>[], future = <_Change>[];
+  final past = <_Change>[], future = <_Change>[], draftChanges = <_Change>[];
   bool busy = false;
   late int scope;
   String get page => '$scope:${widget.page}';
@@ -102,8 +104,8 @@ class _RdRecoveryState extends State<RdRecovery> {
     final now = read();
     final keys = now.keys.where((key) => now[key] != last[key]).toList();
     if (keys.isEmpty) return;
-    final drag = Zone.current[RdRecovery._dragKey];
-    final changes = RdRecovery._changes;
+    final drag = RdRecovery.currentDrag;
+    final changes = widget.draft ? draftChanges : RdRecovery._changes;
     final previous = past.lastOrNull;
     final before = {for (final key in keys) key: last[key]};
     final after = {for (final key in keys) key: now[key]};
@@ -235,8 +237,9 @@ class _RdRecoveryState extends State<RdRecovery> {
                   RdMenu.option(ctx, 'defaults', '恢复本页默认设置',
                       enabled: widget.fields.values
                           .any((v) => v.hasDefault && v.read() != v.initial)),
-                RdMenu.option(ctx, 'history', '本页设置历史',
-                    enabled: RdRecovery._changes.any((e) => e.page == page))
+                if (!widget.draft)
+                  RdMenu.option(ctx, 'history', '本页设置历史',
+                      enabled: RdRecovery._changes.any((e) => e.page == page))
               ]);
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/rd_ui.dart' show RdPreviewFrame;
 import 'package:flutter_hbb/mobile/widgets/radial_layout.dart';
 import 'package:flutter_hbb/mobile/widgets/quality_float.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
@@ -1457,6 +1458,14 @@ void main() {
     }
 
     await tap('edit');
+    final frame = find.byType(RdPreviewFrame);
+    final top = tester.getRect(frame);
+    expect(top.bottom, lessThan(tester.getRect(find.text('绑定动作')).top));
+    await tester.ensureVisible(find.text('显示边框'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(frame), top);
+    await tester.ensureVisible(find.text('绑定动作'));
+    await tester.pumpAndSettle();
     var currentMode = '自动';
     for (final mode in ['图标', '自动', '文字']) {
       await tap(currentMode);
@@ -1482,6 +1491,8 @@ void main() {
     expect(pad.layout.key(0).style, isEmpty);
     tester.view.resetViewInsets();
     await tap('edit');
+    expect(tester.getRect(frame).right,
+        lessThan(tester.getRect(find.text('绑定动作')).left));
     await tap('自动');
     await tap('文字');
     await tester.enterText(find.byType(EditableText), '移动');

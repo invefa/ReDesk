@@ -513,7 +513,7 @@ Future<void> _layoutEditor(
                         p.style[key] = value;
                       }
                     });
-                Widget previewGroup(ControlPanel group) {
+                Widget previewGroup(ControlPanel group, Widget fields) {
                   // Preview one group in isolation. Other groups are only link targets.
                   final copy = ControlPanel(group.id, group.name,
                       axis: group.axis,
@@ -552,6 +552,7 @@ Future<void> _layoutEditor(
                     _ => 88.0
                   };
                   return _ControlPreview(
+                      fields: fields,
                       height: height,
                       trial: group.axis != 'stack' &&
                               group.keys.any((k) => k.style['program'] != null)
@@ -666,135 +667,110 @@ Future<void> _layoutEditor(
                                   : const ['成员', '排列与行为', '外观'],
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
-                      Expanded(
-                          child: ListView(
-                              key: ValueKey(tab),
-                              cacheExtent: 900,
-                              padding: EdgeInsets.only(
-                                  top: 6,
-                                  bottom:
-                                      MediaQuery.paddingOf(ctx).bottom + 12),
-                              children: [
-                            if (tab == 0) ...[
-                              if (panel == null) ...[
-                                if (ffi != null)
-                                  RdSection('当前会话', [
-                                    RdTile(Icons.open_with,
-                                        pad.locked ? '编辑布局' : '继续编辑布局', () {
-                                      FocusManager.instance.primaryFocus
-                                          ?.unfocus();
-                                      final route = ModalRoute.of(ctx);
-                                      Navigator.pop(ctx);
-                                      route?.completed.then((_) {
-                                        if (context.mounted)
-                                          pad.setLocked(false);
-                                      });
-                                    }),
-                                    RdSwitchTile(
-                                        title: const Text('此设备独立设置'),
-                                        value: OperationPreferences
-                                            .instance.independent,
-                                        onChanged: (on) async {
-                                          if (on ||
-                                              await _confirmLayout(
-                                                  ctx,
-                                                  '恢复全局设置？',
-                                                  '将清除此设备独立保存的布局、键盘和手势设置。'))
-                                            await OperationPreferences.instance
-                                                .toggle(on);
-                                        }),
-                                    RdSwitchTile(
-                                        title: const Text('触控模式'),
-                                        value: ffi.ffiModel.touchMode,
-                                        onChanged: (_) {
-                                          ffi.ffiModel.toggleTouchMode();
-                                          Navigator.pop(ctx);
-                                        }),
-                                    RdTile(Icons.pan_tool_outlined,
-                                        pad.panMode ? '结束移动画面' : '移动画面', () {
-                                      pad.togglePan();
-                                      Navigator.pop(ctx);
-                                    }),
-                                    RdTile(Icons.keyboard_outlined, '扩展键盘',
-                                        () => showKeyboardEditor(ctx, pad))
-                                  ]),
-                              ],
-                              RdSection(
-                                  panel == null ? '控制组件 · ${ids.length}' : '成员',
-                                  [
-                                    if (ids.isNotEmpty)
-                                      ReorderableListView.builder(
-                                          shrinkWrap: true,
-                                          physics:
-                                              const NeverScrollableScrollPhysics(),
-                                          buildDefaultDragHandles: false,
-                                          itemCount: ids.length,
-                                          onReorder: (from, to) {
-                                            final next = layout.copy();
-                                            if (panel == null) {
-                                              next.reorderComponent(from, to);
-                                            } else {
-                                              final list =
-                                                  next.panel(panel.id)!.keys;
-                                              list.insert(
-                                                  to > from ? to - 1 : to,
-                                                  list.removeAt(from));
-                                            }
-                                            pad.saveLayout(next);
-                                          },
-                                          itemBuilder: (ctx, i) {
-                                            final group = layout.panel(ids[i]);
-                                            if (group != null) {
-                                              return ListTile(
-                                                key: ValueKey(group.id),
-                                                dense: true,
-                                                leading: Icon(
-                                                    switch (group.axis) {
-                                                      'stack' =>
-                                                        Icons.layers_outlined,
-                                                      'fan' =>
-                                                        Icons.pie_chart_outline,
-                                                      'ring' =>
-                                                        Icons.donut_large,
-                                                      'grid' => Icons.grid_view,
-                                                      'cross' =>
-                                                        Icons.control_camera,
-                                                      _ =>
-                                                        Icons.view_week_outlined
-                                                    },
-                                                    size: 20),
-                                                title: Text(group.name),
-                                                subtitle: Text(
-                                                    '${group.axis == "stack" ? "堆叠" : "组合"} · ${group.keys.length} 项'),
-                                                trailing:
-                                                    ReorderableDragStartListener(
-                                                        index: i,
-                                                        child: const Padding(
-                                                            padding:
-                                                                EdgeInsets.all(
-                                                                    8),
-                                                            child: Icon(
-                                                                Icons
-                                                                    .drag_handle,
-                                                                size: 20))),
-                                                onTap: () => _editGroup(
-                                                    ctx, pad, ffi, group.id),
-                                              );
-                                            }
-                                            final k = layout.key(ids[i]);
-                                            final child = layout.childOf(k);
-                                            if (child != null)
-                                              return ListTile(
-                                                  key: ValueKey(k.id),
+                      Expanded(child: Builder(builder: (ctx) {
+                        final fields = ListView(
+                            key: PageStorageKey('layout-$panelId-$tab'),
+                            cacheExtent: 900,
+                            padding: EdgeInsets.only(
+                                top: 6,
+                                bottom: MediaQuery.paddingOf(ctx).bottom + 12),
+                            children: [
+                              if (tab == 0) ...[
+                                if (panel == null) ...[
+                                  if (ffi != null)
+                                    RdSection('当前会话', [
+                                      RdTile(Icons.open_with,
+                                          pad.locked ? '编辑布局' : '继续编辑布局', () {
+                                        FocusManager.instance.primaryFocus
+                                            ?.unfocus();
+                                        final route = ModalRoute.of(ctx);
+                                        Navigator.pop(ctx);
+                                        route?.completed.then((_) {
+                                          if (context.mounted)
+                                            pad.setLocked(false);
+                                        });
+                                      }),
+                                      RdSwitchTile(
+                                          title: const Text('此设备独立设置'),
+                                          value: OperationPreferences
+                                              .instance.independent,
+                                          onChanged: (on) async {
+                                            if (on ||
+                                                await _confirmLayout(
+                                                    ctx,
+                                                    '恢复全局设置？',
+                                                    '将清除此设备独立保存的布局、键盘和手势设置。'))
+                                              await OperationPreferences
+                                                  .instance
+                                                  .toggle(on);
+                                          }),
+                                      RdSwitchTile(
+                                          title: const Text('触控模式'),
+                                          value: ffi.ffiModel.touchMode,
+                                          onChanged: (_) {
+                                            ffi.ffiModel.toggleTouchMode();
+                                            Navigator.pop(ctx);
+                                          }),
+                                      RdTile(Icons.pan_tool_outlined,
+                                          pad.panMode ? '结束移动画面' : '移动画面', () {
+                                        pad.togglePan();
+                                        Navigator.pop(ctx);
+                                      }),
+                                      RdTile(Icons.keyboard_outlined, '扩展键盘',
+                                          () => showKeyboardEditor(ctx, pad))
+                                    ]),
+                                ],
+                                RdSection(
+                                    panel == null
+                                        ? '控制组件 · ${ids.length}'
+                                        : '成员',
+                                    [
+                                      if (ids.isNotEmpty)
+                                        ReorderableListView.builder(
+                                            shrinkWrap: true,
+                                            physics:
+                                                const NeverScrollableScrollPhysics(),
+                                            buildDefaultDragHandles: false,
+                                            itemCount: ids.length,
+                                            onReorder: (from, to) {
+                                              final next = layout.copy();
+                                              if (panel == null) {
+                                                next.reorderComponent(from, to);
+                                              } else {
+                                                final list =
+                                                    next.panel(panel.id)!.keys;
+                                                list.insert(
+                                                    to > from ? to - 1 : to,
+                                                    list.removeAt(from));
+                                              }
+                                              pad.saveLayout(next);
+                                            },
+                                            itemBuilder: (ctx, i) {
+                                              final group =
+                                                  layout.panel(ids[i]);
+                                              if (group != null) {
+                                                return ListTile(
+                                                  key: ValueKey(group.id),
                                                   dense: true,
-                                                  leading: const Icon(
-                                                      Icons.folder_open,
+                                                  leading: Icon(
+                                                      switch (group.axis) {
+                                                        'stack' =>
+                                                          Icons.layers_outlined,
+                                                        'fan' => Icons
+                                                            .pie_chart_outline,
+                                                        'ring' =>
+                                                          Icons.donut_large,
+                                                        'grid' =>
+                                                          Icons.grid_view,
+                                                        'cross' =>
+                                                          Icons.control_camera,
+                                                        _ => Icons
+                                                            .view_week_outlined
+                                                      },
                                                       size: 20),
-                                                  title: Text(child.name),
-                                                  subtitle: Text('子组合 · ' +
-                                                      child.keys.length
-                                                          .toString() +
-                                                      ' 项'),
+                                                  title: Text(group.name),
+                                                  subtitle: Text(
+                                                      '${group.axis == "stack" ? "堆叠" : "组合"} · ${group.keys.length} 项'),
                                                   trailing:
                                                       ReorderableDragStartListener(
                                                           index: i,
@@ -807,731 +783,789 @@ Future<void> _layoutEditor(
                                                                       .drag_handle,
                                                                   size: 20))),
                                                   onTap: () => _editGroup(
-                                                      ctx, pad, ffi, child.id));
-                                            return ListTile(
-                                                key: ValueKey(k.id),
-                                                dense: true,
-                                                leading: Icon(
-                                                    padIcons[k.style['icon']] ??
-                                                        layoutIcons[
-                                                            k.command] ??
-                                                        sessionActions[k.command]
-                                                            ?.icon ??
-                                                        Icons
-                                                            .touch_app_outlined,
-                                                    size: 20),
-                                                title: Text(
-                                                    k.style['label'] ??
-                                                        _controlLabel(
-                                                            layout, k.command),
-                                                    style: const TextStyle(
-                                                        fontSize: 14)),
-                                                trailing: ReorderableDragStartListener(
-                                                    index: i,
-                                                    child: const Padding(
-                                                        padding:
-                                                            EdgeInsets.all(8),
-                                                        child: Icon(Icons.drag_handle, size: 20))),
-                                                onTap: () => editControlKey(ctx, pad, k.id));
-                                          }),
-                                    if (panel != null)
-                                      RdTile(Icons.add, '添加成员', add),
-                                    if (panel != null)
-                                      Builder(
-                                          builder: (anchor) => RdTile(
-                                              Icons.create_new_folder_outlined,
-                                              '添加子组合',
-                                              () => childEditor(anchor)))
-                                  ],
-                                  actions: panel == null
-                                      ? IconButton(
-                                          tooltip: '添加组件',
-                                          icon: const Icon(Icons.add),
-                                          onPressed: catalog)
-                                      : null),
-                              if (panel == null)
-                                RdSection('位置', [
-                                  if (ids.isNotEmpty)
+                                                      ctx, pad, ffi, group.id),
+                                                );
+                                              }
+                                              final k = layout.key(ids[i]);
+                                              final child = layout.childOf(k);
+                                              if (child != null)
+                                                return ListTile(
+                                                    key: ValueKey(k.id),
+                                                    dense: true,
+                                                    leading: const Icon(
+                                                        Icons.folder_open,
+                                                        size: 20),
+                                                    title: Text(child.name),
+                                                    subtitle: Text('子组合 · ' +
+                                                        child.keys.length
+                                                            .toString() +
+                                                        ' 项'),
+                                                    trailing:
+                                                        ReorderableDragStartListener(
+                                                            index: i,
+                                                            child: const Padding(
+                                                                padding:
+                                                                    EdgeInsets
+                                                                        .all(8),
+                                                                child: Icon(
+                                                                    Icons
+                                                                        .drag_handle,
+                                                                    size: 20))),
+                                                    onTap: () => _editGroup(ctx,
+                                                        pad, ffi, child.id));
+                                              return ListTile(
+                                                  key: ValueKey(k.id),
+                                                  dense: true,
+                                                  leading: Icon(
+                                                      padIcons[k.style['icon']] ??
+                                                          layoutIcons[
+                                                              k.command] ??
+                                                          sessionActions[k.command]
+                                                              ?.icon ??
+                                                          Icons
+                                                              .touch_app_outlined,
+                                                      size: 20),
+                                                  title: Text(k.style['label'] ?? _controlLabel(layout, k.command),
+                                                      style: const TextStyle(
+                                                          fontSize: 14)),
+                                                  trailing: ReorderableDragStartListener(
+                                                      index: i,
+                                                      child: const Padding(
+                                                          padding:
+                                                              EdgeInsets.all(8),
+                                                          child: Icon(
+                                                              Icons.drag_handle,
+                                                              size: 20))),
+                                                  onTap: () =>
+                                                      editControlKey(ctx, pad, k.id));
+                                            }),
+                                      if (panel != null)
+                                        RdTile(Icons.add, '添加成员', add),
+                                      if (panel != null)
+                                        Builder(
+                                            builder: (anchor) => RdTile(
+                                                Icons
+                                                    .create_new_folder_outlined,
+                                                '添加子组合',
+                                                () => childEditor(anchor)))
+                                    ],
+                                    actions: panel == null
+                                        ? IconButton(
+                                            tooltip: '添加组件',
+                                            icon: const Icon(Icons.add),
+                                            onPressed: catalog)
+                                        : null),
+                                if (panel == null)
+                                  RdSection('位置', [
+                                    if (ids.isNotEmpty)
+                                      RdTile(
+                                          Icons.dashboard_customize_outlined,
+                                          '自动排列',
+                                          () => showAutoArrange(ctx, pad)),
                                     RdTile(
-                                        Icons.dashboard_customize_outlined,
-                                        '自动排列',
-                                        () => showAutoArrange(ctx, pad)),
-                                  RdTile(Icons.align_horizontal_center, '对齐与吸附',
-                                      () => _layoutOptions(ctx, pad, false)),
-                                  RdTile(Icons.touch_app_outlined, '操作反馈',
-                                      () => _layoutOptions(ctx, pad, true)),
-                                  RdTile(
-                                      Icons.restart_alt,
-                                      wide ? '重置横屏位置' : '重置竖屏位置',
-                                      () => pad.resetPositions(wide))
-                                ])
-                              else if (existing)
-                                RdSection('管理', [
-                                  if (!layout.childParents
-                                      .containsKey(panel.id))
+                                        Icons.align_horizontal_center,
+                                        '对齐与吸附',
+                                        () => _layoutOptions(ctx, pad, false)),
+                                    RdTile(Icons.touch_app_outlined, '操作反馈',
+                                        () => _layoutOptions(ctx, pad, true)),
                                     RdTile(
-                                        Icons.bookmark_add_outlined,
-                                        '保存为组件预设',
-                                        () => _saveComponent(ctx, createInto!,
-                                            layout, panel.id)),
-                                  if (!layout.childParents
-                                      .containsKey(panel.id))
-                                    RdTile(Icons.copy_outlined, '复制组合',
-                                        () async {
-                                      final next = layout.copy();
-                                      next.duplicatePanel(panel.id);
-                                      await createInto!.saveLayout(next);
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                    }),
-                                  RdTile(Icons.delete_outline, '删除组合',
-                                      () async {
-                                    if (await _confirmLayout(ctx, '删除组合？',
-                                            '组合内的按键和指向此组合的控制组件将一并删除。') &&
-                                        ctx.mounted) {
-                                      final destination = createInto!;
-                                      await destination.saveLayout(
-                                          destination.layout.copy()
-                                            ..removePanel(panel.id));
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                    }
-                                  })
-                                ])
-                            ],
-                            if (tab == 1 && panel == null) ...[
-                              RdSection('组件默认值', [
-                                slider('大小', 32, 64, pad.buttonSize,
-                                    pad.setButtonSize),
-                                slider('不透明度', 10, 100, pad.defaultOpacity,
-                                    pad.setDefaultOpacity,
-                                    unit: '%'),
-                                const ListTile(
-                                    title: Text('边框'),
-                                    trailing: RdFrameChoice('pad')),
-                                choice('默认移动方式', pad.defaultMovement,
-                                    movementModes, pad.setDefaultMovement)
-                              ]),
-                              RdSection('指针经过', [
-                                choice(
-                                    '处理方式',
-                                    pad.overlayBehavior,
-                                    const {
-                                      'normal': '正常显示',
-                                      'fade': '自动淡化',
-                                      'avoid': '自动避让'
-                                    },
-                                    pad.setOverlayBehavior),
-                                if (pad.overlayBehavior == 'fade') ...[
-                                  slider(
-                                      '淡化后不透明度',
-                                      10,
-                                      100,
-                                      pad.fadeOpacity * 100,
-                                      (v) => pad.updateStyle('alpha', v),
-                                      unit: '%'),
-                                  slider('感应距离', 0, 64, pad.fadeRadius,
-                                      (v) => pad.updateStyle('fadeRadius', v))
-                                ]
-                              ])
-                            ],
-                            if (tab == 1 && panel != null) ...[
-                              RdSection('排列', [
-                                choice(
-                                    '方向',
-                                    panel.axis,
-                                    const {
-                                      'auto': '自动条状',
-                                      'horizontal': '横向',
-                                      'vertical': '纵向',
-                                      'grid': '网格',
-                                      'cross': '方向键',
-                                      'segments': '分段',
-                                      'ring': '环形',
-                                      'fan': '扇形',
-                                      'stack': '堆叠'
-                                    },
-                                    (v) => change((p) {
-                                          p.axis = v;
-                                          if (v == 'stack') {
-                                            p.style.putIfAbsent(
-                                                'stackEffect', () => 'shift');
-                                          }
-                                          if (movementConflict(v, p.style) !=
-                                              null) p.style.remove('movable');
-                                          p.style.remove('barMask');
-                                        })),
-                                if (panel.axis == 'stack') ...[
-                                  choice(
-                                      '切换动效',
-                                      style['stackEffect'] ?? 'draw',
-                                      const {
-                                        'draw': '抽叠',
-                                        'shift': '循环抽叠',
-                                        'flip': '翻转',
-                                        'fade': '淡切'
-                                      },
-                                      (v) => property('stackEffect', v)),
-                                  choice(
-                                      '堆叠方向',
-                                      style['stackCorner'] ?? 'auto',
-                                      const {
-                                        'auto': '自动',
-                                        'tr': '右上',
-                                        'tl': '左上',
-                                        'br': '右下',
-                                        'bl': '左下'
-                                      },
-                                      (v) => property('stackCorner', v)),
-                                  choice(
-                                      '切换方向',
-                                      style['stackAxis'] ??
-                                          (style['stackVertical'] == true
-                                              ? 'y'
-                                              : style['stackEffect'] ==
-                                                          'shift' &&
-                                                      style['stackVertical'] ==
-                                                          null
-                                                  ? 'both'
-                                                  : 'x'),
-                                      const {
-                                        'x': '水平',
-                                        'y': '垂直',
-                                        'both': '四向',
-                                        'any': '任意方向抽取'
-                                      },
-                                      (v) => property('stackAxis', v)),
-                                  choice(
-                                      '展开形态',
-                                      style['browseShape'] ?? 'auto',
-                                      const {
-                                        'auto': '自动',
-                                        'row': '横排',
-                                        'column': '竖排',
-                                        'grid': '网格',
-                                        'fan': '扇形',
-                                        'ring': '环形',
-                                        'stair': '阶梯'
-                                      },
-                                      (v) => property('browseShape', v)),
-                                  choice(
-                                      '长按浏览',
-                                      style['stackBrowse'] ?? 'pick',
-                                      const {
-                                        'off': '关闭',
-                                        'pick': '仅切换',
-                                        'both': '切换并执行',
-                                        'run': '仅执行'
-                                      },
-                                      (v) => property('stackBrowse', v)),
-                                  ExpansionTile(
-                                      title: const Text('抽叠与展开手感'),
-                                      children: [
-                                        for (final field in const [
-                                          (
-                                            'drawThreshold',
-                                            '切换判定距离',
-                                            15,
-                                            90,
-                                            35,
-                                            '%'
-                                          ),
-                                          (
-                                            'drawGain',
-                                            '跟手比例',
-                                            50,
-                                            150,
-                                            100,
-                                            '%'
-                                          ),
-                                          (
-                                            'drawLimit',
-                                            '最大距离（0 为不限）',
-                                            0,
-                                            600,
-                                            0,
-                                            ' dp'
-                                          ),
-                                          (
-                                            'returnMs',
-                                            '回收时长',
-                                            120,
-                                            500,
-                                            280,
-                                            ' ms'
-                                          ),
-                                          ('drawBend', '回收弧度', 0, 60, 20, '%'),
-                                          (
-                                            'browseGap',
-                                            '逐张间隔',
-                                            0,
-                                            80,
-                                            30,
-                                            ' ms'
-                                          ),
-                                          (
-                                            'browseOpen',
-                                            '展开时长',
-                                            80,
-                                            500,
-                                            240,
-                                            ' ms'
-                                          ),
-                                          (
-                                            'browseClose',
-                                            '收回时长',
-                                            80,
-                                            500,
-                                            200,
-                                            ' ms'
-                                          ),
-                                        ])
-                                          Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 16),
-                                              child: RdSlider(
-                                                  stacked: true,
-                                                  title: field.$2,
-                                                  min: field.$3.toDouble(),
-                                                  max: field.$4.toDouble(),
-                                                  value: (style[field.$1] ??
-                                                          field.$5)
-                                                      .toDouble(),
-                                                  unit: field.$6,
-                                                  onChanged: (v) => property(
-                                                      field.$1, v.round()))),
-                                        RdSwitchTile(
-                                            title: const Text('抽取时轻微旋转'),
-                                            value: style['drawTilt'] == true,
-                                            onChanged: (v) =>
-                                                property('drawTilt', v))
-                                      ]),
-                                  if (style['stackEffect'] == 'shift') ...[
-                                    slider(
-                                        '选中放大',
-                                        0,
-                                        20,
-                                        style['stackZoom'] ?? 8,
-                                        (v) => property('stackZoom', v),
-                                        unit: '%'),
-                                    slider(
-                                        '档位吸附',
-                                        0,
-                                        60,
-                                        style['stackSnap'] ?? 20,
-                                        (v) => property('stackSnap', v),
-                                        unit: '%'),
-                                    RdSwitchTile(
-                                        title: const Text('中心指示条'),
-                                        value: style['stackIndicator'] != false,
-                                        onChanged: (v) =>
-                                            property('stackIndicator', v)),
-                                  ],
-                                  if (const ['shift', 'draw']
-                                      .contains(style['stackEffect'] ?? 'draw'))
-                                    RdSwitchTile(
-                                        title: const Text('选中边框'),
-                                        value: style['stackHighlight'] != false,
-                                        onChanged: (v) =>
-                                            property('stackHighlight', v)),
-                                  for (final field in const [
-                                    ('stackDepth', '可见层数', 1, 3, 3, ''),
-                                    ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
-                                    ('stackScale', '后层缩放', 80, 100, 94, '%')
+                                        Icons.restart_alt,
+                                        wide ? '重置横屏位置' : '重置竖屏位置',
+                                        () => pad.resetPositions(wide))
                                   ])
-                                    Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 16),
-                                        child: RdSlider(
-                                            stacked: true,
-                                            title: field.$2,
-                                            min: field.$3.toDouble(),
-                                            max: field.$4.toDouble(),
-                                            value: (style[field.$1] ?? field.$5)
-                                                .toDouble(),
-                                            unit: field.$6,
-                                            onChanged: (v) =>
-                                                property(field.$1, v.round()))),
-                                  for (final field in const {
-                                    'stackLoop': '循环切换',
-                                    'stackReverse': '反转滑动方向',
-                                    'stackMark': '位置指示器',
-                                    'stackTick': '切换触觉反馈'
-                                  }.entries)
-                                    RdSwitchTile(
-                                        title: Text(field.value),
-                                        value: style[field.key] ??
-                                            (field.key == 'stackLoop'),
-                                        onChanged: (v) =>
-                                            property(field.key, v)),
-                                ],
-                                if (panel.foldable &&
-                                    const {'auto', 'horizontal', 'vertical'}
-                                        .contains(panel.axis)) ...[
+                                else if (existing)
+                                  RdSection('管理', [
+                                    if (!layout.childParents
+                                        .containsKey(panel.id))
+                                      RdTile(
+                                          Icons.bookmark_add_outlined,
+                                          '保存为组件预设',
+                                          () => _saveComponent(ctx, createInto!,
+                                              layout, panel.id)),
+                                    if (!layout.childParents
+                                        .containsKey(panel.id))
+                                      RdTile(Icons.copy_outlined, '复制组合',
+                                          () async {
+                                        final next = layout.copy();
+                                        next.duplicatePanel(panel.id);
+                                        await createInto!.saveLayout(next);
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      }),
+                                    RdTile(Icons.delete_outline, '删除组合',
+                                        () async {
+                                      if (await _confirmLayout(ctx, '删除组合？',
+                                              '组合内的按键和指向此组合的控制组件将一并删除。') &&
+                                          ctx.mounted) {
+                                        final destination = createInto!;
+                                        await destination.saveLayout(
+                                            destination.layout.copy()
+                                              ..removePanel(panel.id));
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      }
+                                    })
+                                  ])
+                              ],
+                              if (tab == 1 && panel == null) ...[
+                                RdSection('组件默认值', [
+                                  slider('大小', 32, 64, pad.buttonSize,
+                                      pad.setButtonSize),
+                                  slider('不透明度', 10, 100, pad.defaultOpacity,
+                                      pad.setDefaultOpacity,
+                                      unit: '%'),
                                   const ListTile(
-                                      title: Text('允许展开的方向'),
-                                      subtitle: Text('单选固定方向，多选自动选择')),
-                                  Builder(builder: (_) {
-                                    final mask = style['barMask'] as int? ??
-                                        (panel.axis == 'vertical'
-                                            ? 68
-                                            : panel.axis == 'horizontal'
-                                                ? 17
-                                                : 85);
-                                    return Wrap(spacing: 6, children: [
-                                      for (final i in [4, 0, 6, 2])
-                                        FilterChip(
-                                            label: Text(compass[i]),
-                                            selected: (mask & (1 << i)) != 0,
-                                            onSelected: (_) {
-                                              final next = mask ^ (1 << i);
-                                              if (next != 0)
-                                                property('barMask', next);
-                                            })
-                                    ]);
-                                  })
-                                ],
-                                slider('按键间距', 0, 16, panel.gap,
-                                    (v) => change((p) => p.gap = v)),
-                                if (!layout.childParents.containsKey(panel.id))
+                                      title: Text('边框'),
+                                      trailing: RdFrameChoice('pad')),
+                                  choice('默认移动方式', pad.defaultMovement,
+                                      movementModes, pad.setDefaultMovement)
+                                ]),
+                                RdSection('指针经过', [
                                   choice(
-                                      '位置',
-                                      panel.dock,
+                                      '处理方式',
+                                      pad.overlayBehavior,
                                       const {
-                                        'anchor': '跟随触发键',
-                                        'free': '自由定位',
-                                        'top': '顶部',
-                                        'bottom': '底部',
-                                        'left': '左侧',
-                                        'right': '右侧'
+                                        'normal': '正常显示',
+                                        'fade': '自动淡化',
+                                        'avoid': '自动避让'
                                       },
-                                      (v) => change((p) => p.dock = v))
-                              ]),
-                              if (panel.axis == 'fan' ||
-                                  panel.axis == 'ring' ||
-                                  (panel.axis == 'stack' &&
-                                      const ['fan', 'ring']
-                                          .contains(style['browseShape']) &&
-                                      style['stackBrowse'] != 'off')) ...[
-                                RdSection('展开范围', [
-                                  if (panel.axis != 'stack')
-                                    RdSwitchTile(
-                                        title: const Text('边缘融合'),
-                                        value: style['fuse'] == true,
-                                        onChanged: (v) => property('fuse', v)),
-                                  if (panel.axis == 'fan' ||
-                                      (panel.axis == 'stack' &&
-                                          style['browseShape'] == 'fan')) ...[
-                                    if ((style['heading'] ?? -1) >= 0 &&
-                                        style['autoArc'] != true)
-                                      FanAngleEditor(
-                                          heading: style['heading'],
-                                          arc: style['arc'] ??
-                                              (panel.axis == 'stack'
-                                                  ? style['browseArc'] ?? 120
-                                                  : 180),
-                                          onChanged: (heading, arc) =>
-                                              change((p) {
-                                                p.style['heading'] = heading;
-                                                p.style['arc'] = arc;
-                                              })),
-                                    RdSwitchTile(
-                                        title: const Text('自动朝向'),
-                                        value: (style['heading'] ?? -1) == -1,
-                                        onChanged: (v) =>
-                                            property('heading', v ? -1 : 225)),
-                                    if ((style['heading'] ?? -1) == -1)
-                                      Wrap(spacing: 6, children: [
-                                        for (var i = 0; i < 8; i++)
-                                          FilterChip(
-                                              label: Text(compass[i]),
-                                              selected: ((style['directions']
-                                                              as int? ??
-                                                          255) &
-                                                      (1 << i)) !=
-                                                  0,
-                                              onSelected: (_) {
-                                                final mask =
-                                                    (style['directions']
-                                                                as int? ??
-                                                            255) ^
-                                                        (1 << i);
-                                                if (mask != 0)
-                                                  property('directions', mask);
-                                              })
-                                      ])
-                                    else
-                                      slider('中心朝向', 0, 359, style['heading'],
-                                          (v) => property('heading', v),
-                                          unit: '°'),
-                                    RdSwitchTile(
-                                        title: const Text('自动调整角度'),
-                                        value: style['autoArc'] == true,
-                                        onChanged: (v) =>
-                                            property('autoArc', v)),
-                                    if (style['autoArc'] != true) ...[
-                                      Wrap(spacing: 6, children: [
-                                        for (final angle in [
-                                          60,
-                                          90,
-                                          120,
-                                          180,
-                                          270,
-                                          360
-                                        ])
-                                          ChoiceChip(
-                                              label:
-                                                  Text(angle.toString() + '°'),
-                                              selected: (style['arc'] ??
-                                                      (panel.axis == 'stack'
-                                                          ? style['browseArc'] ??
-                                                              120
-                                                          : 180)) ==
-                                                  angle,
-                                              onSelected: (_) =>
-                                                  property('arc', angle))
-                                      ]),
-                                      slider(
-                                          '展开角度',
-                                          30,
-                                          360,
-                                          style['arc'] ??
-                                              (panel.axis == 'stack'
-                                                  ? style['browseArc'] ?? 120
-                                                  : 180),
-                                          (v) => property('arc', v),
-                                          unit: '°')
-                                    ]
-                                  ],
-                                  choice(
-                                      '排列策略',
-                                      style['distribution'] ?? 'single',
-                                      const {
-                                        'single': '单层',
-                                        'layers': '多层',
-                                        'pages': '分页'
-                                      },
-                                      (v) => property('distribution', v)),
-                                  if (style['distribution'] == 'pages')
-                                    slider('每页数量', 1, 12, style['perPage'] ?? 5,
-                                        (v) => property('perPage', v),
-                                        unit: '项'),
-                                  slider('最小半径', 0, 240, style['radius'] ?? 0,
-                                      (v) => property('radius', v)),
-                                  if (panel.foldable && panel.axis != 'stack')
-                                    RdSwitchTile(
-                                        title: const Text('长按滑动选择'),
-                                        value: style['slide'] != false,
-                                        onChanged: (v) => property('slide', v)),
+                                      pad.setOverlayBehavior),
+                                  if (pad.overlayBehavior == 'fade') ...[
+                                    slider(
+                                        '淡化后不透明度',
+                                        10,
+                                        100,
+                                        pad.fadeOpacity * 100,
+                                        (v) => pad.updateStyle('alpha', v),
+                                        unit: '%'),
+                                    slider('感应距离', 0, 64, pad.fadeRadius,
+                                        (v) => pad.updateStyle('fadeRadius', v))
+                                  ]
                                 ])
                               ],
-                              if (!layout.childParents.containsKey(panel.id))
-                                RdSection('显示与操作', [
-                                  RdSwitchTile(
-                                      title: const Text('允许折叠'),
-                                      value: panel.foldable,
-                                      onChanged: (v) => change((p) {
-                                            p.foldable = v;
-                                            if (!v) {
-                                              p.visible = true;
-                                              p.dismiss = false;
-                                            }
-                                          })),
-                                  if (panel.foldable)
-                                    RdSwitchTile(
-                                        title: const Text('连接时展开'),
-                                        value: panel.visible,
-                                        onChanged: (v) =>
-                                            change((p) => p.visible = v)),
-                                  if (panel.foldable)
-                                    RdSwitchTile(
-                                        title: const Text('点按外部收起'),
-                                        value: panel.dismiss,
-                                        onChanged: (v) =>
-                                            change((p) => p.dismiss = v)),
-                                  if (panel.dock == 'free')
-                                    RdSwitchTile(
-                                        title: const Text('自动靠边'),
-                                        value: panel.snap,
-                                        onChanged: (v) =>
-                                            change((p) => p.snap = v))
-                                ])
-                            ],
-                            if (tab == 2 && panel == null)
-                              RdSection('预设管理', [
-                                RdTile(Icons.content_paste_outlined, '从剪贴板导入预设',
-                                    () => _importDefinition(ctx, pad)),
-                                RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
-                                    () => _saveLayoutPreset(ctx, pad)),
-                              ]),
-                            if (tab == 2 &&
-                                panel == null &&
-                                pad.layoutPresets.isNotEmpty)
-                              RdSection('布局预设', [
-                                for (final name in pad.layoutPresets)
-                                  _libraryItem(ctx, pad, name,
-                                      component: false),
-                              ]),
-                            if (tab == 2 &&
-                                panel == null &&
-                                pad.componentPresets.isNotEmpty)
-                              RdSection('组件预设', [
-                                for (final name in pad.componentPresets)
-                                  _libraryItem(ctx, pad, name, component: true)
-                              ]),
-                            if (tab == 1 && panel == null)
-                              RdSection('外观预设', [
-                                RdTile(Icons.palette_outlined, '批量编辑与外观预设',
-                                    () => showBatchControls(ctx, pad)),
-                              ]),
-                            if (tab == 2 && panel == null)
-                              RdSection('内置布局', [
-                                for (final preset in LayoutPreset.values)
-                                  ListTile(
-                                      title: Text(preset.title),
-                                      subtitle: Text(preset.description),
-                                      trailing: IconButton(
-                                          tooltip: '查看与分享',
-                                          icon:
-                                              const Icon(Icons.code, size: 19),
-                                          onPressed: () => _viewDefinition(
-                                              ctx,
-                                              ControlShare(
-                                                  preset.title, preset.create(),
-                                                  component: false))),
-                                      onTap: () async {
-                                        if (await _confirmLayout(
-                                            ctx,
-                                            '应用「' + preset.title + '」？',
-                                            '当前控制组件将被替换。'))
-                                          await pad.saveLayout(preset.create(),
-                                              reset: true);
-                                      }),
-                              ]),
-                            if (tab == 2 && panel == null)
-                              RdSection('重置布局', [
-                                RdTile(Icons.restore, '恢复默认布局',
-                                    () => restoreControlLayout(ctx, pad)),
-                                ListTile(
-                                    leading: const Icon(Icons.clear_all),
-                                    title: const Text('清空布局'),
-                                    textColor: Theme.of(ctx).colorScheme.error,
-                                    iconColor: Theme.of(ctx).colorScheme.error,
-                                    onTap: () async {
-                                      if (await _confirmLayout(
-                                          ctx, '清空布局？', '双击系统返回键后，仍可编辑或恢复布局。'))
-                                        await pad.saveLayout(ControlLayout(),
-                                            reset: true);
-                                    })
-                              ]),
-                            if (tab == 2 && panel != null)
-                              RdSection('组合外观', [
-                                if (panel.foldable &&
-                                    !const {'ring', 'fan'}
-                                        .contains(panel.axis)) ...[
-                                  RdSwitchTile(
-                                      title: const Text('折叠按钮跟随组件大小'),
-                                      value: style['ballSize'] == null,
-                                      onChanged: (v) => property(
-                                          'ballSize',
-                                          v
-                                              ? null
-                                              : style['size'] ??
-                                                  pad.buttonSize)),
-                                  if (style['ballSize'] != null)
-                                    slider('折叠按钮大小', 32, 64, style['ballSize'],
-                                        (v) => property('ballSize', v)),
-                                  slider(
-                                      '折叠图标比例',
-                                      30,
-                                      80,
-                                      style['ballIcon'] ?? 52,
-                                      (v) => property('ballIcon', v),
-                                      unit: '%')
-                                ],
-                                RdSwitchTile(
-                                    title: const Text('跟随全局大小'),
-                                    value: style['size'] == null,
-                                    onChanged: (v) => property(
-                                        'size', v ? null : pad.buttonSize)),
-                                _ShapeFields(style: style, write: property),
-                                slider(
-                                    '按键大小',
-                                    32,
-                                    64,
-                                    style['size'] ?? pad.buttonSize,
-                                    (v) => property('size', v)),
-                                slider(
-                                    '不透明度',
-                                    10,
-                                    100,
-                                    style['opacity'] ?? pad.defaultOpacity,
-                                    (v) => property('opacity', v),
-                                    unit: '%'),
-                                choice(
-                                    '底色',
-                                    style['color']?.toString() ?? 'auto',
-                                    const {
-                                      'auto': '默认',
-                                      '4278190080': '纯黑',
-                                      '4280040544': '深蓝',
-                                      '4281545523': '石墨',
-                                      '4282730060': '松绿'
-                                    },
-                                    (v) => property('color', int.tryParse(v))),
-                                for (final e in const {
-                                  'border': '边框',
-                                  'fade': '指针经过时淡化',
-                                  'movable': '自由移动'
-                                }.entries)
+                              if (tab == 1 && panel != null) ...[
+                                RdSection('排列', [
                                   choice(
-                                      e.value,
-                                      style[e.key]?.toString() ??
-                                          (e.key == 'movable' &&
-                                                  movementConflict(
-                                                          panel.axis, style) !=
-                                                      null
-                                              ? 'false'
-                                              : 'auto'),
+                                      '方向',
+                                      panel.axis,
                                       const {
-                                        'auto': '跟随默认',
-                                        'true': '开启',
-                                        'false': '关闭'
-                                      }, (v) async {
-                                    if (e.key == 'movable' &&
-                                        v == 'true' &&
-                                        !await _allowMovement(
-                                            ctx,
-                                            movementConflict(
-                                                panel.axis, style))) return;
-                                    if (ctx.mounted)
-                                      await property(e.key,
-                                          v == 'auto' ? null : v == 'true');
-                                  }),
-                                RdTile(
-                                    Icons.restore,
-                                    '恢复继承',
-                                    () => change((p) => p.style.removeWhere(
-                                        (k, _) => const {
-                                              'size',
-                                              'shape',
-                                              'cornerRadius',
-                                              'opacity',
-                                              'border',
-                                              'color',
-                                              'fade',
-                                              'movable'
-                                            }.contains(k))))
-                              ])
-                          ])),
-                      if (panel != null &&
-                          keys.isNotEmpty &&
-                          MediaQuery.viewInsetsOf(ctx).bottom == 0)
-                        SafeArea(
-                            top: false,
-                            child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                                child: previewGroup(panel)))
+                                        'auto': '自动条状',
+                                        'horizontal': '横向',
+                                        'vertical': '纵向',
+                                        'grid': '网格',
+                                        'cross': '方向键',
+                                        'segments': '分段',
+                                        'ring': '环形',
+                                        'fan': '扇形',
+                                        'stack': '堆叠'
+                                      },
+                                      (v) => change((p) {
+                                            p.axis = v;
+                                            if (v == 'stack') {
+                                              p.style.putIfAbsent(
+                                                  'stackEffect', () => 'shift');
+                                            }
+                                            if (movementConflict(v, p.style) !=
+                                                null) p.style.remove('movable');
+                                            p.style.remove('barMask');
+                                          })),
+                                  if (panel.axis == 'stack') ...[
+                                    choice(
+                                        '切换动效',
+                                        style['stackEffect'] ?? 'draw',
+                                        const {
+                                          'draw': '抽叠',
+                                          'shift': '循环抽叠',
+                                          'flip': '翻转',
+                                          'fade': '淡切'
+                                        },
+                                        (v) => property('stackEffect', v)),
+                                    choice(
+                                        '堆叠方向',
+                                        style['stackCorner'] ?? 'auto',
+                                        const {
+                                          'auto': '自动',
+                                          'tr': '右上',
+                                          'tl': '左上',
+                                          'br': '右下',
+                                          'bl': '左下'
+                                        },
+                                        (v) => property('stackCorner', v)),
+                                    choice(
+                                        '切换方向',
+                                        style['stackAxis'] ??
+                                            (style['stackVertical'] == true
+                                                ? 'y'
+                                                : style['stackEffect'] ==
+                                                            'shift' &&
+                                                        style['stackVertical'] ==
+                                                            null
+                                                    ? 'both'
+                                                    : 'x'),
+                                        const {
+                                          'x': '水平',
+                                          'y': '垂直',
+                                          'both': '四向',
+                                          'any': '任意方向抽取'
+                                        },
+                                        (v) => property('stackAxis', v)),
+                                    choice(
+                                        '展开形态',
+                                        style['browseShape'] ?? 'auto',
+                                        const {
+                                          'auto': '自动',
+                                          'row': '横排',
+                                          'column': '竖排',
+                                          'grid': '网格',
+                                          'fan': '扇形',
+                                          'ring': '环形',
+                                          'stair': '阶梯'
+                                        },
+                                        (v) => property('browseShape', v)),
+                                    choice(
+                                        '长按浏览',
+                                        style['stackBrowse'] ?? 'pick',
+                                        const {
+                                          'off': '关闭',
+                                          'pick': '仅切换',
+                                          'both': '切换并执行',
+                                          'run': '仅执行'
+                                        },
+                                        (v) => property('stackBrowse', v)),
+                                    ExpansionTile(
+                                        title: const Text('抽叠与展开手感'),
+                                        children: [
+                                          for (final field in const [
+                                            (
+                                              'drawThreshold',
+                                              '切换判定距离',
+                                              15,
+                                              90,
+                                              35,
+                                              '%'
+                                            ),
+                                            (
+                                              'drawGain',
+                                              '跟手比例',
+                                              50,
+                                              150,
+                                              100,
+                                              '%'
+                                            ),
+                                            (
+                                              'drawLimit',
+                                              '最大距离（0 为不限）',
+                                              0,
+                                              600,
+                                              0,
+                                              ' dp'
+                                            ),
+                                            (
+                                              'returnMs',
+                                              '回收时长',
+                                              120,
+                                              500,
+                                              280,
+                                              ' ms'
+                                            ),
+                                            (
+                                              'drawBend',
+                                              '回收弧度',
+                                              0,
+                                              60,
+                                              20,
+                                              '%'
+                                            ),
+                                            (
+                                              'browseGap',
+                                              '逐张间隔',
+                                              0,
+                                              80,
+                                              30,
+                                              ' ms'
+                                            ),
+                                            (
+                                              'browseOpen',
+                                              '展开时长',
+                                              80,
+                                              500,
+                                              240,
+                                              ' ms'
+                                            ),
+                                            (
+                                              'browseClose',
+                                              '收回时长',
+                                              80,
+                                              500,
+                                              200,
+                                              ' ms'
+                                            ),
+                                          ])
+                                            Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 16),
+                                                child: RdSlider(
+                                                    stacked: true,
+                                                    title: field.$2,
+                                                    min: field.$3.toDouble(),
+                                                    max: field.$4.toDouble(),
+                                                    value: (style[field.$1] ??
+                                                            field.$5)
+                                                        .toDouble(),
+                                                    unit: field.$6,
+                                                    onChanged: (v) => property(
+                                                        field.$1, v.round()))),
+                                          RdSwitchTile(
+                                              title: const Text('抽取时轻微旋转'),
+                                              value: style['drawTilt'] == true,
+                                              onChanged: (v) =>
+                                                  property('drawTilt', v))
+                                        ]),
+                                    if (style['stackEffect'] == 'shift') ...[
+                                      slider(
+                                          '选中放大',
+                                          0,
+                                          20,
+                                          style['stackZoom'] ?? 8,
+                                          (v) => property('stackZoom', v),
+                                          unit: '%'),
+                                      slider(
+                                          '档位吸附',
+                                          0,
+                                          60,
+                                          style['stackSnap'] ?? 20,
+                                          (v) => property('stackSnap', v),
+                                          unit: '%'),
+                                      RdSwitchTile(
+                                          title: const Text('中心指示条'),
+                                          value:
+                                              style['stackIndicator'] != false,
+                                          onChanged: (v) =>
+                                              property('stackIndicator', v)),
+                                    ],
+                                    if (const [
+                                      'shift',
+                                      'draw'
+                                    ].contains(style['stackEffect'] ?? 'draw'))
+                                      RdSwitchTile(
+                                          title: const Text('选中边框'),
+                                          value:
+                                              style['stackHighlight'] != false,
+                                          onChanged: (v) =>
+                                              property('stackHighlight', v)),
+                                    for (final field in const [
+                                      ('stackDepth', '可见层数', 1, 3, 3, ''),
+                                      ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
+                                      ('stackScale', '后层缩放', 80, 100, 94, '%')
+                                    ])
+                                      Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 16),
+                                          child: RdSlider(
+                                              stacked: true,
+                                              title: field.$2,
+                                              min: field.$3.toDouble(),
+                                              max: field.$4.toDouble(),
+                                              value:
+                                                  (style[field.$1] ?? field.$5)
+                                                      .toDouble(),
+                                              unit: field.$6,
+                                              onChanged: (v) => property(
+                                                  field.$1, v.round()))),
+                                    for (final field in const {
+                                      'stackLoop': '循环切换',
+                                      'stackReverse': '反转滑动方向',
+                                      'stackMark': '位置指示器',
+                                      'stackTick': '切换触觉反馈'
+                                    }.entries)
+                                      RdSwitchTile(
+                                          title: Text(field.value),
+                                          value: style[field.key] ??
+                                              (field.key == 'stackLoop'),
+                                          onChanged: (v) =>
+                                              property(field.key, v)),
+                                  ],
+                                  if (panel.foldable &&
+                                      const {'auto', 'horizontal', 'vertical'}
+                                          .contains(panel.axis)) ...[
+                                    const ListTile(
+                                        title: Text('允许展开的方向'),
+                                        subtitle: Text('单选固定方向，多选自动选择')),
+                                    Builder(builder: (_) {
+                                      final mask = style['barMask'] as int? ??
+                                          (panel.axis == 'vertical'
+                                              ? 68
+                                              : panel.axis == 'horizontal'
+                                                  ? 17
+                                                  : 85);
+                                      return Wrap(spacing: 6, children: [
+                                        for (final i in [4, 0, 6, 2])
+                                          FilterChip(
+                                              label: Text(compass[i]),
+                                              selected: (mask & (1 << i)) != 0,
+                                              onSelected: (_) {
+                                                final next = mask ^ (1 << i);
+                                                if (next != 0)
+                                                  property('barMask', next);
+                                              })
+                                      ]);
+                                    })
+                                  ],
+                                  slider('按键间距', 0, 16, panel.gap,
+                                      (v) => change((p) => p.gap = v)),
+                                  if (!layout.childParents
+                                      .containsKey(panel.id))
+                                    choice(
+                                        '位置',
+                                        panel.dock,
+                                        const {
+                                          'anchor': '跟随触发键',
+                                          'free': '自由定位',
+                                          'top': '顶部',
+                                          'bottom': '底部',
+                                          'left': '左侧',
+                                          'right': '右侧'
+                                        },
+                                        (v) => change((p) => p.dock = v))
+                                ]),
+                                if (panel.axis == 'fan' ||
+                                    panel.axis == 'ring' ||
+                                    (panel.axis == 'stack' &&
+                                        const ['fan', 'ring']
+                                            .contains(style['browseShape']) &&
+                                        style['stackBrowse'] != 'off')) ...[
+                                  RdSection('展开范围', [
+                                    if (panel.axis != 'stack')
+                                      RdSwitchTile(
+                                          title: const Text('边缘融合'),
+                                          value: style['fuse'] == true,
+                                          onChanged: (v) =>
+                                              property('fuse', v)),
+                                    if (panel.axis == 'fan' ||
+                                        (panel.axis == 'stack' &&
+                                            style['browseShape'] == 'fan')) ...[
+                                      if ((style['heading'] ?? -1) >= 0 &&
+                                          style['autoArc'] != true)
+                                        FanAngleEditor(
+                                            heading: style['heading'],
+                                            arc: style['arc'] ??
+                                                (panel.axis == 'stack'
+                                                    ? style['browseArc'] ?? 120
+                                                    : 180),
+                                            onChanged: (heading, arc) =>
+                                                change((p) {
+                                                  p.style['heading'] = heading;
+                                                  p.style['arc'] = arc;
+                                                })),
+                                      RdSwitchTile(
+                                          title: const Text('自动朝向'),
+                                          value: (style['heading'] ?? -1) == -1,
+                                          onChanged: (v) => property(
+                                              'heading', v ? -1 : 225)),
+                                      if ((style['heading'] ?? -1) == -1)
+                                        Wrap(spacing: 6, children: [
+                                          for (var i = 0; i < 8; i++)
+                                            FilterChip(
+                                                label: Text(compass[i]),
+                                                selected: ((style['directions']
+                                                                as int? ??
+                                                            255) &
+                                                        (1 << i)) !=
+                                                    0,
+                                                onSelected: (_) {
+                                                  final mask =
+                                                      (style['directions']
+                                                                  as int? ??
+                                                              255) ^
+                                                          (1 << i);
+                                                  if (mask != 0)
+                                                    property(
+                                                        'directions', mask);
+                                                })
+                                        ])
+                                      else
+                                        slider('中心朝向', 0, 359, style['heading'],
+                                            (v) => property('heading', v),
+                                            unit: '°'),
+                                      RdSwitchTile(
+                                          title: const Text('自动调整角度'),
+                                          value: style['autoArc'] == true,
+                                          onChanged: (v) =>
+                                              property('autoArc', v)),
+                                      if (style['autoArc'] != true) ...[
+                                        Wrap(spacing: 6, children: [
+                                          for (final angle in [
+                                            60,
+                                            90,
+                                            120,
+                                            180,
+                                            270,
+                                            360
+                                          ])
+                                            ChoiceChip(
+                                                label: Text(
+                                                    angle.toString() + '°'),
+                                                selected: (style['arc'] ??
+                                                        (panel.axis == 'stack'
+                                                            ? style['browseArc'] ??
+                                                                120
+                                                            : 180)) ==
+                                                    angle,
+                                                onSelected: (_) =>
+                                                    property('arc', angle))
+                                        ]),
+                                        slider(
+                                            '展开角度',
+                                            30,
+                                            360,
+                                            style['arc'] ??
+                                                (panel.axis == 'stack'
+                                                    ? style['browseArc'] ?? 120
+                                                    : 180),
+                                            (v) => property('arc', v),
+                                            unit: '°')
+                                      ]
+                                    ],
+                                    choice(
+                                        '排列策略',
+                                        style['distribution'] ?? 'single',
+                                        const {
+                                          'single': '单层',
+                                          'layers': '多层',
+                                          'pages': '分页'
+                                        },
+                                        (v) => property('distribution', v)),
+                                    if (style['distribution'] == 'pages')
+                                      slider(
+                                          '每页数量',
+                                          1,
+                                          12,
+                                          style['perPage'] ?? 5,
+                                          (v) => property('perPage', v),
+                                          unit: '项'),
+                                    slider('最小半径', 0, 240, style['radius'] ?? 0,
+                                        (v) => property('radius', v)),
+                                    if (panel.foldable && panel.axis != 'stack')
+                                      RdSwitchTile(
+                                          title: const Text('长按滑动选择'),
+                                          value: style['slide'] != false,
+                                          onChanged: (v) =>
+                                              property('slide', v)),
+                                  ])
+                                ],
+                                if (!layout.childParents.containsKey(panel.id))
+                                  RdSection('显示与操作', [
+                                    RdSwitchTile(
+                                        title: const Text('允许折叠'),
+                                        value: panel.foldable,
+                                        onChanged: (v) => change((p) {
+                                              p.foldable = v;
+                                              if (!v) {
+                                                p.visible = true;
+                                                p.dismiss = false;
+                                              }
+                                            })),
+                                    if (panel.foldable)
+                                      RdSwitchTile(
+                                          title: const Text('连接时展开'),
+                                          value: panel.visible,
+                                          onChanged: (v) =>
+                                              change((p) => p.visible = v)),
+                                    if (panel.foldable)
+                                      RdSwitchTile(
+                                          title: const Text('点按外部收起'),
+                                          value: panel.dismiss,
+                                          onChanged: (v) =>
+                                              change((p) => p.dismiss = v)),
+                                    if (panel.dock == 'free')
+                                      RdSwitchTile(
+                                          title: const Text('自动靠边'),
+                                          value: panel.snap,
+                                          onChanged: (v) =>
+                                              change((p) => p.snap = v))
+                                  ])
+                              ],
+                              if (tab == 2 && panel == null)
+                                RdSection('预设管理', [
+                                  RdTile(
+                                      Icons.content_paste_outlined,
+                                      '从剪贴板导入预设',
+                                      () => _importDefinition(ctx, pad)),
+                                  RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
+                                      () => _saveLayoutPreset(ctx, pad)),
+                                ]),
+                              if (tab == 2 &&
+                                  panel == null &&
+                                  pad.layoutPresets.isNotEmpty)
+                                RdSection('布局预设', [
+                                  for (final name in pad.layoutPresets)
+                                    _libraryItem(ctx, pad, name,
+                                        component: false),
+                                ]),
+                              if (tab == 2 &&
+                                  panel == null &&
+                                  pad.componentPresets.isNotEmpty)
+                                RdSection('组件预设', [
+                                  for (final name in pad.componentPresets)
+                                    _libraryItem(ctx, pad, name,
+                                        component: true)
+                                ]),
+                              if (tab == 1 && panel == null)
+                                RdSection('外观预设', [
+                                  RdTile(Icons.palette_outlined, '批量编辑与外观预设',
+                                      () => showBatchControls(ctx, pad)),
+                                ]),
+                              if (tab == 2 && panel == null)
+                                RdSection('内置布局', [
+                                  for (final preset in LayoutPreset.values)
+                                    ListTile(
+                                        title: Text(preset.title),
+                                        subtitle: Text(preset.description),
+                                        trailing: IconButton(
+                                            tooltip: '查看与分享',
+                                            icon: const Icon(Icons.code,
+                                                size: 19),
+                                            onPressed: () => _viewDefinition(
+                                                ctx,
+                                                ControlShare(preset.title,
+                                                    preset.create(),
+                                                    component: false))),
+                                        onTap: () async {
+                                          if (await _confirmLayout(
+                                              ctx,
+                                              '应用「' + preset.title + '」？',
+                                              '当前控制组件将被替换。'))
+                                            await pad.saveLayout(
+                                                preset.create(),
+                                                reset: true);
+                                        }),
+                                ]),
+                              if (tab == 2 && panel == null)
+                                RdSection('重置布局', [
+                                  RdTile(Icons.restore, '恢复默认布局',
+                                      () => restoreControlLayout(ctx, pad)),
+                                  ListTile(
+                                      leading: const Icon(Icons.clear_all),
+                                      title: const Text('清空布局'),
+                                      textColor:
+                                          Theme.of(ctx).colorScheme.error,
+                                      iconColor:
+                                          Theme.of(ctx).colorScheme.error,
+                                      onTap: () async {
+                                        if (await _confirmLayout(ctx, '清空布局？',
+                                            '双击系统返回键后，仍可编辑或恢复布局。'))
+                                          await pad.saveLayout(ControlLayout(),
+                                              reset: true);
+                                      })
+                                ]),
+                              if (tab == 2 && panel != null)
+                                RdSection('组合外观', [
+                                  if (panel.foldable &&
+                                      !const {'ring', 'fan'}
+                                          .contains(panel.axis)) ...[
+                                    RdSwitchTile(
+                                        title: const Text('折叠按钮跟随组件大小'),
+                                        value: style['ballSize'] == null,
+                                        onChanged: (v) => property(
+                                            'ballSize',
+                                            v
+                                                ? null
+                                                : style['size'] ??
+                                                    pad.buttonSize)),
+                                    if (style['ballSize'] != null)
+                                      slider(
+                                          '折叠按钮大小',
+                                          32,
+                                          64,
+                                          style['ballSize'],
+                                          (v) => property('ballSize', v)),
+                                    slider(
+                                        '折叠图标比例',
+                                        30,
+                                        80,
+                                        style['ballIcon'] ?? 52,
+                                        (v) => property('ballIcon', v),
+                                        unit: '%')
+                                  ],
+                                  RdSwitchTile(
+                                      title: const Text('跟随全局大小'),
+                                      value: style['size'] == null,
+                                      onChanged: (v) => property(
+                                          'size', v ? null : pad.buttonSize)),
+                                  _ShapeFields(style: style, write: property),
+                                  slider(
+                                      '按键大小',
+                                      32,
+                                      64,
+                                      style['size'] ?? pad.buttonSize,
+                                      (v) => property('size', v)),
+                                  slider(
+                                      '不透明度',
+                                      10,
+                                      100,
+                                      style['opacity'] ?? pad.defaultOpacity,
+                                      (v) => property('opacity', v),
+                                      unit: '%'),
+                                  choice(
+                                      '底色',
+                                      style['color']?.toString() ?? 'auto',
+                                      const {
+                                        'auto': '默认',
+                                        '4278190080': '纯黑',
+                                        '4280040544': '深蓝',
+                                        '4281545523': '石墨',
+                                        '4282730060': '松绿'
+                                      },
+                                      (v) =>
+                                          property('color', int.tryParse(v))),
+                                  for (final e in const {
+                                    'border': '边框',
+                                    'fade': '指针经过时淡化',
+                                    'movable': '自由移动'
+                                  }.entries)
+                                    choice(
+                                        e.value,
+                                        style[e.key]?.toString() ??
+                                            (e.key == 'movable' &&
+                                                    movementConflict(panel.axis,
+                                                            style) !=
+                                                        null
+                                                ? 'false'
+                                                : 'auto'),
+                                        const {
+                                          'auto': '跟随默认',
+                                          'true': '开启',
+                                          'false': '关闭'
+                                        }, (v) async {
+                                      if (e.key == 'movable' &&
+                                          v == 'true' &&
+                                          !await _allowMovement(
+                                              ctx,
+                                              movementConflict(
+                                                  panel.axis, style))) return;
+                                      if (ctx.mounted)
+                                        await property(e.key,
+                                            v == 'auto' ? null : v == 'true');
+                                    }),
+                                  RdTile(
+                                      Icons.restore,
+                                      '恢复继承',
+                                      () => change((p) => p.style.removeWhere(
+                                          (k, _) => const {
+                                                'size',
+                                                'shape',
+                                                'cornerRadius',
+                                                'opacity',
+                                                'border',
+                                                'color',
+                                                'fade',
+                                                'movable'
+                                              }.contains(k))))
+                                ])
+                            ]);
+                        return panel != null && keys.isNotEmpty
+                            ? previewGroup(panel, fields)
+                            : fields;
+                      }))
                     ]));
               })));
 }
@@ -2409,7 +2443,13 @@ Future<void> showAutoArrange(
 
 class _ControlPreview extends StatefulWidget {
   const _ControlPreview(
-      {required this.height, required this.child, this.trial});
+      {required this.height,
+      required this.child,
+      required this.fields,
+      this.trial,
+      this.caption});
+  final Widget fields;
+  final String? caption;
   final Widget Function(ValueChanged<String>)? trial;
   final double height;
   final Widget child;
@@ -2418,76 +2458,114 @@ class _ControlPreview extends StatefulWidget {
 }
 
 class _ControlPreviewState extends State<_ControlPreview> {
-  bool collapsed = false;
+  bool collapsed = rdEffects.option('previewPlacement') == 'collapsed';
   bool testing = false;
   String trace = '';
   double? height;
   @override
-  Widget build(BuildContext context) {
-    final maxHeight =
-        (MediaQuery.sizeOf(context).height * .32).clamp(64.0, 320.0);
-    final current = (height ?? widget.height).clamp(60.0, maxHeight);
-    final trial = widget.trial;
-    final active = testing && trial != null;
-    final content = active
-        ? KeyedSubtree(
-            key: const ValueKey('trial'),
-            child: trial((result) {
-              if (mounted) setState(() => trace = result);
-            }))
-        : widget.child;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      const Divider(height: 1),
-      GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragUpdate: (d) => setState(() {
-                height = (current - d.delta.dy).clamp(60.0, maxHeight);
-                collapsed = false;
-              }),
-          onTap: () => setState(() => collapsed = !collapsed),
-          child: SizedBox(
-              height: 34,
-              child: Row(children: [
-                Expanded(
-                    child: Text(
-                        active ? (trace.isEmpty ? '仅记录动作' : trace) : '预览',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium)),
-                if (trial != null)
-                  TextButton(
-                      onPressed: () => setState(() {
-                            testing = !active;
-                            collapsed = false;
-                            trace = '';
-                          }),
-                      child: Text(active ? '结束试用' : '试用联动')),
-                IconButton(
-                    tooltip: '全屏预览',
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.fullscreen, size: 19),
-                    onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (ctx) => Dialog.fullscreen(
-                                child: SafeArea(
-                                    child: Column(children: [
-                              Align(
-                                  alignment: Alignment.centerRight,
-                                  child: CloseButton(
-                                      onPressed: () => Navigator.pop(ctx))),
-                              Expanded(child: SizedBox.expand(child: content))
-                            ]))))),
-                Icon(collapsed ? Icons.expand_less : Icons.expand_more,
-                    size: 18)
-              ]))),
-      if (!collapsed)
-        Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: RdPreviewFrame(
-                child: SizedBox(
-                    width: double.infinity, height: current, child: content)))
-    ]);
-  }
+  Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, box) {
+        final placement = rdEffects.option('previewPlacement') ?? 'auto';
+        final side = (placement == 'left' ||
+                placement == 'right' ||
+                (placement == 'auto' &&
+                    box.maxWidth >= 600 &&
+                    box.maxWidth > box.maxHeight)) &&
+            box.maxWidth >= 540;
+        final maxHeight =
+            side ? box.maxHeight - 54 : (box.maxHeight * .45).clamp(0.0, 320.0);
+        final compact = box.maxHeight < (side ? 128 : 220);
+        final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final current = maxHeight < 60
+            ? 60.0
+            : (typing ? 60.0 : height ?? widget.height).clamp(60.0, maxHeight);
+        final trial = widget.trial;
+        final active = testing && trial != null;
+        final content = active
+            ? KeyedSubtree(
+                key: const ValueKey('trial'),
+                child: trial((result) {
+                  if (mounted) setState(() => trace = result);
+                }))
+            : widget.child;
+        final preview = Padding(
+            padding: const EdgeInsets.symmetric(horizontal: RdStyle.pageInset),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: (d) => setState(() {
+                        height = (current + d.delta.dy).clamp(60.0, maxHeight);
+                        collapsed = false;
+                      }),
+                  onTap: () => setState(() => collapsed = !collapsed),
+                  child: SizedBox(
+                      height: 34,
+                      child: Row(children: [
+                        Expanded(
+                            child: Text(
+                                active
+                                    ? (trace.isEmpty ? '仅记录动作' : trace)
+                                    : widget.caption ?? '预览',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    Theme.of(context).textTheme.labelMedium)),
+                        if (trial != null)
+                          TextButton(
+                              onPressed: () => setState(() {
+                                    testing = !active;
+                                    collapsed = false;
+                                    trace = '';
+                                  }),
+                              child: Text(active ? '结束试用' : '试用联动')),
+                        IconButton(
+                            tooltip: '全屏预览',
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.fullscreen, size: 19),
+                            onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (ctx) => Dialog.fullscreen(
+                                        child: SafeArea(
+                                            child: Column(children: [
+                                      Align(
+                                          alignment: Alignment.centerRight,
+                                          child: CloseButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx))),
+                                      Expanded(
+                                          child:
+                                              SizedBox.expand(child: content))
+                                    ]))))),
+                        Icon(collapsed ? Icons.expand_more : Icons.expand_less,
+                            size: 18)
+                      ]))),
+              if (!collapsed)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: RdPreviewFrame(
+                        child: SizedBox(
+                            width: double.infinity,
+                            height: current,
+                            child: content)))
+            ]));
+        final horizontal = side && !collapsed && !compact;
+        final panel = compact
+            ? const SizedBox.shrink()
+            : SizedBox(
+                width: horizontal
+                    ? (box.maxWidth * .38).clamp(206.0, 400.0)
+                    : null,
+                child: preview);
+        final form = Expanded(
+            key: const ValueKey('editor-fields'), child: widget.fields);
+        return Flex(
+            direction: horizontal ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: horizontal
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.stretch,
+            children: horizontal && placement == 'right'
+                ? [form, panel]
+                : [panel, form]);
+      });
 }
 
 class _ShapeFields extends StatelessWidget {
