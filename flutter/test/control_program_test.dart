@@ -372,10 +372,20 @@ void main() {
     await tester.tap(find.byType(ControlSurface));
     await tester.pumpAndSettle();
     expect(find.textContaining('state = 0.0'), findsOneWidget);
+    await tap('载入脚本示例');
+    await tap('长按缩小，松开复原');
+    final editor = find.byType(EditableText).last;
+    await tester.enterText(editor, 'if event == "hold" then action(9) end');
+    await tester.pumpAndSettle();
+    await tap('完成');
+    expect(find.textContaining('长按 · 动作编号未绑定'), findsOneWidget);
+    await tester.enterText(editor, 'if event == "hold" then action(1) end');
+    await tester.pumpAndSettle();
     await tap('完成');
     await tap('保存');
-    expect(pad.layout.copy().key(0).style['program']['lua'],
-        contains('action(1)'));
+    final saved = pad.layout.copy().key(0).style['program'];
+    expect(saved['lua'], contains('action(1)'));
+    expect(saved['events'], ['hold', 'release']);
   }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
   testWidgets('Lua editor saves the order changed by the move control',
       (tester) async {

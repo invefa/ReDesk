@@ -33,6 +33,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   };
   var variableName = program['variable'] as String? ?? '';
   var nameRevision = 0;
+  var codeRevision = 0;
   final trial = ValueNotifier<double>(0);
   var revision = 0;
   var trace = '点击或拖动试用 · 仅记录动作';
@@ -75,14 +76,17 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
 
             void save() {
               if (lua) {
-                try {
-                  ControlFrame.evaluate(program, 'tap', 0);
-                } on FormatException catch (e) {
-                  update(() => trace = e.message);
-                  return;
-                } on ArgumentError catch (e) {
-                  update(() => trace = e.toString());
-                  return;
+                for (final event in events) {
+                  try {
+                    ControlFrame.evaluate(program, event, 0);
+                  } on FormatException catch (e) {
+                    update(
+                        () => trace = '${controlEvents[event]} · ${e.message}');
+                    return;
+                  } on ArgumentError catch (e) {
+                    update(() => trace = e.toString());
+                    return;
+                  }
                 }
               }
               Navigator.pop(ctx, program);
@@ -319,6 +323,53 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                           }
                                         })),
                                 if (lua) ...[
+                                  Builder(
+                                      builder: (anchor) => ListTile(
+                                          title: const Text('载入脚本示例'),
+                                          trailing:
+                                              const Icon(Icons.expand_more),
+                                          onTap: () async {
+                                            final sample =
+                                                await rdAnchoredChoice(anchor, {
+                                              if (steps.isNotEmpty)
+                                                'tap': '点击切换状态并执行动作 1',
+                                              'move': '拖动定位光点',
+                                              'hold': '长按缩小，松开复原'
+                                            });
+                                            if (sample == null || !ctx.mounted)
+                                              return;
+                                            if (code.isNotEmpty &&
+                                                code != _sampleScript &&
+                                                !await _confirmLayout(
+                                                    ctx,
+                                                    '替换当前脚本？',
+                                                    '示例将替换脚本内容和触发手势，保留动作列表。'))
+                                              return;
+                                            if (!ctx.mounted) return;
+                                            change(() {
+                                              events
+                                                ..clear()
+                                                ..add(sample);
+                                              if (sample == 'hold')
+                                                events.add('release');
+                                              code = switch (sample) {
+                                                'move' =>
+                                                  'circle(x, y, 0.09, 0xff65daab)',
+                                                'hold' =>
+                                                  '''if event == "hold" then
+  transform(0, 0, 0.80, 0)
+else
+  transform(0, 0, 1, 0)
+end
+animate(140, 1)''',
+                                                _ => _sampleScript
+                                              };
+                                              program['events'] =
+                                                  events.toList();
+                                              program['lua'] = code;
+                                              codeRevision++;
+                                            });
+                                          })),
                                   Wrap(spacing: 6, children: [
                                     for (final event in controlEvents.entries)
                                       FilterChip(
@@ -335,6 +386,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                               }))
                                   ]),
                                   RdInput(
+                                      key: ValueKey('lua-$codeRevision'),
                                       initialValue: code,
                                       maxLines: 8,
                                       maxLength: 8192,
@@ -424,5 +476,5 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                 const SizedBox(height: 8)
                               ]
                             ]))));
-          }));
+          })).whenComplete(trial.dispose);
 }
