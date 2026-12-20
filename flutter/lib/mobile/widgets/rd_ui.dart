@@ -192,6 +192,84 @@ class _PreviewState extends State<RdPreview> {
               ]))));
 }
 
+class RdSettingsIndex extends StatefulWidget {
+  const RdSettingsIndex(
+      {super.key, required this.groups, required this.shortcuts});
+  final List<RdSection> groups;
+  final List<RdTile> shortcuts;
+
+  @override
+  State<RdSettingsIndex> createState() => _RdSettingsIndexState();
+}
+
+class _RdSettingsIndexState extends State<RdSettingsIndex> {
+  final query = TextEditingController();
+  static const keywords = {
+    '画面与显示': '缩放 平移 指针跟随 键盘避让 余量',
+    '鼠标与触控': '点击 长按 滚动 手势 触摸',
+    '键盘与输入': '快捷键 扩展键盘 输入法 布局',
+    '控制布局': '组件 摇杆 触控板 滚轮 工具栏 堆叠 脚本 lua',
+    '组件默认值': '长按移动 自由移动 大小 不透明度 淡化',
+    '预设库': '导入 分享 布局预设 组件预设',
+    '进阶手势': '滚动 灵敏度 惯性 判定 缩放 容差',
+    '连接监测': '帧率 延迟 质量 fps',
+    '外观与动效': '主题 动画 深色 浅色',
+    '网络与服务器': 'id 中继 代理',
+    '安全与被控': '密码 权限',
+  };
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final term = query.text.trim().toLowerCase();
+    final results = <RdSection>[];
+    for (final group in [
+      ...widget.groups,
+      if (term.isNotEmpty) RdSection('快捷入口', widget.shortcuts),
+    ]) {
+      final items = group.children.whereType<RdTile>().where((tile) {
+        final words = [group.title, tile.label, keywords[tile.label] ?? ''];
+        return words.any((word) => word.toLowerCase().contains(term));
+      }).toList();
+      if (items.isNotEmpty)
+        results.add(RdSection(group.title, items, framed: true));
+    }
+    return ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: RdStyle.pageInset, vertical: 4),
+              child: TextField(
+                  controller: query,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (_) => setState(() {}),
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  decoration: InputDecoration(
+                      hintText: '搜索设置',
+                      fillColor: Theme.of(context).colorScheme.surface,
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: query.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清除搜索',
+                              onPressed: () => setState(query.clear),
+                              icon: const Icon(Icons.close, size: 18))))),
+          ...results,
+          if (results.isEmpty)
+            const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('没有匹配的设置')))
+        ]);
+  }
+}
+
 class RdSettingsList extends StatelessWidget {
   const RdSettingsList({super.key, required this.sections});
   final List<AbstractSettingsSection> sections;

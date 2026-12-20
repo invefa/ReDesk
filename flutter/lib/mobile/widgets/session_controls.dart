@@ -398,13 +398,13 @@ Future<String?> _chooseAction(BuildContext context,
 }
 
 Future<void> showSessionControls(BuildContext context, FFI? ffi,
-    {bool keyboard = false}) async {
+    {bool keyboard = false, int initialTab = 0}) async {
   final pad = ControlPadSettings.instance;
   if (keyboard) {
     await showKeyboardEditor(context, pad);
     return;
   }
-  await _layoutEditor(context, pad, ffi);
+  await _layoutEditor(context, pad, ffi, initialTab: initialTab);
 }
 
 Future<bool> _allowMovement(BuildContext context, String? conflict) async {

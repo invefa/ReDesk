@@ -5,6 +5,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets(
+      'settings search respects visible routes and opens matching shortcuts',
+      (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RdSettingsIndex(groups: [
+      RdSection('远程控制', [RdTile(Icons.widgets, '控制布局', () {})])
+    ], shortcuts: [
+      RdTile(Icons.tune, '组件默认值', () => opened = true)
+    ]))));
+    expect(find.text('组件默认值'), findsNothing);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'Lua');
+    await tester.pumpAndSettle();
+    expect(find.text('控制布局'), findsOneWidget);
+    await tester.enterText(field, '服务器');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的设置'), findsOneWidget);
+    await tester.enterText(field, '长按移动');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('组件默认值'));
+    expect(opened, isTrue);
+    await tester.tap(find.byTooltip('清除搜索'));
+    await tester.pumpAndSettle();
+    expect(find.text('控制布局'), findsOneWidget);
+    expect(find.text('组件默认值'), findsNothing);
+  });
+
   testWidgets('segment highlight fills the selected tab after switching',
       (tester) async {
     var index = 0;

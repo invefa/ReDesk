@@ -323,17 +323,18 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
 
       return ListenableBuilder(
           listenable: pad,
-          builder: (context, _) => ListView(children: [
+          builder: (context, _) => RdSettingsIndex(groups: [
                 if (!incomingOnly)
                   RdSection('远程控制', [
                     RdTile(Icons.desktop_windows_outlined, '画面与显示',
                         () => remote('画面与显示')),
                     RdTile(
                         Icons.mouse_outlined, '鼠标与触控', () => remote('鼠标与触控')),
-                    Builder(
-                        builder: (row) => RdTile(Icons.keyboard_outlined,
-                            '键盘与输入', () => showKeyboardInputSettings(row))),
-                    RdTile(Icons.dashboard_customize_outlined,'控制布局',()=>showSessionControls(context,null),value:'${pad.layout.componentIds.length} 个组件'),
+                    RdTile(Icons.keyboard_outlined, '键盘与输入',
+                        () => showKeyboardInputSettings(context)),
+                    RdTile(Icons.dashboard_customize_outlined, '控制布局',
+                        () => showSessionControls(context, null),
+                        value: '${pad.layout.componentIds.length} 个组件'),
                     RdTile(Icons.display_settings, '新连接默认设置',
                         () => open('新连接默认设置'))
                   ], framed: true),
@@ -442,7 +443,14 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                               builder: (_) => const ReDeskAbout())),
                       value: version)
                 ], framed: true),
-                const SizedBox(height: 24)
+              ], shortcuts: [
+                if (!incomingOnly) ...[
+                  RdTile(Icons.tune, '进阶手势', () => remote('进阶手势')),
+                  RdTile(Icons.bookmarks_outlined, '预设库',
+                      () => showSessionControls(context, null, initialTab: 2)),
+                  RdTile(Icons.dashboard_outlined, '组件默认值',
+                      () => showSessionControls(context, null, initialTab: 1)),
+                ]
               ]));
     }
     bool show(String name) => category == null || category == name;

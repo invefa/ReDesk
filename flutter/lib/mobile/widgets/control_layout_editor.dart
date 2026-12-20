@@ -213,9 +213,9 @@ ControlPadSettings _groupDraft(ControlPadSettings pad) => ControlPadSettings()
 
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
-    {int? panelId, ControlPadSettings? createInto}) async {
+    {int? panelId, ControlPadSettings? createInto, int initialTab = 0}) async {
   final existing = panelId != null && createInto?.layout.panel(panelId) != null;
-  var tab = 0;
+  var tab = initialTab;
   await rdSheet<void>(
       context: context,
       kind: RdSheetKind.settings,
