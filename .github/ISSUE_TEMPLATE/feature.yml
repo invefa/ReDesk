@@ -1,0 +1,15 @@
+name: 功能建议 / Feature request
+description: 分享使用场景和希望改进的操作 / Suggest an improvement
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 想完成什么操作？ / What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 目前遇到的困难和建议 / Current limitation and proposed behavior
+    validations:
+      required: true

@@ -1,0 +1,38 @@
+# 开发与测试
+
+[Android构建](ANDROID.md) · [贡献指南](../CONTRIBUTING.md) · [控制组件开发记录](control-components-roadmap.md)
+
+## 从界面找到代码
+
+| 调整目标 | 入口与职责 |
+| --- | --- |
+| 设置、设备和会话 | [移动端页面](../flutter/lib/mobile/pages/)中的`settings_page.dart`组织设置，`remote_page.dart`装配远控画面和浮层 |
+| 共享控件 | [移动UI](../flutter/lib/mobile/ui/)提供输入、选择、菜单和代码编辑器，[rd_ui.dart](../flutter/lib/mobile/widgets/rd_ui.dart)汇总常用组件 |
+| 按键与组合 | [布局编辑](../flutter/lib/mobile/widgets/control_layout_editor.dart)编辑成员和排列，[浮动控制组件](../flutter/lib/mobile/widgets/floating_control_pad.dart)处理触摸、位置和堆叠 |
+| 存储和分享 | [布局模型](../flutter/lib/models/control_pad_settings.dart)管理按键、组合及预设，[ControlShare](../flutter/lib/models/control_share.dart)校验导入定义 |
+| Lua | [ControlSurface](../flutter/lib/mobile/widgets/control_surface.dart)识别手势，[ControlFrame](../flutter/lib/models/control_program.dart)调用[原生运行时](../flutter/android/app/src/main/control/control.c)，再解析绘图、状态和动作 |
+| 远程连接 | [Flutter桥接](../src/flutter_ffi.rs)连接应用界面与[Rust核心](../src/)。[公共协议与网络库](../libs/hbb_common)由子模块提供 |
+
+脚本预览和真实会话共用事件计算。预览将结果写到操作记录，实际会话按动作列表派发输入。新增手势时，需要同时核对编辑器可选项、运行时分发、手势取消、导入校验与示例。
+
+## 运行检查
+
+完成[依赖安装和桥接生成](ANDROID.md)后，从仓库根目录运行。以下示例使用Linux和Ninja，在主机上编译供Flutter测试使用的Lua库。
+
+```bash
+cmake -S flutter/android/app/src/main/control -B build/control-host -G Ninja
+cmake --build build/control-host
+export REDESK_CONTROL_LIB="$PWD/build/control-host/libredesk_control.so"
+cd flutter
+flutter test --no-pub test/control_program_test.dart test/lua_editor_test.dart
+flutter test --no-pub test/control_pad_settings_test.dart test/floating_control_pad_test.dart
+flutter test --no-pub
+```
+
+Windows下将`REDESK_CONTROL_LIB`设为主机编译出的DLL绝对路径。手机APK内的ARM64库不能直接用于桌面测试。检查测试结果时留意跳过项，尤其是原生Lua测试。
+
+[Android UI checks](../.github/workflows/android-checks.yml)检查输入控件和表单测试。涉及真实输入法、方向切换、远端画面和多指触控的改动，还需在对应环境复测。
+
+## 文档素材
+
+首页使用应用自带的[图标](../flutter/assets/redesk_mark.png)和[界面局部](assets/)。保持界面原有色彩，裁掉系统栏、输入法、任务切换界面和设备标识，清除图片元数据。演示脚本只使用示例动作，录制堆叠时可用`FloatingControlPad.preview`，避免向真实电脑发送输入。

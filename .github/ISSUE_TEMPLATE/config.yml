@@ -1,8 +1,8 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: Feature Request
-    url: https://github.com/rustdesk/rustdesk/discussions/categories/feature-request
-    about: Discuss ideas for new features or enhancements, it will be converted to GitHub issue when we commit to building those changes or are helping a community member contribute their own changes
-  - name: Ask a question
-    url: https://github.com/rustdesk/rustdesk/discussions/category_choices
-    about: Ask questions and discuss with other community members.
+  - name: 使用手册与故障排查
+    url: https://github.com/invefa/ReDesk/blob/master/docs/troubleshooting.md
+    about: 连接、输入、布局恢复和脚本问题
+  - name: 安全问题
+    url: https://github.com/invefa/ReDesk/blob/master/SECURITY.md
+    about: 先阅读联系流程，避免公开敏感信息

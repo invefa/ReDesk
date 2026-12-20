@@ -1,0 +1,99 @@
+{
+  "format": "ReDesk/1",
+  "name": "鼠标与编辑",
+  "type": "layout",
+  "layout": {
+    "keys": [],
+    "panels": [
+      {
+        "id": 0,
+        "name": "编辑快捷键",
+        "axis": "stack",
+        "dock": "free",
+        "visible": true,
+        "foldable": false,
+        "dismiss": false,
+        "snap": false,
+        "gap": 0,
+        "style": {
+          "stackEffect": "shift"
+        },
+        "keys": [
+          {
+            "id": 1,
+            "command": "Ctrl+C",
+            "style": {
+              "icon": "复制"
+            }
+          },
+          {
+            "id": 2,
+            "command": "Ctrl+V",
+            "style": {
+              "icon": "粘贴"
+            }
+          },
+          {
+            "id": 3,
+            "command": "Ctrl+X",
+            "style": {
+              "icon": "剪切"
+            }
+          },
+          {
+            "id": 4,
+            "command": "Ctrl+Z",
+            "style": {
+              "icon": "撤销"
+            }
+          }
+        ],
+        "portrait": [
+          0.5,
+          0.5
+        ],
+        "landscape": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "id": 5,
+        "name": "鼠标三键",
+        "axis": "segments",
+        "dock": "free",
+        "visible": true,
+        "foldable": false,
+        "dismiss": false,
+        "snap": false,
+        "gap": 0,
+        "style": {},
+        "keys": [
+          {
+            "id": 6,
+            "command": "left",
+            "style": {}
+          },
+          {
+            "id": 7,
+            "command": "middle",
+            "style": {}
+          },
+          {
+            "id": 8,
+            "command": "right",
+            "style": {}
+          }
+        ],
+        "portrait": [
+          0.5,
+          0.8
+        ],
+        "landscape": [
+          0.8,
+          0.8
+        ]
+      }
+    ]
+  }
+}
