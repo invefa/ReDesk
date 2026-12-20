@@ -204,6 +204,7 @@ class RdSettingsIndex extends StatefulWidget {
 
 class _RdSettingsIndexState extends State<RdSettingsIndex> {
   final query = TextEditingController();
+  final searchFocus = FocusNode();
   static const keywords = {
     '画面与显示': '缩放 平移 指针跟随 键盘避让 余量',
     '鼠标与触控': '点击 长按 滚动 手势 触摸',
@@ -220,6 +221,7 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
 
   @override
   void dispose() {
+    searchFocus.dispose();
     query.dispose();
     super.dispose();
   }
@@ -248,9 +250,10 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
                   horizontal: RdStyle.pageInset, vertical: 4),
               child: TextField(
                   controller: query,
+                  focusNode: searchFocus,
                   textInputAction: TextInputAction.search,
                   onChanged: (_) => setState(() {}),
-                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  onTapOutside: (_) => searchFocus.unfocus(),
                   decoration: InputDecoration(
                       hintText: '搜索设置',
                       fillColor: Theme.of(context).colorScheme.surface,

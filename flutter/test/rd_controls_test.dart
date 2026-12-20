@@ -27,6 +27,13 @@ void main() {
     await tester.enterText(field, '长按移动');
     await tester.pumpAndSettle();
     await tester.tap(find.text('组件默认值'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isFalse);
     expect(opened, isTrue);
     await tester.tap(find.byTooltip('清除搜索'));
     await tester.pumpAndSettle();
