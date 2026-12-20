@@ -8,6 +8,7 @@ const controlEvents = {
   'double': '双击',
   'hold': '长按',
   'move': '拖动',
+  'secondDrag': '长按后副指拖动',
   'release': '松开'
 };
 

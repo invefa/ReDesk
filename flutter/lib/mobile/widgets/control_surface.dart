@@ -26,6 +26,7 @@ class _ControlSurfaceState extends State<ControlSurface>
     with WidgetsBindingObserver {
   ControlFrame frame = ControlFrame(0);
   int? pointer;
+  int? secondaryPointer;
   Timer? hold, tap;
   int generation = 0;
   bool moved = false, held = false;
@@ -50,6 +51,9 @@ class _ControlSurfaceState extends State<ControlSurface>
     hold?.cancel();
     tap?.cancel();
     pointer = null;
+    secondaryPointer = null;
+    moved = false;
+    held = false;
   }
 
   @override
@@ -117,7 +121,14 @@ class _ControlSurfaceState extends State<ControlSurface>
     return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
-          if (pointer != null) return;
+          if (pointer != null) {
+            if (e.pointer != pointer &&
+                secondaryPointer == null &&
+                handles('secondDrag')) {
+              secondaryPointer = e.pointer;
+            }
+            return;
+          }
           generation++;
           pointer = e.pointer;
           origin = e.localPosition;
@@ -129,6 +140,12 @@ class _ControlSurfaceState extends State<ControlSurface>
             });
         },
         onPointerMove: (e) {
+          if (secondaryPointer == e.pointer) {
+            if (held && handles('secondDrag')) {
+              send('secondDrag', e.localPosition);
+            }
+            return;
+          }
           if (pointer != e.pointer) return;
           if (!moved && (e.localPosition - origin).distance < 6) return;
           moved = true;
@@ -136,11 +153,16 @@ class _ControlSurfaceState extends State<ControlSurface>
           if (handles('move')) send('move', e.localPosition);
         },
         onPointerCancel: (e) {
-          if (pointer == e.pointer) cancel();
+          if (pointer == e.pointer || secondaryPointer == e.pointer) cancel();
         },
         onPointerUp: (e) {
+          if (secondaryPointer == e.pointer) {
+            secondaryPointer = null;
+            return;
+          }
           if (pointer != e.pointer) return;
           pointer = null;
+          secondaryPointer = null;
           hold?.cancel();
           final point = e.localPosition;
           if (moved || held) {

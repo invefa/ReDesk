@@ -336,7 +336,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                       title: Text('脚本接口'),
                                       children: [
                                         SelectableText(
-                                            'event 为 tap、double、hold、move 或 release。x、y 是 0 到 1 的相对位置。state 初值为 0，remember(n) 保存新值。\naction(n) 调用下方第 n 项，编号从 1 开始。调整顺序后请核对编号。\ncircle(x,y,r,ARGB) · rect(x,y,w,h,圆角,ARGB)\ntransform(x,y,缩放,弧度) · animate(毫秒,曲线)\n曲线 0 线性、1 减速、2 缓入缓出。')
+                                            'event 为 tap、double、hold、move、secondDrag 或 release。secondDrag 在主指长按后由另一指移动触发。x、y 是 0 到 1 的相对位置。state 初值为 0，remember(n) 保存新值。\naction(n) 调用下方第 n 项，编号从 1 开始。调整顺序后请核对编号。\ncircle(x,y,r,ARGB) · rect(x,y,w,h,圆角,ARGB)\ntransform(x,y,缩放,弧度) · animate(毫秒,曲线)\n曲线 0 线性、1 减速、2 缓入缓出。')
                                       ])
                                 ] else
                                   const Text('初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),

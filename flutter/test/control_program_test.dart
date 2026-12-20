@@ -81,6 +81,78 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(log, ['left']);
   });
+  testWidgets('second finger drag is dispatched only after a long press',
+      (tester) async {
+    final log = <String>[];
+    final surface = find.byType(ControlSurface);
+    await tester.pumpWidget(MaterialApp(
+        home: Center(
+            child: SizedBox(
+                width: 120,
+                height: 120,
+                child: ControlSurface(
+                    program: {
+                      'steps': [
+                        {'command': 'left', 'event': 'hold', 'delay': 0},
+                        {'command': 'right', 'event': 'secondDrag', 'delay': 0}
+                      ]
+                    },
+                    delay: const Duration(milliseconds: 400),
+                    dispatch: log.add,
+                    child: const ColoredBox(color: Colors.blue))))));
+
+    final primary =
+        await tester.startGesture(tester.getCenter(surface), pointer: 10);
+    final secondary = await tester.startGesture(
+        tester.getCenter(surface) + const Offset(15, 15),
+        pointer: 2);
+    await secondary.moveBy(const Offset(12, 0));
+    await tester.pump();
+    expect(log, isEmpty);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(log, ['left']);
+    await secondary.moveBy(const Offset(16, 0));
+    await tester.pump();
+    expect(log, ['left', 'right']);
+    await secondary.up();
+    await primary.up();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('cancelling the secondary finger prevents later drag actions',
+      (tester) async {
+    final log = <String>[];
+    final surface = find.byType(ControlSurface);
+    await tester.pumpWidget(MaterialApp(
+        home: Center(
+            child: SizedBox(
+                width: 120,
+                height: 120,
+                child: ControlSurface(
+                    program: {
+                      'steps': [
+                        {'command': 'left', 'event': 'hold', 'delay': 0},
+                        {'command': 'right', 'event': 'secondDrag', 'delay': 0}
+                      ]
+                    },
+                    delay: const Duration(milliseconds: 200),
+                    dispatch: log.add,
+                    child: const ColoredBox(color: Colors.blue))))));
+    final primary =
+        await tester.startGesture(tester.getCenter(surface), pointer: 11);
+    final secondary = await tester.startGesture(
+        tester.getCenter(surface) + const Offset(15, 15),
+        pointer: 3);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(log, ['left']);
+    await secondary.cancel();
+    await tester.pump();
+    await primary.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(log, ['left']);
+    await primary.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('configure a shared variable and preview a local toggle',
       (tester) async {
     tester.view.devicePixelRatio = 1;
