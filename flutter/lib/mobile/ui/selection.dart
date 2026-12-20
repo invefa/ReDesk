@@ -25,6 +25,8 @@ class RdMultiSelect extends StatelessWidget {
                     : colors.onSurface.withOpacity(.065),
                 foregroundColor: ink,
                 minimumSize: const Size(40, 36),
+                textStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 shape: const RoundedRectangleBorder(

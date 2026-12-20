@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../ui/controls.dart';
 export 'component_gallery.dart' show RdPreview;
-import '../ui/panel.dart';
 export '../ui/panel.dart';
 import '../ui/theme.dart';
 export '../ui/controls.dart';

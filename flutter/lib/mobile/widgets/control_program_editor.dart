@@ -135,6 +135,10 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                 if (choice == null || !ctx.mounted) return;
                 sync = choice;
               }
+              if (sync && mapped.length > 8192) {
+                update(() => trace = '同步后超过脚本长度限制，已取消移动');
+                return;
+              }
               change(() {
                 steps.insert(to, steps.removeAt(from));
                 if (sync) document.insert(mapped, start: 0, end: code.length);
@@ -542,31 +546,36 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                         .length);
                                                               });
                                                             })),
-                                                Wrap(spacing: 6, children: [
-                                                  for (final event
-                                                      in controlEvents.entries)
-                                                    RdMultiSelect(
-                                                        label:
-                                                            Text(event.value),
-                                                        selected:
-                                                            events.contains(
-                                                                event.key),
-                                                        onSelected: (v) =>
-                                                            change(() {
-                                                              if (v) {
-                                                                events.add(
-                                                                    event.key);
-                                                              } else if (events
-                                                                      .length >
-                                                                  1) {
-                                                                events.remove(
-                                                                    event.key);
-                                                              }
-                                                              program['events'] =
-                                                                  events
-                                                                      .toList();
-                                                            }))
-                                                ]),
+                                                Wrap(
+                                                    spacing: 6,
+                                                    runSpacing: 4,
+                                                    children: [
+                                                      for (final event
+                                                          in controlEvents
+                                                              .entries)
+                                                        RdMultiSelect(
+                                                            label: Text(
+                                                                event.value),
+                                                            selected:
+                                                                events.contains(
+                                                                    event.key),
+                                                            onSelected:
+                                                                (v) =>
+                                                                    change(() {
+                                                                      if (v) {
+                                                                        events.add(
+                                                                            event.key);
+                                                                      } else if (events
+                                                                              .length >
+                                                                          1) {
+                                                                        events.remove(
+                                                                            event.key);
+                                                                      }
+                                                                      program['events'] =
+                                                                          events
+                                                                              .toList();
+                                                                    }))
+                                                    ]),
                                                 RdCodeEditor(
                                                     document: document,
                                                     events: events,

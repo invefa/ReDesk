@@ -1857,21 +1857,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                                             return _ControlDeck(
                                                 delay: _settings.holdDelay,
                                                 initialIndex:
-                                                    (_deckSelection[panel.id] ?? 0) %
+                                                    (_deckSelection[panel.id] ??
+                                                            0) %
                                                         deck.length,
-                                                onSelected: (i) =>
-                                                    _deckSelection[panel.id] =
-                                                        i,
+                                                onSelected: (i) {
+                                                  _deckSelection[panel.id] = i;
+                                                  widget.trace?.call('选中 · ' +
+                                                      deck[i].command);
+                                                },
                                                 key: ValueKey(panel.id),
                                                 cards: deck,
                                                 style: style,
                                                 side: side,
                                                 enabled: _settings.locked,
                                                 pressFeedback:
-                                                    _settings.appearance['pressFeedback'] !=
+                                                    _settings.appearance[
+                                                            'pressFeedback'] !=
                                                         false,
                                                 corner: Offset(
-                                                    rect.center.dx < viewport.width / 2
+                                                    rect.center.dx <
+                                                            viewport.width / 2
                                                         ? 1
                                                         : -1,
                                                     rect.center.dy <

@@ -15,15 +15,20 @@ extension _CodeTools on _CodeState {
   }
 
   List<Widget> suggestions() {
-    if (!doc.selection.isCollapsed || !doc.value.composing.isCollapsed)
-      return [];
+    if (!doc.selection.isValid ||
+        !doc.selection.isCollapsed ||
+        !doc.value.composing.isCollapsed) return [];
     final before = doc.text.substring(0, doc.caret);
     final line = before.split('\n').last;
+    final after = doc.text.substring(doc.caret);
+    final suffix = RegExp(r'^\w*').firstMatch(after)![0]!;
+    final end = doc.caret + suffix.length;
+    final rest = doc.text.substring(end);
     final items = <Widget>[];
     void offer(String title, String text, int length, {int? cursor}) {
       items.add(TextButton(
           onPressed: () =>
-              insert(text, start: doc.caret - length, cursor: cursor),
+              insert(text, start: doc.caret - length, end: end, cursor: cursor),
           child: Text(title, style: const TextStyle(fontSize: 12))));
     }
 
@@ -35,19 +40,21 @@ extension _CodeTools on _CodeState {
         if (key.startsWith(prefix))
           offer(
               key + ' · ' + controlEvents[key]!,
-              key +
-                  (doc.text.substring(doc.caret).startsWith(event[1]!)
-                      ? ''
-                      : event[1]!),
+              key + (rest.startsWith(event[1]!) ? '' : event[1]!),
               prefix.length);
       }
       return items;
     }
     final code = luaCodeOnly(before);
+    if (code.isNotEmpty && code.endsWith(' ') && !before.endsWith(' '))
+      return [];
     final direct = RegExp(r'\baction\s*\(\s*(\d+)\s*\)')
         .firstMatch(luaCodeOnly(doc.text.split('\n')[doc.line - 1]));
     final slot = int.tryParse(direct?[1] ?? '');
-    if (slot != null && slot > 0 && slot <= widget.actions.length) {
+    if (slot != null &&
+        slot > 0 &&
+        slot <= widget.actions.length &&
+        !RegExp(r'action\s*\(\s*\d*$').hasMatch(line)) {
       items.add(Center(
           child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -63,7 +70,7 @@ extension _CodeTools on _CodeState {
             child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(entry.signature, style: RdStyle.caption))));
-      final typed = args.last.trim();
+      final typed = args.last.trimLeft();
       if (RegExp(r'^\d*$').hasMatch(typed)) {
         if (call[1] == 'action' && args.length == 1) {
           for (int i = 0; i < widget.actions.length; i++)
@@ -80,8 +87,7 @@ extension _CodeTools on _CodeState {
     if (prefix != null) {
       for (final e in luaReference
           .where((e) => e.section != '事件' && e.name.startsWith(prefix))) {
-        final fn = e.signature.contains('(') &&
-            !doc.text.substring(doc.caret).startsWith('(');
+        final fn = e.signature.contains('(') && !rest.startsWith('(');
         offer(e.signature, e.name + (fn ? '()' : ''), prefix.length,
             cursor: e.name.length + (fn ? 1 : 0));
       }
@@ -374,7 +380,7 @@ extension _CodeTools on _CodeState {
                             onChanged: (v) =>
                                 update(() => query = v.toLowerCase())),
                         SizedBox(
-                            height: 52,
+                            height: 48,
                             child: ListView(
                                 scrollDirection: Axis.horizontal,
                                 children: [
@@ -382,11 +388,12 @@ extension _CodeTools on _CodeState {
                                     Padding(
                                         padding:
                                             const EdgeInsets.only(right: 6),
-                                        child: RdMultiSelect(
-                                            label: Text(s),
-                                            selected: filter == s,
-                                            onSelected: (_) =>
-                                                update(() => filter = s)))
+                                        child: Center(
+                                            child: RdMultiSelect(
+                                                label: Text(s),
+                                                selected: filter == s,
+                                                onSelected: (_) =>
+                                                    update(() => filter = s))))
                                 ])),
                         if (visible.isEmpty) const Center(child: Text('没有匹配项')),
                         for (final section in sections)
@@ -395,13 +402,23 @@ extension _CodeTools on _CodeState {
                               for (final e
                                   in visible.where((e) => e.section == section))
                                 RdExpandable((section, e.signature, e.example),
+                                    leading: IconButton(
+                                        tooltip: '插入 ' + e.signature,
+                                        icon: const Icon(Icons.add_rounded,
+                                            size: 20),
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, e.example)),
                                     title: Text(e.signature,
                                         style: const TextStyle(
                                             fontFamily: 'monospace',
                                             fontSize: 13),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis),
-                                    subtitle: Text(e.description),
+                                    subtitle: Text(e.description,
+                                        style: RdStyle.caption.copyWith(
+                                            color: Theme.of(ctx)
+                                                .colorScheme
+                                                .onSurfaceVariant)),
                                     children: [
                                       Padding(
                                           padding: const EdgeInsets.all(10),

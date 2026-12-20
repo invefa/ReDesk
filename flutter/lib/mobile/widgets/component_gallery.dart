@@ -238,7 +238,6 @@ class _DetailState extends State<_Detail> {
         'browseShape': shape,
         'browseOpen': interval,
         'browseClose': interval,
-        'stackDuration': interval,
         'arc': 180,
         'heading': 270
       };

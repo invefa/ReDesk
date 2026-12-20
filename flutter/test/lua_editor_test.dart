@@ -61,6 +61,11 @@ void main() {
     await tester.tap(find.text('1 · 复制'));
     await tester.pumpAndSettle();
     expect(doc.text, 'action(1)');
+    doc.selection = const TextSelection.collapsed(offset: 7);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 · 复制'));
+    await tester.pumpAndSettle();
+    expect(doc.text, 'action(1)');
     final grip = find.byIcon(Icons.drag_handle);
     final y = tester.getCenter(grip).dy;
     await tester.drag(grip, const Offset(0, 80));
@@ -99,6 +104,13 @@ void main() {
     await tester.tap(find.text('插入'));
     await tester.pumpAndSettle();
     expect(doc.text, contains('circle('));
+    await tester.tap(find.byTooltip('脚本接口'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'rect');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(RegExp(r'^插入 rect\(')));
+    await tester.pumpAndSettle();
+    expect(doc.text, contains('rect('));
     await tester.pumpWidget(const SizedBox());
   });
 }

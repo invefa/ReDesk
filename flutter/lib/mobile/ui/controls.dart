@@ -162,7 +162,9 @@ class RdSegments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    if (options.length <= 5 && options.every((v) => v.length <= 5)) {
+    if (options.length <= 5 &&
+        options.every(
+            (v) => v.length <= 5 || (options.length == 2 && v.length <= 8))) {
       return Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Material(
@@ -302,10 +304,12 @@ class RdExpandable extends StatefulWidget {
   const RdExpandable(this.id,
       {super.key,
       required this.title,
+      this.leading,
       this.subtitle,
       this.tilePadding,
       required this.children});
   final Object id;
+  final Widget? leading;
   final Widget title;
   final Widget? subtitle;
   final EdgeInsetsGeometry? tilePadding;
@@ -323,6 +327,7 @@ class _RdExpandableState extends State<RdExpandable> {
           shape: const Border(),
           collapsedShape: const Border(),
           tilePadding: widget.tilePadding,
+          leading: widget.leading,
           title: widget.title,
           subtitle: widget.subtitle,
           expansionAnimationStyle: AnimationStyle(
