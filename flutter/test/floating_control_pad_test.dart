@@ -1603,6 +1603,52 @@ void main() {
         lessThan(pad.layout.key(3).portrait!.dy));
   });
 
+  testWidgets('automatic arrangement at the edge preserves every component gap',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await pad.saveLayout(ControlLayout(
+        keys: [for (var id = 0; id < 5; id++) ControlKey(id, 'left')]));
+    await pad.setLocked(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: pad),
+      Builder(
+          builder: (context) => TextButton(
+              onPressed: () => showSessionControls(context, null),
+              child: const Text('open')))
+    ]))));
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('open');
+    pad.editBounds.addAll({
+      for (var id = 0; id < 5; id++)
+        id: Rect.fromLTWH(20 + id * 48, 200, 40, 40)
+    });
+    await tap('组件');
+    await tap('自动排列');
+    await tester.drag(find.byType(Slider).last, const Offset(500, 0));
+    await tester.pumpAndSettle();
+    await tap('应用');
+    final values = pad.layout.keys.map((key) => key.portrait!.dy).toList();
+    expect(values, orderedEquals(values.toList()..sort()));
+    expect(values.toSet(), hasLength(5));
+    expect(values.last, lessThanOrEqualTo(1));
+    for (var index = 1; index < values.length; index++) {
+      expect((values[index] - values[index - 1]) * 740, closeTo(46, 1));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()

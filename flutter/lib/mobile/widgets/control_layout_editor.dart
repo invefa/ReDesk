@@ -2289,7 +2289,10 @@ Future<void> showAutoArrange(
                         max: 100,
                         value: center,
                         unit: '%',
-                        onChanged: (v) => refresh(() => center = v))
+                        onChanged: (v) => refresh(() => center = v)),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消'))
                   ]))));
   if (ok != true) return;
   final positions = <int, Offset>{};
@@ -2303,8 +2306,11 @@ Future<void> showAutoArrange(
     final total = list.fold<double>(0, (v, id) => v + length(id)) +
         gap * (list.length - 1);
     final span = horizontal ? size.width : size.height;
+    final margin = list
+        .map((id) => pad.layout.panel(id) == null ? 10.0 : 4.0)
+        .fold<double>(0, (a, b) => a > b ? a : b);
     var start = (span * center / 100 - total / 2)
-        .clamp(0.0, (span - total).clamp(0.0, span));
+        .clamp(margin, (span - total - margin).clamp(margin, span));
     for (final id in list) {
       final margin = pad.layout.panel(id) == null ? 10.0 : 4.0;
       final range = span - length(id) - 2 * margin;
