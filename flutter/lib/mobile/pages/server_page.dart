@@ -164,19 +164,19 @@ class _ServerPageState extends State<ServerPage> {
                             [
                               Row(children: [
                                 Container(
-                                    width: 58,
-                                    height: 66,
+                                    width: 52,
+                                    height: 52,
                                     decoration: BoxDecoration(
                                         color: Theme.of(context)
                                             .colorScheme
-                                            .primaryContainer,
-                                        borderRadius:
-                                            BorderRadius.circular(10)),
+                                            .primary
+                                            .withOpacity(.12),
+                                        borderRadius: RdStyle.controlRadius),
                                     child: Icon(Icons.phone_android_outlined,
                                         color: Theme.of(context)
                                             .colorScheme
-                                            .onPrimaryContainer,
-                                        size: 38)),
+                                            .primary,
+                                        size: 30)),
                                 const SizedBox(width: 16),
                                 Expanded(
                                     child: Column(
@@ -184,9 +184,7 @@ class _ServerPageState extends State<ServerPage> {
                                             CrossAxisAlignment.start,
                                         children: [
                                       const Text('Android',
-                                          style: TextStyle(
-                                              fontSize: 19,
-                                              fontWeight: FontWeight.w600)),
+                                          style: RdStyle.panelTitle),
                                       const SizedBox(height: 5),
                                       Text(
                                           serverModel.isStart
@@ -232,8 +230,7 @@ class ServiceNotRunningNotification extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(translate("android_start_service_tip"),
-                    style:
-                        const TextStyle(fontSize: 12, color: MyTheme.darkGray))
+                    style: Theme.of(context).listTileTheme.subtitleTextStyle)
                 .marginOnly(bottom: 8),
             ElevatedButton.icon(
                 icon: const Icon(Icons.play_arrow),

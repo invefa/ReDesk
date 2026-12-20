@@ -98,7 +98,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
             delegate: SliverChildListDelegate([
           if (isMobile)
             Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
                 child: Row(children: [
                   Expanded(
                       child: TextField(
@@ -117,17 +117,14 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                           .colorScheme
                                           .primary
                                           .withOpacity(.09)
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withOpacity(.05)),
+                                      : Theme.of(context).colorScheme.surface),
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 12),
                               prefixIcon: const Icon(Icons.search, size: 20),
                               prefixIconConstraints:
                                   const BoxConstraints(minWidth: 40),
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                              border: const OutlineInputBorder(
+                                  borderRadius: RdStyle.controlRadius,
                                   borderSide: BorderSide.none),
                               suffixIcon: Obx(() => peerSearchText.value.isEmpty
                                   ? const SizedBox.shrink()
@@ -148,8 +145,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
                               Theme.of(context).colorScheme.primary,
                           foregroundColor:
                               Theme.of(context).colorScheme.onPrimary,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10))),
+                          shape: const RoundedRectangleBorder(
+                              borderRadius: RdStyle.controlRadius)),
                       icon: const Icon(Icons.add))
                 ]))
           else
@@ -243,8 +240,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                       onPressed: _idEditingController.clear));
                           final header = Row(children: [
                             Expanded(
-                                child: Text('添加设备',
-                                    style: RdStyle.panelTitle)),
+                                child: Text('添加设备', style: RdStyle.panelTitle)),
                             CloseButton(onPressed: () => Navigator.pop(ctx))
                           ]);
                           final entry = Row(children: [
@@ -361,11 +357,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         child: Ink(
           decoration: BoxDecoration(
-            color: isMobile
-                ? (Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xff232832)
-                    : Colors.white)
-                : Theme.of(context).cardColor,
+            color: Theme.of(context).cardColor,
             border: isMobile
                 ? Border.all(
                     color: Theme.of(context).dividerColor.withOpacity(.22))

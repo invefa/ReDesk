@@ -105,12 +105,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     final selected = await showDialog<T>(
       context: context,
       builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
         return SimpleDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          titleTextStyle: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
+              const RoundedRectangleBorder(borderRadius: RdStyle.dialogRadius),
+          titleTextStyle: RdStyle.panelTitle,
           title: Text(title),
           children: [
             for (final choice in choices)
@@ -459,8 +457,7 @@ class RemotePreferencesPage extends StatelessWidget {
         body: ListenableBuilder(
             listenable: pad,
             builder: (context, _) => ListView(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     children: [
                       for (final group in const [
                         [
@@ -471,54 +468,42 @@ class RemotePreferencesPage extends StatelessWidget {
                         ],
                         [('进阶手势', Icons.tune), ('恢复默认', Icons.restore)]
                       ])
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 18),
-                            child: Material(
-                                color: Theme.of(context).colorScheme.surface,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    side: BorderSide(
-                                        color: Theme.of(context)
-                                            .dividerColor
-                                            .withOpacity(.18))),
-                                child: Column(children: [
-                                  for (final entry in group)
-                                    Builder(
-                                        builder: (row) => ListTile(
-                                            leading: Icon(entry.$2, size: 21),
-                                            title: Text(entry.$1),
-                                            trailing: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                      switch (entry.$1) {
-                                                        '画面与显示' =>
-                                                          '留边 ${pad.keyboardMargin} dp',
-                                                        _ => ''
-                                                      },
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall),
-                                                  const Icon(
-                                                      Icons.chevron_right,
-                                                      size: 18)
-                                                ]),
-                                            onTap: () {
-                                              if (entry.$1 == '控制布局') {
-                                                showSessionControls(row, null);
-                                              } else if (entry.$1 == '键盘与输入') {
-                                                showKeyboardInputSettings(row);
-                                              } else {
-                                                Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                        builder: (_) =>
-                                                            TouchGestureSettingsPage(
-                                                                section:
-                                                                    entry.$1)));
-                                              }
-                                            }))
-                                ])))
+                        RdSection('', [
+                          for (final entry in group)
+                            Builder(
+                                builder: (row) => ListTile(
+                                    leading: Icon(entry.$2, size: 21),
+                                    title: Text(entry.$1),
+                                    trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                              switch (entry.$1) {
+                                                '画面与显示' =>
+                                                  '留边 ${pad.keyboardMargin} dp',
+                                                _ => ''
+                                              },
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                          const Icon(Icons.chevron_right,
+                                              size: 18)
+                                        ]),
+                                    onTap: () {
+                                      if (entry.$1 == '控制布局') {
+                                        showSessionControls(row, null);
+                                      } else if (entry.$1 == '键盘与输入') {
+                                        showKeyboardInputSettings(row);
+                                      } else {
+                                        Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                                builder: (_) =>
+                                                    TouchGestureSettingsPage(
+                                                        section: entry.$1)));
+                                      }
+                                    }))
+                        ])
                     ])));
   }
 }

@@ -9,6 +9,7 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
+import '../ui/theme.dart';
 
 abstract class PageShape extends Widget {
   final String title = "";
@@ -72,9 +73,9 @@ class HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final page = _pages[_selectedIndex];
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? const Color(0xff15181e) : const Color(0xfff8f9fc);
-    final ink = dark ? const Color(0xfff4f6fa) : const Color(0xff151e2e);
+    final theme = Theme.of(context);
+    final bg = theme.scaffoldBackgroundColor;
+    final ink = theme.colorScheme.onSurface;
     final tabs = _pages.where((p) => p is! ChatPage).toList();
     String label(PageShape p) => p is ConnectionPage
         ? '设备'
@@ -95,6 +96,9 @@ class HomePageState extends State<HomePage> {
                 elevation: 0,
                 scrolledUnderElevation: 0,
                 toolbarHeight: 64,
+                titleSpacing: isChatPageCurrentTab
+                    ? null
+                    : RdStyle.pageInset + RdStyle.contentInset,
                 centerTitle: false,
                 leading: isChatPageCurrentTab
                     ? BackButton(
@@ -116,7 +120,9 @@ class HomePageState extends State<HomePage> {
                         ? appTitle()
                         : Text(label(page),
                             style: TextStyle(
-                                color: ink, fontWeight: FontWeight.w600)),
+                                color: ink,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w500)),
                 actions: [
                   if (_chatPageTabIndex >= 0 && !isChatPageCurrentTab)
                     IconButton(
@@ -133,12 +139,8 @@ class HomePageState extends State<HomePage> {
                     elevation: 1,
                     selectedFontSize: 12,
                     unselectedFontSize: 12,
-                    selectedItemColor: dark
-                        ? const Color(0xffa8daff)
-                        : const Color(0xff093eb0),
-                    unselectedItemColor: dark
-                        ? const Color(0xffa4afbf)
-                        : const Color(0xff626f83),
+                    selectedItemColor: theme.colorScheme.primary,
+                    unselectedItemColor: theme.colorScheme.onSurfaceVariant,
                     type: BottomNavigationBarType.fixed,
                     currentIndex: isChatPageCurrentTab ? 0 : tabs.indexOf(page),
                     items: [
