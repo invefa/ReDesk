@@ -105,12 +105,14 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   final _positions = <int, Offset>{};
   int? _joystickPointer, _joystickSlot;
+  Offset? _joystickTapOrigin;
   Offset _joystickVector = Offset.zero;
   Timer? _joystickTimer;
   void _stopJoystick({bool rebuild = true}) {
     _joystickTimer?.cancel();
     _joystickTimer = null;
     _joystickPointer = _joystickSlot = null;
+    _joystickTapOrigin = null;
     _joystickVector = Offset.zero;
     if (rebuild && mounted) setState(() {});
   }
@@ -119,6 +121,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (!_settings.locked || !_input.keyboardPerm || _joystickPointer != null)
       return;
     _joystickPointer = event.pointer;
+    _joystickTapOrigin = event.position;
     _joystickSlot = slot;
     _joystickVector = Offset.zero;
     _joystickTimer?.cancel();
@@ -144,24 +147,29 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (event.pointer != _joystickPointer || _joystickSlot != slot) return;
     final radius = size.shortestSide / 2;
     if (radius <= 0) return;
-    var offset = event.localPosition - Offset(size.width / 2, size.height / 2);
+    final origin = _joystickTapOrigin;
+    if (origin != null && (event.position - origin).distance >= 8) {
+      _joystickTapOrigin = null;
+    }
+    final offset =
+        event.localPosition - Offset(size.width / 2, size.height / 2);
     final distance = offset.distance;
-    if (distance > radius) offset = offset / distance * radius;
     final dead = ((_settings.styleFor(slot)['joystickDeadZone'] ?? 14) / 100)
         .clamp(0.0, 0.6);
-    final raw = offset.distance / radius;
+    final raw = distance / radius;
     final power = ((raw - dead) / (1 - dead)).clamp(0.0, 1.0);
     final curve = math.pow(power, 1.35).toDouble();
-    _joystickVector =
-        offset.distance == 0 ? Offset.zero : offset / distance * curve;
-    setState(() {});
+    final vector = curve == 0 ? Offset.zero : offset / distance * curve;
+    if (vector != Offset.zero) _joystickTapOrigin = null;
+    if (_joystickVector != vector) setState(() => _joystickVector = vector);
   }
 
   void _endJoystick(PointerEvent event, int slot, BuildContext ctx,
-      Map<String, dynamic> style, double distance) {
+      Map<String, dynamic> style) {
     if (event.pointer != _joystickPointer || _joystickSlot != slot) return;
-    final click =
-        event is PointerUpEvent && distance < 8 && style['touchTap'] != false;
+    final click = event is PointerUpEvent &&
+        _joystickTapOrigin != null &&
+        style['touchTap'] != false;
     _stopJoystick();
     if (click) _dispatch('left', ctx, slot);
   }
@@ -2318,21 +2326,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           },
           child: content);
     } else if (command == 'touchArea' && style['touchMode'] == 'joystick') {
-      var moved = 0.0;
       child = Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startJoystick(e, slot, ctx),
-          onPointerMove: (e) {
-            if (e.pointer == _joystickPointer) {
-              moved = (e.localPosition -
-                      Offset(_width(slot) / 2, _height(slot) / 2))
-                  .distance;
-              _moveJoystick(e, slot, _size(slot));
-            }
-          },
-          onPointerUp: (e) => _endJoystick(e, slot, ctx, style, moved),
-          onPointerCancel: (e) =>
-              _endJoystick(e, slot, ctx, style, double.infinity),
+          onPointerMove: (e) => _moveJoystick(e, slot, _size(slot)),
+          onPointerUp: (e) => _endJoystick(e, slot, ctx, style),
+          onPointerCancel: (e) => _endJoystick(e, slot, ctx, style),
           child: _JoystickPad(
               offset: _joystickSlot == slot ? _joystickVector : Offset.zero,
               pressed: _joystickSlot == slot,

@@ -546,7 +546,7 @@ void main() {
         'touchMode': 'joystick',
         'joystickSpeed': 100,
         'joystickDeadZone': 14,
-        'touchTap': false
+        'touchTap': true
       })
     ]));
     final ffi = _Ffi();
@@ -563,6 +563,16 @@ void main() {
     final moves = (ffi.cursorModel as _Cursor).moves;
     expect(moves, isNotEmpty);
     expect(moves.every((delta) => delta.dx > 0), isTrue);
+    final center = tester.getCenter(target);
+    final radius = tester.getSize(target).shortestSide / 2;
+    await gesture.moveTo(center + Offset(radius, 0));
+    await tester.pump(const Duration(milliseconds: 64));
+    final maxSpeed = moves.last.dx;
+    await gesture.moveTo(center + Offset(3 * radius, 0));
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(moves.last.dx, closeTo(maxSpeed, .001));
+    await gesture.moveTo(center);
+    await tester.pump(const Duration(milliseconds: 64));
     await gesture.up();
     final sent = moves.length;
     await tester.pump(const Duration(milliseconds: 96));
