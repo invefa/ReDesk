@@ -900,36 +900,34 @@ Future<void> _layoutEditor(
                                         () => pad.resetPositions(wide))
                                   ])
                                 else if (existing)
-                                  RdSection('管理', [
-                                    if (!layout.childParents
-                                        .containsKey(panel.id))
-                                      RdTile(
-                                          Icons.bookmark_add_outlined,
-                                          '保存为组件预设',
-                                          () => _saveComponent(ctx, createInto!,
-                                              layout, panel.id)),
-                                    if (!layout.childParents
-                                        .containsKey(panel.id))
-                                      RdTile(Icons.copy_outlined, '复制组合',
-                                          () async {
-                                        final next = layout.copy();
-                                        next.duplicatePanel(panel.id);
-                                        await createInto!.saveLayout(next);
-                                        if (ctx.mounted) Navigator.pop(ctx);
-                                      }),
-                                    RdTile(Icons.delete_outline, '删除组合',
-                                        () async {
-                                      if (await _confirmLayout(ctx, '删除组合？',
-                                              '组合内的按键和指向此组合的控制组件将一并删除。') &&
-                                          ctx.mounted) {
-                                        final destination = createInto!;
-                                        await destination.saveLayout(
-                                            destination.layout.copy()
-                                              ..removePanel(panel.id));
-                                        if (ctx.mounted) Navigator.pop(ctx);
-                                      }
-                                    })
-                                  ])
+                                  _ComponentActions(
+                                      save: layout.childParents
+                                              .containsKey(panel.id)
+                                          ? null
+                                          : () => _saveComponent(ctx,
+                                              createInto!, layout, panel.id),
+                                      copy: layout.childParents
+                                              .containsKey(panel.id)
+                                          ? null
+                                          : () async {
+                                              final next = layout.copy();
+                                              next.duplicatePanel(panel.id);
+                                              await createInto!
+                                                  .saveLayout(next);
+                                              if (ctx.mounted)
+                                                Navigator.pop(ctx);
+                                            },
+                                      remove: () async {
+                                        if (await _confirmLayout(ctx, '删除组合？',
+                                                '组合内的按键和指向此组合的控制组件将一并删除。') &&
+                                            ctx.mounted) {
+                                          final destination = createInto!;
+                                          await destination.saveLayout(
+                                              destination.layout.copy()
+                                                ..removePanel(panel.id));
+                                          if (ctx.mounted) Navigator.pop(ctx);
+                                        }
+                                      })
                               ],
                               if (tab == 1 && panel == null) ...[
                                 RdSection('组件默认值', [

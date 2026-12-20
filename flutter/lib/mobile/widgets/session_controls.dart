@@ -427,11 +427,7 @@ Future<bool> _allowMovement(BuildContext context, String? conflict) async {
 String _movementHelp(String action, Map<String, dynamic> style) {
   final conflict = movementConflict(action, style);
   if (conflict == null) return '可在远控画面中拖动调整位置。';
-  if (action == 'stack' || action == 'fan' || action == 'ring')
-    return '默认固定位置，避免与$conflict冲突。长按后可从编辑模式调整位置。';
-  if (action == 'wheel' || action == 'slider' || action == 'touchArea')
-    return '拖动用于$conflict；默认固定位置，避免误触。长按后可从编辑模式调整位置。';
-  return '默认固定位置，避免与$conflict冲突。长按后可从编辑模式调整位置。';
+  return '避免与$conflict冲突，可在编辑布局中调整位置。';
 }
 
 Future<void> editControlKey(
@@ -790,120 +786,128 @@ Future<void> editControlKey(
                           }.entries)
                             binding(item.key, item.value),
                       ]),
-                      RdSection('外观', [
-                        if (!getWheel()) ...[
-                          ListTile(
-                              title: const Text('显示方式'),
-                              trailing: RdSelect(
-                                  value: mode.toString(),
-                                  options: const {
-                                    '0': '自动',
-                                    '1': '图标',
-                                    '2': '文字'
-                                  },
-                                  onChanged: (v) => refresh(() {
-                                        mode = int.parse(v);
-                                        filter = '';
-                                      }))),
-                          if (mode == 2)
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                                child: RdFormField(
-                                    label: '按钮文字',
-                                    child: RdInput(
+                      RdSection(
+                          '外观',
+                          [
+                            if (!getWheel()) ...[
+                              ListTile(
+                                  title: const Text('显示方式'),
+                                  trailing: RdSelect(
+                                      value: mode.toString(),
+                                      options: const {
+                                        '0': '自动',
+                                        '1': '图标',
+                                        '2': '文字'
+                                      },
+                                      onChanged: (v) => refresh(() {
+                                            mode = int.parse(v);
+                                            filter = '';
+                                          }))),
+                              if (mode == 2)
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16),
+                                    child: RdFormField(
+                                        label: '按钮文字',
+                                        child: RdInput(
+                                            key: ValueKey(textRevision),
+                                            initialValue: label,
+                                            maxLength: 12,
+                                            onChanged: (v) =>
+                                                refresh(() => label = v)))),
+                              if (mode == 1) ...[
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
+                                    child: RdSearchField(
                                         key: ValueKey(textRevision),
-                                        initialValue: label,
-                                        maxLength: 12,
+                                        hint: '搜索图标',
                                         onChanged: (v) =>
-                                            refresh(() => label = v)))),
-                          if (mode == 1) ...[
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
-                                child: RdSearchField(
-                                    key: ValueKey(textRevision),
-                                    hint: '搜索图标',
-                                    onChanged: (v) =>
-                                        update(() => filter = v.trim()))),
-                            SizedBox(
-                                height: 144,
-                                child: SingleChildScrollView(
-                                    child: Wrap(children: [
-                                  for (final name in {
-                                    ...recent,
-                                    ...padIcons.keys
-                                  })
-                                    if (name.contains(filter))
-                                      IconButton(
-                                          constraints:
-                                              const BoxConstraints.tightFor(
-                                                  width: 36, height: 36),
-                                          visualDensity: VisualDensity.standard,
-                                          padding: EdgeInsets.zero,
-                                          tooltip: name,
-                                          isSelected: icon == name,
-                                          style: IconButton.styleFrom(
-                                              backgroundColor: icon == name
-                                                  ? Theme.of(ctx)
-                                                      .colorScheme
-                                                      .primary
-                                                      .withOpacity(.16)
-                                                  : null),
-                                          icon: Icon(padIcons[name]),
-                                          onPressed: () =>
-                                              refresh(() => icon = name))
-                                ])))
-                          ]
-                        ],
-                        _ShapeFields(
-                            style: style,
-                            resize: owner == null && !getWheel(),
-                            wheel: getWheel(),
-                            write: (k, v) => refresh(() {
-                                  if (v == null) {
-                                    style.remove(k);
-                                  } else {
-                                    style[k] = v;
-                                  }
-                                })),
-                        for (final isSize in [true, false])
-                          Padding(
-                              padding:
-                                  const EdgeInsets.only(left: 16, right: 4),
-                              child: Row(children: [
-                                Expanded(
-                                    child: RdSlider(
-                                        stacked: true,
-                                        title: (isSize ? '大小' : '不透明度') +
-                                            ((isSize
-                                                        ? size
-                                                        : style['opacity']) ==
-                                                    null
-                                                ? ' · 跟随默认'
-                                                : ''),
-                                        unit: isSize ? 'dp' : '%',
-                                        min: isSize ? 32 : 10,
-                                        max: isSize ? 64 : 100,
-                                        value: isSize
-                                            ? diameter
-                                            : ((style['opacity'] as int?) ??
-                                                    (owner?.style['opacity']
-                                                        as int?) ??
-                                                    pad.defaultOpacity)
-                                                .toDouble(),
-                                        onChanged: (v) => refresh(() {
-                                              if (isSize) {
-                                                size = v.round();
-                                              } else {
-                                                style['opacity'] = v.round();
-                                              }
-                                            }))),
-                                IconButton(
-                                    tooltip: '恢复继承',
-                                    icon: const Icon(Icons.restore, size: 18),
-                                    onPressed:
-                                        (isSize ? size : style['opacity']) ==
+                                            update(() => filter = v.trim()))),
+                                SizedBox(
+                                    height: 144,
+                                    child: SingleChildScrollView(
+                                        child: Wrap(children: [
+                                      for (final name in {
+                                        ...recent,
+                                        ...padIcons.keys
+                                      })
+                                        if (name.contains(filter))
+                                          IconButton(
+                                              constraints:
+                                                  const BoxConstraints.tightFor(
+                                                      width: 36, height: 36),
+                                              visualDensity:
+                                                  VisualDensity.standard,
+                                              padding: EdgeInsets.zero,
+                                              tooltip: name,
+                                              isSelected: icon == name,
+                                              style: IconButton.styleFrom(
+                                                  backgroundColor: icon == name
+                                                      ? Theme.of(ctx)
+                                                          .colorScheme
+                                                          .primary
+                                                          .withOpacity(.16)
+                                                      : null),
+                                              icon: Icon(padIcons[name]),
+                                              onPressed: () =>
+                                                  refresh(() => icon = name))
+                                    ])))
+                              ]
+                            ],
+                            _ShapeFields(
+                                style: style,
+                                resize: owner == null && !getWheel(),
+                                wheel: getWheel(),
+                                write: (k, v) => refresh(() {
+                                      if (v == null) {
+                                        style.remove(k);
+                                      } else {
+                                        style[k] = v;
+                                      }
+                                    })),
+                            for (final isSize in [true, false])
+                              Padding(
+                                  padding:
+                                      const EdgeInsets.only(left: 16, right: 4),
+                                  child: Row(children: [
+                                    Expanded(
+                                        child: RdSlider(
+                                            stacked: true,
+                                            title: (isSize ? '大小' : '不透明度') +
+                                                ((isSize
+                                                            ? size
+                                                            : style[
+                                                                'opacity']) ==
+                                                        null
+                                                    ? ' · 跟随默认'
+                                                    : ''),
+                                            unit: isSize ? 'dp' : '%',
+                                            min: isSize ? 32 : 10,
+                                            max: isSize ? 64 : 100,
+                                            value: isSize
+                                                ? diameter
+                                                : ((style['opacity']
+                                                            as int?) ??
+                                                        (owner?.style['opacity']
+                                                            as int?) ??
+                                                        pad.defaultOpacity)
+                                                    .toDouble(),
+                                            onChanged: (v) => refresh(() {
+                                                  if (isSize) {
+                                                    size = v.round();
+                                                  } else {
+                                                    style['opacity'] =
+                                                        v.round();
+                                                  }
+                                                }))),
+                                    IconButton(
+                                        tooltip: '恢复继承',
+                                        icon:
+                                            const Icon(Icons.restore, size: 18),
+                                        onPressed: (isSize
+                                                    ? size
+                                                    : style['opacity']) ==
                                                 null
                                             ? null
                                             : () => refresh(() {
@@ -913,8 +917,26 @@ Future<void> editControlKey(
                                                     style.remove('opacity');
                                                   }
                                                 }))
-                              ])),
-                      ]),
+                                  ])),
+                          ],
+                          actions: TextButton(
+                              onPressed: () => refresh(() {
+                                    style.removeWhere((k, _) => const {
+                                          'shape',
+                                          'cornerRadius',
+                                          'widthPct',
+                                          'heightPct',
+                                          'border',
+                                          'color'
+                                        }.contains(k));
+                                    style.remove('opacity');
+                                    mode = 0;
+                                    size = null;
+                                    icon = null;
+                                    label = '';
+                                    textRevision++;
+                                  }),
+                              child: const Text('恢复默认'))),
                       RdSection('交互', [
                         for (final e in {
                           if (const {'Up', 'Left', 'Right', 'Down'}
@@ -948,7 +970,7 @@ Future<void> editControlKey(
                                   (conflict == null ? 'auto' : 'false');
                               final subtitle = e.key == 'movable'
                                   ? (current == 'true'
-                                      ? '可在远控画面中直接拖动此组件。'
+                                      ? '直接拖动组件可调整位置。'
                                       : current == 'auto'
                                           ? movementModes[pad.defaultMovement]
                                           : conflict == null
@@ -961,8 +983,11 @@ Future<void> editControlKey(
                                   title: Text(e.value),
                                   subtitle: subtitle != null
                                       ? Text(subtitle,
-                                          style:
-                                              Theme.of(row).textTheme.bodySmall)
+                                          style: RdStyle.caption.copyWith(
+                                              color: Theme.of(row)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withOpacity(.58)))
                                       : null,
                                   trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -995,45 +1020,31 @@ Future<void> editControlKey(
                                   });
                             }),
                       ]),
-                      RdSection('管理', [
-                        if (owner == null)
-                          TextButton.icon(
-                              icon: const Icon(Icons.bookmark_add_outlined,
-                                  size: 18),
-                              label: const Text('保存为组件预设'),
-                              onPressed: valid
-                                  ? () => _saveComponent(ctx, pad, next, id)
-                                  : null),
-                        if (slot != null)
-                          TextButton(
-                              onPressed: () async {
-                                if (!await rdConfirm(
-                                        ctx, '删除组件？', '将从当前布局移除此组件。',
-                                        confirm: '删除', danger: true) ||
-                                    !ctx.mounted) return;
-                                remove = true;
-                                Navigator.pop(ctx, true);
-                              },
-                              child: Text('删除组件',
-                                  style: TextStyle(
-                                      color: Theme.of(ctx).colorScheme.error))),
-                        TextButton(
-                            onPressed: () => refresh(() {
-                                  style.removeWhere((k, _) => const {
-                                        'shape',
-                                        'cornerRadius',
-                                        'widthPct',
-                                        'heightPct',
-                                        'border'
-                                      }.contains(k));
-                                  style.remove('opacity');
-                                  mode = 0;
-                                  size = null;
-                                  icon = null;
-                                  label = '';
-                                }),
-                            child: const Text('恢复默认外观'))
-                      ])
+                      _ComponentActions(
+                          save: owner == null && valid
+                              ? () => _saveComponent(ctx, pad, next, id)
+                              : null,
+                          copy: slot == null || !valid
+                              ? null
+                              : () {
+                                  list.insert(
+                                      list.indexOf(key) + 1,
+                                      ControlKey(next.nextId, key.command,
+                                          style: Map<String, dynamic>.from(
+                                              jsonDecode(
+                                                  jsonEncode(key.style)))));
+                                  Navigator.pop(ctx, true);
+                                },
+                          remove: slot == null
+                              ? null
+                              : () async {
+                                  if (!await rdConfirm(
+                                          ctx, '删除组件？', '将从当前布局移除此组件。',
+                                          confirm: '删除', danger: true) ||
+                                      !ctx.mounted) return;
+                                  remove = true;
+                                  Navigator.pop(ctx, true);
+                                })
                     ]));
             return Padding(
                 padding: EdgeInsets.only(bottom: inset),
@@ -1064,4 +1075,44 @@ Future<void> editControlKey(
   await pad.saveLayout(next);
   if (!remove && key.style.containsKey('icon'))
     await pad.updateStyle('recent', {icon, ...recent}.take(6).toList());
+}
+
+class _ComponentActions extends StatelessWidget {
+  const _ComponentActions({this.save, this.copy, this.remove});
+  final VoidCallback? save, copy, remove;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final actions = [
+      if (save != null) (Icons.bookmark_add_outlined, '保存预设', save),
+      if (copy != null) (Icons.copy_outlined, '复制组件', copy),
+      if (remove != null) (Icons.delete_outline, '删除组件', remove),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: RdStyle.pageInset, vertical: 12),
+        child: Row(children: [
+          for (final action in actions) ...[
+            if (action != actions.first) const SizedBox(width: 8),
+            Expanded(
+                child: TextButton(
+                    style: TextButton.styleFrom(
+                        backgroundColor: colors.surface,
+                        foregroundColor: action.$1 == Icons.delete_outline
+                            ? colors.error
+                            : colors.onSurface,
+                        shape: const RoundedRectangleBorder(
+                            borderRadius: RdStyle.controlRadius),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 3)),
+                    onPressed: action.$3,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(action.$1, size: 20),
+                      const SizedBox(height: 5),
+                      Text(action.$2, style: const TextStyle(fontSize: 13))
+                    ])))
+          ]
+        ]));
+  }
 }

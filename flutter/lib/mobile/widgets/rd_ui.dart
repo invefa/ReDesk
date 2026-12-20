@@ -459,20 +459,38 @@ class _SheetOutline extends CustomPainter {
     final rect = (Offset.zero & size).deflate(stroke / 2);
     final radius = RdStyle.sheetRadius.topLeft;
     final limited = size.width < screenWidth - insets.horizontal - .5;
-    final path = Path()
-      ..moveTo(rect.left,
-          limited || insets.left > 0 ? size.height : rect.top + radius.y)
-      ..lineTo(rect.left, rect.top + radius.y)
-      ..arcToPoint(Offset(rect.left + radius.x, rect.top), radius: radius)
-      ..lineTo(rect.right - radius.x, rect.top)
-      ..arcToPoint(Offset(rect.right, rect.top + radius.y), radius: radius);
-    if (limited || insets.right > 0) path.lineTo(rect.right, size.height);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke
-          ..color = const Color(0x29ffffff));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    for (final left in [true, false]) {
+      final exposed = limited || (left ? insets.left : insets.right) > 0;
+      canvas.save();
+      if (!left) {
+        canvas.translate(size.width, 0);
+        canvas.scale(-1, 1);
+      }
+      final path = Path()
+        ..moveTo(size.width / 2, rect.top)
+        ..lineTo(rect.left + radius.x, rect.top)
+        ..arcToPoint(Offset(rect.left, rect.top + radius.y),
+            radius: radius, clockwise: false);
+      if (exposed) path.lineTo(rect.left, size.height);
+      final fade = (32 / size.height).clamp(.01, .48);
+      paint.shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [
+                Color(0x29ffffff),
+                Color(0x12ffffff),
+                Color(0x12ffffff),
+                Color(0x00ffffff)
+              ],
+              stops: exposed ? [0, fade, 1 - fade, 1] : const [0, .45, .50, 1])
+          .createShader(Rect.fromLTWH(
+              0, 0, size.width, exposed ? size.height : radius.y));
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
   }
 
   @override
