@@ -411,6 +411,14 @@ void main() {
     await tester.drag(ball, const Offset(70, 0));
     await tester.pumpAndSettle();
     expect(tester.getCenter(ball), start);
+    final interrupted = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 400));
+    await interrupted.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(tester.getCenter(ball).dx, greaterThan(start.dx));
+    await interrupted.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(ball), start);
     final gesture = await tester.startGesture(start);
     await tester.pump(const Duration(milliseconds: 400));
     for (var i = 0; i < 3; i++) {
