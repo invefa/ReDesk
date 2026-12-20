@@ -1,3 +1,4 @@
+import 'control_program.dart';
 import 'dart:ui' show Rect;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'pad_keys.dart';
@@ -26,13 +27,22 @@ const layoutCommands = <String, String>{
   'more': '更多操作',
   'conversation': '聊天与通话',
   'wheel': '滚轮',
+  'slider': '滑轨',
+  'touchArea': '触控区',
   'android': '安卓控制',
   'pan': '移动画面',
 };
 
+bool isTrack(String command) => command == 'wheel' || command == 'slider';
+bool standaloneControl(String command) =>
+    isTrack(command) || command == 'touchArea';
+
 String? movementConflict(String action, Map<String, dynamic> style) {
+  if (style.containsKey('program')) return '自定义行为';
   if (const ['hold', 'drag', 'secondDrag'].any(style.containsKey))
     return '长按手势';
+  if (action == 'touchArea') return '触控区移动指针';
+  if (action == 'slider') return '拖动滑轨';
   if (action == 'wheel') return '拖动滚轮';
   if (const {'left', 'middle', 'right'}.contains(action)) return '长按保持';
   if (action.startsWith('scroll') ||
@@ -400,6 +410,7 @@ class ControlLayout {
         final values = item['style'] as Map<String, dynamic>;
         for (final e in values.entries) {
           final valid = switch (e.key) {
+            'program' => validProgram(e.value, ControlPadSettings.validCommand),
             'startAction' ||
             'endAction' ||
             'negativeAction' ||
@@ -412,7 +423,7 @@ class ControlLayout {
               e.value is String &&
                   (ControlPadSettings.validCommand(e.value) ||
                       (layoutCommands.containsKey(e.value) &&
-                          e.value != 'wheel')),
+                          !standaloneControl(e.value))),
             'shape' =>
               const ['circle', 'square', 'round', 'capsule'].contains(e.value),
             'widthPct' ||
@@ -420,7 +431,10 @@ class ControlLayout {
               e.value is int && e.value >= 75 && e.value <= 300,
             'cornerRadius' => e.value is int && e.value >= 0 && e.value <= 64,
             'length' => e.value is int && e.value >= 260 && e.value <= 500,
-            'horizontal' || 'ends' => e.value is bool,
+            'trackSpeed' => e.value is int && e.value >= 1 && e.value <= 40,
+            'trackDeadZone' => e.value is int && e.value >= 0 && e.value <= 15,
+            'touchSpeed' => e.value is int && e.value >= 25 && e.value <= 300,
+            'touchTap' || 'horizontal' || 'ends' => e.value is bool,
             'stackEffect' =>
               const ['draw', 'shift', 'flip', 'fade'].contains(e.value),
             'stackCorner' =>
@@ -511,7 +525,8 @@ class ControlLayout {
             style: style(item),
             portrait: point(item['portrait']),
             landscape: point(item['landscape']));
-        if (p.name.trim().isEmpty ||
+        if (p.style.containsKey('program') ||
+            p.name.trim().isEmpty ||
             ![
               'auto',
               'horizontal',
@@ -527,7 +542,7 @@ class ControlLayout {
                 .contains(p.dock) ||
             p.gap < 0 ||
             p.gap > 16 ||
-            p.keys.any((k) => k.command == 'wheel'))
+            p.keys.any((k) => standaloneControl(k.command)))
           throw const FormatException();
         if (!item.containsKey('foldable')) {
           final handle = result.keys

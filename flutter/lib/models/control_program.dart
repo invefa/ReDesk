@@ -1,0 +1,120 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'package:ffi/ffi.dart';
+
+const controlEvents = {
+  'tap': '单击',
+  'double': '双击',
+  'hold': '长按',
+  'move': '拖动',
+  'release': '松开'
+};
+
+bool validProgram(dynamic data, bool Function(String) allowed) {
+  if (data is! Map ||
+      data['steps'] is! List ||
+      data.keys.any((key) => key != 'lua' && key != 'steps' && key != 'events'))
+    return false;
+  final events = data['events'];
+  if (events != null &&
+      (events is! List ||
+          events.isEmpty ||
+          events.length > controlEvents.length ||
+          !events.every(controlEvents.containsKey))) return false;
+  final code = data['lua'];
+  if (data.containsKey('lua') &&
+      (code is! String || code.contains('\x00') || code.length > 8192))
+    return false;
+  final steps = data['steps'] as List;
+  if (steps.length > 16 || (steps.isEmpty && code == null)) return false;
+  for (final step in steps) {
+    if (step is! Map ||
+        step['command'] is! String ||
+        !allowed(step['command']) ||
+        !controlEvents.containsKey(step['event'])) return false;
+    final delay = step['delay'];
+    if (delay is! int || delay < 0 || delay > 5000) return false;
+    for (final field in ['when', 'set']) {
+      final value = step[field];
+      if (value != null && (value is! int || value < 0 || value > 9))
+        return false;
+    }
+  }
+  return true;
+}
+
+typedef _Run = Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double,
+    Double, Pointer<Double>, Pointer<Uint8>);
+typedef _Invoke = int Function(Pointer<Utf8>, Pointer<Utf8>, double, double,
+    double, Pointer<Double>, Pointer<Uint8>);
+final _invoke = DynamicLibrary.open(
+        Platform.environment['REDESK_CONTROL_LIB'] ?? 'libredesk_control.so')
+    .lookupFunction<_Run, _Invoke>('control_run');
+
+class ControlFrame {
+  ControlFrame(this.state);
+  double state;
+  final actions = <int>[];
+  final shapes = <List<double>>[];
+  double dx = 0, dy = 0, scale = 1, rotation = 0;
+  int duration = 0, curve = 0;
+
+  static ControlFrame evaluate(Map program, String event, double state,
+      {double x = 0.5, double y = 0.5}) {
+    final result = ControlFrame(state);
+    final steps = program['steps'] as List;
+    final String? code = program['lua'];
+    if (code == null) {
+      for (int i = 0; i < steps.length; i++) {
+        final step = steps[i];
+        if (step['event'] != event ||
+            (step['when'] != null && step['when'] != result.state)) continue;
+        result.actions.add(i);
+        if (step['set'] != null) result.state = (step['set'] as int).toDouble();
+      }
+      return result;
+    }
+    if (code.length > 8192 ||
+        code.contains('\x00') ||
+        !x.isFinite ||
+        !y.isFinite ||
+        !state.isFinite) throw const FormatException('无效的脚本输入');
+    return using((arena) {
+      final buffer = arena<Double>(64 * 7);
+      final error = arena<Uint8>(512);
+      final count = _invoke(code.toNativeUtf8(allocator: arena),
+          event.toNativeUtf8(allocator: arena), x, y, state, buffer, error);
+      if (count < 0) {
+        final message = utf8.decode(
+            error.asTypedList(512).takeWhile((b) => b != 0).toList(),
+            allowMalformed: true);
+        throw FormatException(message);
+      }
+      for (int i = 0; i < count; i++) {
+        final values = List.generate(7, (j) => buffer[i * 7 + j]);
+        switch (values.first.toInt()) {
+          case 0:
+            final slot = values[1];
+            if (slot < 1 || slot > steps.length || slot != slot.truncate())
+              throw const FormatException('动作编号未绑定');
+            result.actions.add(slot.toInt() - 1);
+          case 1:
+            result.state = values[1];
+          case 2:
+          case 3:
+            result.shapes.add(values);
+          case 4:
+            result.dx = values[1].clamp(-1.0, 1.0);
+            result.dy = values[2].clamp(-1.0, 1.0);
+            result.scale = values[3].clamp(0.1, 3.0);
+            result.rotation = values[4].clamp(-6.29, 6.29);
+          case 5:
+            result.duration = values[1].clamp(0, 2000).toInt();
+            result.curve = values[2].clamp(0, 2).toInt();
+        }
+      }
+      return result;
+    });
+  }
+}

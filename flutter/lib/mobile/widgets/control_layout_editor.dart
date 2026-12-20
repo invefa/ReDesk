@@ -61,12 +61,16 @@ Widget _libraryItem(BuildContext context, ControlPadSettings pad, String name,
       trailing: RdMenu.button(context,
           itemBuilder: (ctx) => [
                 RdMenu.option(ctx, 'use', component ? '添加到布局' : '应用布局'),
+                RdMenu.option(ctx, 'share', '查看与分享'),
                 RdMenu.option(ctx, 'rename', '重命名'),
                 RdMenu.option(ctx, 'copy', '创建副本'),
                 if (!component) RdMenu.option(ctx, 'update', '用当前布局更新'),
                 RdMenu.option(ctx, 'delete', '删除', danger: true),
               ],
           onSelected: (action) async {
+            if (action == 'share')
+              return _viewDefinition(
+                  context, ControlShare(name, snapshot, component: component));
             if (action == 'use') return use();
             if (action == 'delete') {
               if (await _confirmLayout(context, '删除「$name」？', '当前布局中的组件会保留。')) {
@@ -297,6 +301,8 @@ Future<void> _layoutEditor(
                                   children: [
                                     for (final item in const [
                                       ('key', '按钮', Icons.touch_app_outlined),
+                                      ('slider', '滑轨', Icons.tune),
+                                      ('touchArea', '触控区', Icons.touch_app),
                                       (
                                         'horizontal',
                                         '条状',
@@ -317,6 +323,13 @@ Future<void> _layoutEditor(
                                           borderRadius:
                                               BorderRadius.circular(12),
                                           onTap: () async {
+                                            if (standaloneControl(item.$1)) {
+                                              if (!repeat) Navigator.pop(sheet);
+                                              await editControlKey(
+                                                  ctx, pad, null,
+                                                  initial: item.$1);
+                                              return;
+                                            }
                                             if (item.$1 == 'key') {
                                               if (!repeat) Navigator.pop(sheet);
                                               await add();
@@ -362,6 +375,11 @@ Future<void> _layoutEditor(
                                               ]))
                                   ]),
                               RdSection('内置组件', [
+                                RdTile(Icons.swap_vert, '滚轮', () async {
+                                  if (!repeat) Navigator.pop(sheet);
+                                  await editControlKey(ctx, pad, null,
+                                      initial: 'wheel');
+                                }),
                                 RdTile(
                                     Icons.pie_chart_outline,
                                     '角落快捷菜单',
@@ -1188,6 +1206,8 @@ Future<void> _layoutEditor(
                             ],
                             if (tab == 2 && panel == null)
                               RdSection('布局预设', [
+                                RdTile(Icons.content_paste_outlined, '从剪贴板导入预设',
+                                    () => _importDefinition(ctx, pad)),
                                 RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
                                     () => _saveLayoutPreset(ctx, pad)),
                                 for (final name in pad.layoutPresets)
@@ -1212,8 +1232,15 @@ Future<void> _layoutEditor(
                                   ListTile(
                                       title: Text(preset.title),
                                       subtitle: Text(preset.description),
-                                      trailing: const Icon(Icons.chevron_right,
-                                          size: 18),
+                                      trailing: IconButton(
+                                          tooltip: '查看与分享',
+                                          icon:
+                                              const Icon(Icons.code, size: 19),
+                                          onPressed: () => _viewDefinition(
+                                              ctx,
+                                              ControlShare(
+                                                  preset.title, preset.create(),
+                                                  component: false))),
                                       onTap: () async {
                                         if (await _confirmLayout(
                                             ctx,
@@ -1596,6 +1623,10 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
 }
 
 String _summary(ControlLayout layout) {
+  final count = layout.keys.length + layout.panels.length;
+  if (count == 0) return '空布局';
+  if (count > 1)
+    return '$count 个组件 · ' + layout.allKeys.length.toString() + ' 个按键';
   if (layout.keys.isNotEmpty)
     return '独立按键 · ' + _controlLabel(layout, layout.keys.first.command);
   final p = layout.panels.first;
@@ -2238,7 +2269,9 @@ class _ShapeFields extends StatelessWidget {
             title: const Text('两端按键'),
             value: style['ends'] != false,
             onChanged: (v) => write('ends', v)),
-        slider('length', '滑轨长度', 260, 500, 320, '%')
+        slider('length', '滑轨长度', 260, 500, 320, '%'),
+        slider('trackSpeed', '最大速度', 1, 40, 25, ' 次/秒'),
+        slider('trackDeadZone', '中央死区', 0, 15, 3, ' dp')
       ]
     ]);
   }

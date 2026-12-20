@@ -1,0 +1,117 @@
+part of 'session_controls.dart';
+
+Future<void> _viewDefinition(BuildContext context, ControlShare share,
+    {ControlPadSettings? saveTo}) async {
+  final source = share.encode();
+  final scripts =
+      share.layout.allKeys.where((k) => k.style['program']?['lua'] != null);
+  final names = saveTo == null
+      ? const <String>[]
+      : share.component
+          ? saveTo.componentPresets
+          : saveTo.layoutPresets;
+  var name = share.name;
+  final accepted = await rdSheet<bool>(
+      context: context,
+      kind: RdSheetKind.editor,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+            final duplicate = names.contains(name);
+            return SafeArea(
+                top: false,
+                child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        16, 0, 16, MediaQuery.viewInsetsOf(ctx).bottom),
+                    child: SizedBox(
+                        height: MediaQuery.sizeOf(ctx).height * .78,
+                        child: Column(children: [
+                          Row(children: [
+                            Expanded(
+                                child: Text(share.component ? '组件预设' : '布局预设',
+                                    style: RdStyle.panelTitle)),
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('关闭')),
+                            if (saveTo != null)
+                              TextButton(
+                                  onPressed: name.isEmpty || duplicate
+                                      ? null
+                                      : () => Navigator.pop(ctx, true),
+                                  child: const Text('保存预设'))
+                            else
+                              TextButton(
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                        ClipboardData(text: source));
+                                    if (ctx.mounted) Navigator.pop(ctx, true);
+                                  },
+                                  child: const Text('复制分享'))
+                          ]),
+                          Expanded(
+                              child: ListView(children: [
+                            if (saveTo != null)
+                              RdInput(
+                                  initialValue: name,
+                                  maxLength: 48,
+                                  error: duplicate ? '已有同名预设' : null,
+                                  onChanged: (value) =>
+                                      refresh(() => name = value.trim()))
+                            else
+                              Text(name),
+                            Text(_summary(share.layout)),
+                            if (saveTo != null) const Text('保存后可在预设中手动应用。'),
+                            if (scripts.isNotEmpty)
+                              Text('含 ' +
+                                  scripts.length.toString() +
+                                  ' 个 Lua 脚本，应用前请核对动作与源码。'),
+                            for (final key in share.layout.allKeys) ...[
+                              const Divider(),
+                              Text(_controlLabel(share.layout, key.command)),
+                              if (key.style['program'] != null) ...[
+                                for (final step in key.style['program']
+                                    ['steps'])
+                                  Text('· ' +
+                                      _controlLabel(
+                                          share.layout, step['command'])),
+                                if (key.style['program']['lua'] != null)
+                                  SelectableText(key.style['program']['lua'],
+                                      style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12))
+                              ]
+                            ],
+                            ExpansionTile(title: const Text('完整定义'), children: [
+                              SelectableText(source,
+                                  style: const TextStyle(
+                                      fontFamily: 'monospace', fontSize: 12))
+                            ])
+                          ]))
+                        ]))));
+          }));
+  if (accepted != true) return;
+  if (saveTo != null) {
+    if (share.component) {
+      await saveTo.saveComponent(name, share.layout);
+    } else {
+      await saveTo.storePreset(name, share.layout);
+    }
+  }
+  if (context.mounted)
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(saveTo == null ? '已复制预设' : '已保存预设')));
+}
+
+Future<void> _importDefinition(
+    BuildContext context, ControlPadSettings pad) async {
+  final data = await Clipboard.getData(Clipboard.kTextPlain);
+  if (!context.mounted) return;
+  try {
+    final share = ControlShare.decode(data?.text ?? '');
+    await _viewDefinition(context, share, saveTo: pad);
+  } on FormatException {
+    if (context.mounted)
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(const SnackBar(content: Text('剪贴板中没有可用的 ReDesk 预设')));
+  }
+}

@@ -1,3 +1,7 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import '../../models/control_share.dart';
+import '../../models/control_program.dart';
+import 'control_surface.dart';
 import '../../models/control_geometry.dart';
 import 'fan_angle_editor.dart';
 import 'radial_layout.dart';
@@ -25,6 +29,8 @@ import '../../models/model.dart';
 
 import 'dart:async';
 part 'keyboard_editor.dart';
+part 'control_program_editor.dart';
+part 'control_share_sheet.dart';
 part 'keyboard_rows.dart';
 part 'control_layout_editor.dart';
 
@@ -45,6 +51,7 @@ Future<String?> _chooseAction(BuildContext context,
     {required bool keyboard,
     bool grouped = false,
     bool allowTargets = true,
+    bool programOnly = false,
     ValueChanged<String>? onAdd}) {
   bool continuous = false;
   int added = 0;
@@ -194,15 +201,17 @@ Future<String?> _chooseAction(BuildContext context,
                                         if (!keyboard &&
                                             (category == 0 || category == 3))
                                           Wrap(spacing: 6, children: [
-                                            for (final e
-                                                in layoutCommands.entries)
-                                              if ((!grouped ||
-                                                      e.key != 'wheel') &&
-                                                  matches(e.value))
-                                                ActionChip(
-                                                    label: Text(e.value),
-                                                    onPressed: () =>
-                                                        pick(e.key)),
+                                            if (!programOnly)
+                                              for (final e
+                                                  in layoutCommands.entries)
+                                                if ((!grouped ||
+                                                        !standaloneControl(
+                                                            e.key)) &&
+                                                    matches(e.value))
+                                                  ActionChip(
+                                                      label: Text(e.value),
+                                                      onPressed: () =>
+                                                          pick(e.key)),
                                             if (allowTargets)
                                               for (final panel
                                                   in ControlPadSettings
@@ -409,7 +418,20 @@ Future<void> editControlKey(
   final key = slot == null ? ControlKey(id, initial!) : next.key(id);
   final style = Map<String, dynamic>.of(key.style);
   var command = key.command;
-  bool getWheel() => command == 'wheel';
+  bool getWheel() => isTrack(command);
+  void initialStyle() {
+    if (command == 'touchArea')
+      style.addAll({'widthPct': 300, 'heightPct': 220, 'shape': 'round'});
+    if (command == 'slider')
+      style.addAll({
+        'startAction': 'Up',
+        'endAction': 'Down',
+        'negativeAction': 'Up',
+        'positiveAction': 'Down'
+      });
+  }
+
+  if (slot == null) initialStyle();
   bool remove = false;
   String? icon = style['icon'];
   String label = style['label'] ?? '';
@@ -508,10 +530,47 @@ Future<void> editControlKey(
                                 if (selected != command &&
                                     movementConflict(selected, style) != null)
                                   style.remove('movable');
-                                command = selected;
+                                if (standaloneControl(selected))
+                                  style.remove('program');
+                                if (command != selected) {
+                                  if (isTrack(command)) {
+                                    for (final field in [
+                                      'startAction',
+                                      'endAction',
+                                      'negativeAction',
+                                      'positiveAction'
+                                    ]) {
+                                      style.remove(field);
+                                    }
+                                  }
+                                  command = selected;
+                                  initialStyle();
+                                }
                               });
                           }),
-                      if (!getWheel() && owner?.axis != 'stack')
+                      if (!standaloneControl(command) && owner?.axis != 'stack')
+                        ListTile(
+                            title: const Text('自定义行为'),
+                            subtitle: Text(style['program'] == null
+                                ? '动作序列、条件和脚本'
+                                : '已接管普通手势 · 点击试用或修改'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () async {
+                              final result = await _editProgram(
+                                  ctx, style['program'], command, preview, id);
+                              if (result != null && ctx.mounted)
+                                refresh(() {
+                                  if (result.isEmpty) {
+                                    style.remove('program');
+                                  } else {
+                                    style['program'] = result;
+                                    style.remove('movable');
+                                  }
+                                });
+                            }),
+                      if (!standaloneControl(command) &&
+                          owner?.axis != 'stack' &&
+                          style['program'] == null)
                         ExpansionTile(
                             tilePadding:
                                 const EdgeInsets.symmetric(horizontal: 16),
@@ -532,6 +591,22 @@ Future<void> editControlKey(
                                       '长按绑定鼠标键时会保持按下，松手自动释放。拖动绑定鼠标键时会按住该键并移动指针。',
                                       style: TextStyle(fontSize: 12)))
                             ]),
+                      if (command == 'touchArea') ...[
+                        RdSwitchTile(
+                            title: const Text('轻触左键'),
+                            value: style['touchTap'] != false,
+                            onChanged: (v) =>
+                                refresh(() => style['touchTap'] = v)),
+                        RdSlider(
+                            stacked: true,
+                            title: '指针速度',
+                            min: 25,
+                            max: 300,
+                            value: (style['touchSpeed'] ?? 100).toDouble(),
+                            unit: '%',
+                            onChanged: (v) =>
+                                refresh(() => style['touchSpeed'] = v.round()))
+                      ],
                       if (getWheel())
                         for (final item in {
                           if (style['ends'] != false) ...{

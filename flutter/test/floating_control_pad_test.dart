@@ -363,6 +363,40 @@ void main() {
     expect(ffi.input.keys, hasLength(3));
   });
 
+  testWidgets('touch area moves the pointer and a slider stops on cancel',
+      (tester) async {
+    final settings = ControlPadSettings();
+    await settings.saveLayout(ControlLayout(keys: [
+      ControlKey(1, 'touchArea',
+          style: {'widthPct': 300, 'heightPct': 200, 'touchSpeed': 150}),
+      ControlKey(2, 'slider', style: {
+        'positiveAction': 'Down',
+        'trackSpeed': 20,
+        'trackDeadZone': 5
+      })
+    ]));
+    final ffi = _Ffi();
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    final touch = find.byIcon(Icons.touch_app);
+    await tester.tap(touch);
+    expect(ffi.input.taps, [MouseButtons.left]);
+    await tester.drag(touch, const Offset(36, 0));
+    expect((ffi.cursorModel as _Cursor).moves, isNotEmpty);
+    final drag = await tester
+        .startGesture(tester.getCenter(find.byKey(const ValueKey(2))));
+    await drag.moveBy(const Offset(0, 4));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ffi.input.keys, isEmpty);
+    await drag.moveBy(const Offset(0, 45));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ffi.input.keys, contains('Down'));
+    await drag.cancel();
+    final sent = ffi.input.keys.length;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ffi.input.keys, hasLength(sent));
+  });
   testWidgets('independent scroll keys stop only their own pointer',
       (tester) async {
     final settings = ControlPadSettings();

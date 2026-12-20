@@ -1,3 +1,4 @@
+import 'control_surface.dart';
 import '../../models/control_geometry.dart';
 import 'radial_layout.dart';
 import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
@@ -26,6 +27,8 @@ const layoutIcons = {
   'conversation': Icons.chat_bubble_outline_rounded,
   'more': Icons.more_horiz_rounded,
   'pan': Icons.pan_tool_outlined,
+  'slider': Icons.tune,
+  'touchArea': Icons.touch_app,
   'wheel': Icons.swap_vert
 };
 const _padMargin = 10.0;
@@ -359,7 +362,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   final _wheelOffset = ValueNotifier<double?>(null);
   double _wheelPending = 0;
-  bool _isWheel(int slot) => _settings.commandAt(slot) == 'wheel';
+  bool _isWheel(int slot) => isTrack(_settings.commandAt(slot));
   final _visibility = <int, bool>{};
   final _anchors = <int, Offset>{};
   final _drag = <int, Offset>{};
@@ -1746,7 +1749,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final travel = ((pos - _wheelStart) / _factor(slot)).clamp(-40.0, 40.0);
     if (travel.sign != _wheelOffset.value?.sign) _wheelPending = 0;
     _wheelOffset.value = travel;
-    if (travel.abs() <= 3) {
+    final int deadZone = style['trackDeadZone'] ?? 3;
+    final int speed = style['trackSpeed'] ?? 25;
+    if (travel.abs() <= deadZone) {
       _stopScrolling();
       _wheelPending = 0;
       return;
@@ -1758,11 +1763,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final seconds = ((now - last) / 1000000).clamp(0.0, 0.05);
       last = now;
       final offset = _wheelOffset.value!;
-      final fraction = (offset.abs() - 3) / 37;
+      final fraction = (offset.abs() - deadZone) / (40 - deadZone);
       final binding = style[offset < 0 ? 'negativeAction' : 'positiveAction'];
       final precise = binding == null && widget.ffi!.ffiModel.isPeerWindows;
       _wheelPending -= offset.sign *
-          (0.6 + 24.4 * fraction * fraction) *
+          (0.6 + (speed - .6) * fraction * fraction) *
           seconds *
           (precise ? 120 : 1);
       final steps = _wheelPending.truncate();
@@ -2069,7 +2074,33 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       'right': MouseButtons.right,
       'middle': MouseButtons.wheel
     }[command];
-    if (const ['doubleTap', 'hold', 'drag', 'secondDrag', 'release']
+    if (style['program'] is Map && _settings.locked) {
+      child = ControlSurface(
+          key: ValueKey(slot),
+          program: style['program'],
+          delay: _settings.holdDelay,
+          dispatch: (value) {
+            if (ctx.mounted && (widget.available?.call(value) ?? true))
+              _dispatch(value, ctx, slot);
+          },
+          child: content);
+    } else if (command == 'touchArea') {
+      child = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: style['touchTap'] == false
+              ? null
+              : () => _dispatch('left', ctx, slot),
+          dragStartBehavior: DragStartBehavior.down,
+          onPanUpdate: (event) {
+            if (_settings.locked && _input.keyboardPerm) {
+              widget.ffi!.cursorModel.updatePan(
+                  event.delta * ((style['touchSpeed'] ?? 100) / 100),
+                  event.globalPosition,
+                  false);
+            }
+          },
+          child: content);
+    } else if (const ['doubleTap', 'hold', 'drag', 'secondDrag', 'release']
         .any(style.containsKey)) {
       child = Listener(
           behavior: HitTestBehavior.opaque,
@@ -3009,7 +3040,7 @@ class _ControlDeckState extends State<_ControlDeck>
       final emphasis = step == center ? spread * (1 - radius * .6) : 0.0;
       final offset = axis * (slot * pitch * sign) +
           normal * bend +
-          deckCorner * (sink * spacing * (depthCount > 0 ? 1.6 : 0));
+          deckCorner * (sink * spacing * (depthCount > 0 ? 2.2 : 0));
       layers.insert(
           0,
           Transform.translate(
@@ -3023,8 +3054,13 @@ class _ControlDeckState extends State<_ControlDeck>
     }
     // The fourth member is already drawn as the moving back face.
     for (var i = 2; i <= depthCount; i++) {
-      final member = at(center + 1 + i) ?? at(center - 1 - i);
+      final member = [
+        at(center + 1 + i),
+        at(center - 1 - i),
+        at(center - front * 2)
+      ].whereType<int>().where((index) => !used.contains(index)).firstOrNull;
       if (member == null) continue;
+      used.add(member);
       layers.insert(
           0,
           Transform.translate(

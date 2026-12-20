@@ -84,6 +84,13 @@ protobuf {
 android {
     namespace "me.invefa.redesk"
     compileSdkVersion 36
+    ndkVersion '28.2.13676358'
+    externalNativeBuild {
+        cmake {
+            path file('src/main/control/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
 
