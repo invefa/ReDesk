@@ -101,7 +101,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
             Widget stepRow(int i) {
               final Map step = steps[i];
               final local = stateActions.containsKey(step['command']);
-              return ExpansionTile(
+              return RdExpandable(ObjectKey(step),
                   key: ObjectKey(step),
                   tilePadding: EdgeInsets.zero,
                   title: Text(
@@ -219,7 +219,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                         RdSection(
                                             '',
                                             [
-                                              ExpansionTile(
+                                              RdExpandable(
+                                                'variable',
                                                 tilePadding: EdgeInsets.zero,
                                                 title: const Text('状态联动'),
                                                 subtitle: Text(
@@ -476,7 +477,7 @@ animate(140, 1)''',
                                                           code = v;
                                                           program['lua'] = v;
                                                         })),
-                                                const ExpansionTile(
+                                                const RdExpandable('api',
                                                     title: Text('脚本接口'),
                                                     children: [
                                                       SelectableText(

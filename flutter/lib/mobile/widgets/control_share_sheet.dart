@@ -115,7 +115,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                     ],
                                     inset: 12),
                             RdSection('', [
-                              ExpansionTile(
+                              RdExpandable('definition',
                                   title: const Text('完整定义'),
                                   children: [
                                     SelectableText(source,

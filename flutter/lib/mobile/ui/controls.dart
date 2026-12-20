@@ -296,3 +296,39 @@ class _RdSearchFieldState extends State<RdSearchField> {
                         }))));
   }
 }
+
+/// A separate storage path keeps expanded flags out of the scroll offset.
+class RdExpandable extends StatefulWidget {
+  const RdExpandable(this.id,
+      {super.key,
+      required this.title,
+      this.subtitle,
+      this.tilePadding,
+      required this.children});
+  final Object id;
+  final Widget title;
+  final Widget? subtitle;
+  final EdgeInsetsGeometry? tilePadding;
+  final List<Widget> children;
+  @override
+  State<RdExpandable> createState() => _RdExpandableState();
+}
+
+class _RdExpandableState extends State<RdExpandable> {
+  // Descendants such as text fields have their own scroll positions.
+  final _content = PageStorageBucket();
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+          key: PageStorageKey<Object>(widget.id),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding: widget.tilePadding,
+          title: widget.title,
+          subtitle: widget.subtitle,
+          expansionAnimationStyle: AnimationStyle(
+              duration: RdStyle.motion, curve: Curves.easeOutCubic),
+          children: [
+            PageStorage(
+                bucket: _content, child: Column(children: widget.children))
+          ]);
+}

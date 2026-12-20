@@ -1064,7 +1064,7 @@ Future<void> _layoutEditor(
                                           'run': '仅执行'
                                         },
                                         (v) => property('stackBrowse', v)),
-                                    ExpansionTile(
+                                    RdExpandable('stack-feel',
                                         title: const Text('抽叠与展开手感'),
                                         children: [
                                           for (final field in const [
@@ -2603,8 +2603,8 @@ class _ControlPreviewState extends State<_ControlPreview> {
             .clamp(190.0, maxWidth);
         void resizeHeight(double delta) => setState(() {
               final start = (side ? sideHeight : height) ?? current;
-              final next = (start.clamp(60.0, maxHeight) + delta)
-                  .clamp(60.0, maxHeight);
+              final next =
+                  (start.clamp(60.0, maxHeight) + delta).clamp(60.0, maxHeight);
               if (side) {
                 sideHeight = next;
               } else {
@@ -2699,9 +2699,9 @@ class _ControlPreviewState extends State<_ControlPreview> {
         final divider = _grip(
             vertical: true,
             resize: (delta) => setState(() {
-              final start = (sideWidth ?? width).clamp(190.0, maxWidth);
-              sideWidth =
-                  (start + (right ? -delta : delta)).clamp(190.0, maxWidth);
+                  final start = (sideWidth ?? width).clamp(190.0, maxWidth);
+                  sideWidth =
+                      (start + (right ? -delta : delta)).clamp(190.0, maxWidth);
                 }),
             reset: () => setState(() => sideWidth = null));
         final form = Expanded(

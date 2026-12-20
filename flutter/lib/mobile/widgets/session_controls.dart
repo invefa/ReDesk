@@ -693,7 +693,7 @@ Future<void> editControlKey(
                         if (!standaloneControl(command) &&
                             owner?.axis != 'stack' &&
                             style['program'] == null)
-                          ExpansionTile(
+                          RdExpandable('gestures',
                               tilePadding:
                                   const EdgeInsets.symmetric(horizontal: 16),
                               title: const Text('更多手势'),
