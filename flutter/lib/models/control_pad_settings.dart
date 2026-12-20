@@ -685,6 +685,8 @@ class ControlLayout {
       throw const FormatException();
     } on RangeError {
       throw const FormatException();
+    } on ArgumentError {
+      throw const FormatException();
     }
   }
 }

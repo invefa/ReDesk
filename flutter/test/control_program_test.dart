@@ -50,6 +50,22 @@ void main() {
       data['layout']['keys'][0]['portrait'] = value;
       reject();
     }
+    data['layout']['keys'] = [false];
+    data['layout']['panels'] = [];
+    reject();
+    data['layout']['keys'] = [
+      {'id': 0, 'command': 'left', 'style': []}
+    ];
+    reject();
+    data['layout']['keys'] = [
+      {
+        'id': 0,
+        'command': 'left',
+        'style': {},
+        'portrait': [0, 'bad']
+      }
+    ];
+    reject();
     data['layout']['panels'] = [false];
     data['layout']['keys'] = [];
     reject();
