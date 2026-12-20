@@ -3,8 +3,34 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
+import 'package:flutter_hbb/mobile/pages/redesk_about.dart';
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 
 void main() {
+  testWidgets('seven logo taps reveal a reusable and hideable gallery',
+      (tester) async {
+    const page = MaterialApp(home: Scaffold(body: AboutBrand('test')));
+    addTearDown(() => rdEffects.set('componentGallery', null));
+    await tester.pumpWidget(page);
+    for (var i = 0; i < 6; i++) {
+      await tester.tap(find.byType(Image));
+    }
+    await tester.pump();
+    expect(find.text('UI 组件库'), findsNothing);
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(find.text('UI 组件库'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(page);
+    await tester.tap(find.text('UI 组件库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('组件库选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('隐藏关于页入口'));
+    await tester.pumpAndSettle();
+    expect(find.text('UI 组件库'), findsNothing);
+    expect(rdEffects.option('componentGallery'), isNull);
+  });
   testWidgets('settings history survives reopening and ignores stale values',
       (tester) async {
     final test = ValueNotifier<int>(24);

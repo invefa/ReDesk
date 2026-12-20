@@ -4,7 +4,6 @@ import '../widgets/appearance.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../../models/operation_preferences.dart';
 import 'redesk_about.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
@@ -369,14 +368,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                                       showThemeSettings(gFFI.dialogManager))))),
                   RdTile(Icons.translate, '语言',
                       () => showLanguageSettings(gFFI.dialogManager)),
-                  if (kDebugMode)
-                    RdTile(
-                        Icons.widgets_outlined,
-                        '界面预览',
-                        () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const RdPreview())))
                 ]),
                 RdSection('连接与服务', [
                   if (!bind.isDisableSettings() && !_hideNetwork)

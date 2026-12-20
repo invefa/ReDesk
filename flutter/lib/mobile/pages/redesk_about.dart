@@ -9,6 +9,7 @@ import '../../common.dart';
 import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../widgets/rd_ui.dart';
+import '../ui/effects.dart';
 
 const _repo = 'https://github.com/invefa/ReDesk';
 const _channel = 'redesk-release-channel';
@@ -119,12 +120,7 @@ class _AboutState extends State<ReDeskAbout> {
       appBar: AppBar(title: const Text('关于 ReDesk')),
       body: ListView(children: [
         const SizedBox(height: 16),
-        Center(child: Image.asset('assets/redesk_mark.png', width: 68)),
-        Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text('ReDesk $version',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium)),
+        AboutBrand(version),
         RdSection('版本', [
           RdTile(Icons.system_update, '检查更新', () => checkReDesk(context)),
           RdSwitchTile(
@@ -169,4 +165,56 @@ class _AboutState extends State<ReDeskAbout> {
             child: Text('基于 RustDesk 开发，由 invefa 独立维护',
                 textAlign: TextAlign.center))
       ]));
+}
+
+class AboutBrand extends StatefulWidget {
+  const AboutBrand(this.version, {super.key});
+  final String version;
+  @override
+  State<AboutBrand> createState() => _AboutBrandState();
+}
+
+class _AboutBrandState extends State<AboutBrand> {
+  final _interval = Stopwatch();
+  int _taps = 0;
+  bool _gallery = rdEffects.option('componentGallery') == true;
+
+  void _tapLogo() {
+    if (_gallery) return;
+    if (_interval.elapsedMilliseconds > 900) _taps = 0;
+    _interval
+      ..reset()
+      ..start();
+    if (++_taps < 7) return;
+    _taps = 0;
+    rdEffects.set('componentGallery', true);
+    setState(() => _gallery = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Center(
+            child: GestureDetector(
+                onTap: _tapLogo,
+                child: Image.asset('assets/redesk_mark.png',
+                    width: 68, height: 68))),
+        Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text('ReDesk ${widget.version}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium)),
+        if (_gallery)
+          RdSection('', [
+            RdTile(Icons.widgets_outlined, 'UI 组件库', () async {
+              final hide = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const RdPreview(canHide: true)));
+              if (hide == true) {
+                rdEffects.set('componentGallery', null);
+                if (mounted) setState(() => _gallery = false);
+              }
+            })
+          ]),
+      ]);
 }

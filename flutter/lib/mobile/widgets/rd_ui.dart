@@ -4,6 +4,8 @@ import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/controls.dart';
+import '../ui/input.dart';
+import '../ui/menu.dart';
 import '../ui/panel.dart';
 export '../ui/panel.dart';
 import '../ui/slider.dart';
@@ -77,7 +79,8 @@ class RdTile extends StatelessWidget {
 }
 
 class RdPreview extends StatefulWidget {
-  const RdPreview({super.key});
+  const RdPreview({super.key, this.canHide = false});
+  final bool canHide;
   @override
   State<RdPreview> createState() => _PreviewState();
 }
@@ -86,6 +89,7 @@ class _PreviewState extends State<RdPreview> {
   bool enabled = true, narrow = false, large = false;
   int mode = 0;
   String shape = 'round';
+  String quality = '均衡';
   double speed = 1;
   @override
   Widget build(BuildContext context) => Theme(
@@ -100,7 +104,15 @@ class _PreviewState extends State<RdPreview> {
       child: Builder(
           builder: (context) => Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-              appBar: AppBar(title: const Text('界面预览')),
+              appBar: AppBar(title: const Text('UI 组件库'), actions: [
+                if (widget.canHide)
+                  RdMenu.button(context,
+                      tooltip: '组件库选项',
+                      icon: const Icon(Icons.more_horiz),
+                      itemBuilder: (_) =>
+                          [RdMenu.option(context, 'hide', '隐藏关于页入口')],
+                      onSelected: (_) => Navigator.pop(context, true))
+              ]),
               body: Center(
                   child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -160,13 +172,9 @@ class _PreviewState extends State<RdPreview> {
                             const RdSection(
                                 '输入和状态',
                                 [
-                                  TextField(
-                                      decoration:
-                                          InputDecoration(labelText: '设备名称')),
-                                  TextField(
-                                      decoration: InputDecoration(
-                                          labelText: '服务器地址',
-                                          errorText: '请填写地址')),
+                                  RdInput(hint: '设备名称'),
+                                  SizedBox(height: 10),
+                                  RdInput(hint: '服务器地址', error: '请填写地址'),
                                   RdSwitchTile(
                                       title: Text('禁用状态'),
                                       value: false,
@@ -217,13 +225,15 @@ class _PreviewState extends State<RdPreview> {
                                                 RdSection('图像质量', [
                                                   for (final v in ['均衡', '高清'])
                                                     RdChoice(
-                                                        Text(v),
-                                                        v,
-                                                        '均衡',
-                                                        (_) =>
-                                                            Navigator.pop(ctx))
+                                                        Text(v), v, quality,
+                                                        (_) {
+                                                      setState(
+                                                          () => quality = v);
+                                                      Navigator.pop(ctx);
+                                                    })
                                                 ])
-                                              ])))
+                                              ])),
+                                  value: quality)
                             ]),
                             RdSection(
                                 '操作反馈',
@@ -438,6 +448,38 @@ class _RdSetting extends StatelessWidget {
 
 enum RdSheetKind { quick, settings, editor }
 
+class _SheetOutline extends CustomPainter {
+  const _SheetOutline(this.screenWidth, this.insets);
+  final double screenWidth;
+  final EdgeInsets insets;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = .6;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final radius = RdStyle.sheetRadius.topLeft;
+    final limited = size.width < screenWidth - insets.horizontal - .5;
+    final path = Path()
+      ..moveTo(rect.left,
+          limited || insets.left > 0 ? size.height : rect.top + radius.y)
+      ..lineTo(rect.left, rect.top + radius.y)
+      ..arcToPoint(Offset(rect.left + radius.x, rect.top), radius: radius)
+      ..lineTo(rect.right - radius.x, rect.top)
+      ..arcToPoint(Offset(rect.right, rect.top + radius.y), radius: radius);
+    if (limited || insets.right > 0) path.lineTo(rect.right, size.height);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = const Color(0x29ffffff));
+  }
+
+  @override
+  bool shouldRepaint(_SheetOutline old) =>
+      old.screenWidth != screenWidth || old.insets != insets;
+}
+
 Future<T?> rdSheet<T>(
     {required BuildContext context,
     required WidgetBuilder builder,
@@ -454,48 +496,52 @@ Future<T?> rdSheet<T>(
       showDragHandle: false,
       clipBehavior: Clip.antiAlias,
       backgroundColor: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-          borderRadius: RdStyle.sheetRadius,
-          side: dark
-              ? const BorderSide(color: Color(0x29ffffff), width: .6)
-              : BorderSide.none),
-      builder: (ctx) => Theme(
-          data: Theme.of(ctx).copyWith(
-              visualDensity: VisualDensity.compact,
-              listTileTheme: ListTileThemeData(
-                  shape: const RoundedRectangleBorder(
-                      borderRadius: RdStyle.controlRadius),
-                  minTileHeight: RdStyle.compactRow,
-                  titleTextStyle: RdStyle.rowTitle.copyWith(
-                      color: colors.onSurface, fontSize: 15, height: 1.35),
-                  subtitleTextStyle:
-                      RdStyle.caption.copyWith(color: colors.onSurfaceVariant),
-                  minLeadingWidth: 20,
-                  horizontalTitleGap: 10,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: RdStyle.contentInset),
-                  minVerticalPadding: 6),
-              chipTheme: Theme.of(ctx).chipTheme.copyWith(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
-          child: Padding(
-              padding: EdgeInsets.symmetric(
-                  vertical:
-                      MediaQuery.orientationOf(ctx) == Orientation.landscape
-                          ? 4
-                          : 8),
-              child: kind == RdSheetKind.quick
-                  ? Builder(builder: builder)
-                  : SizedBox(
-                      height: MediaQuery.sizeOf(ctx).height *
-                          (MediaQuery.orientationOf(ctx) ==
-                                  Orientation.landscape
-                              ? .94
-                              : kind == RdSheetKind.editor
-                                  ? .83
-                                  : .76),
-                      child: Builder(builder: builder)))));
+      shape: const RoundedRectangleBorder(borderRadius: RdStyle.sheetRadius),
+      builder: (ctx) => CustomPaint(
+          foregroundPainter: dark
+              ? _SheetOutline(
+                  MediaQuery.sizeOf(ctx).width,
+                  useSafeArea
+                      ? MediaQueryData.fromView(View.of(ctx)).padding
+                      : EdgeInsets.zero)
+              : null,
+          child: Theme(
+              data: Theme.of(ctx).copyWith(
+                  visualDensity: VisualDensity.compact,
+                  listTileTheme: ListTileThemeData(
+                      shape: const RoundedRectangleBorder(
+                          borderRadius: RdStyle.controlRadius),
+                      minTileHeight: RdStyle.compactRow,
+                      titleTextStyle: RdStyle.rowTitle.copyWith(
+                          color: colors.onSurface, fontSize: 15, height: 1.35),
+                      subtitleTextStyle: RdStyle.caption
+                          .copyWith(color: colors.onSurfaceVariant),
+                      minLeadingWidth: 20,
+                      horizontalTitleGap: 10,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: RdStyle.contentInset),
+                      minVerticalPadding: 6),
+                  chipTheme: Theme.of(ctx).chipTheme.copyWith(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 2),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
+              child: Padding(
+                  padding: EdgeInsets.symmetric(
+                      vertical:
+                          MediaQuery.orientationOf(ctx) == Orientation.landscape
+                              ? 4
+                              : 8),
+                  child: kind == RdSheetKind.quick
+                      ? Builder(builder: builder)
+                      : SizedBox(
+                          height: MediaQuery.sizeOf(ctx).height *
+                              (MediaQuery.orientationOf(ctx) ==
+                                      Orientation.landscape
+                                  ? .94
+                                  : kind == RdSheetKind.editor
+                                      ? .83
+                                      : .76),
+                          child: Builder(builder: builder))))));
 }
 
 class RdFrameChoice extends StatelessWidget {
