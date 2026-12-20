@@ -2312,7 +2312,8 @@ Future<void> showAutoArrange(
           range <= 0 ? 0.0 : ((start - margin) / range).clamp(0.0, 1.0);
       positions[id] = horizontal
           ? Offset(value, mode == 'top' ? 0 : 1)
-          : Offset(mode == 'left' || part == 1 ? 0 : 1, value);
+          : Offset(
+              mode == 'left' || mode == 'split' && part == 0 ? 0 : 1, value);
       start += length(id) + gap;
     }
   }

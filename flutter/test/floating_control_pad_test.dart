@@ -1563,6 +1563,46 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('split arrangement keeps the first column on the left',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await pad.saveLayout(ControlLayout(
+        keys: [for (var id = 0; id < 4; id++) ControlKey(id, 'left')]));
+    await pad.setLocked(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: pad),
+      Builder(
+          builder: (context) => TextButton(
+              onPressed: () => showSessionControls(context, null),
+              child: const Text('open')))
+    ]))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('open');
+    pad.editBounds.addAll({
+      for (var id = 0; id < 4; id++)
+        id: Rect.fromLTWH(20 + id * 48, 250, 40, 40)
+    });
+    await tap('组件');
+    await tap('自动排列');
+    await tap('左右分布');
+    await tap('应用');
+    expect(pad.layout.key(0).portrait!.dx, 0);
+    expect(pad.layout.key(1).portrait!.dx, 1);
+    expect(pad.layout.key(0).portrait!.dy,
+        lessThan(pad.layout.key(2).portrait!.dy));
+    expect(pad.layout.key(1).portrait!.dy,
+        lessThan(pad.layout.key(3).portrait!.dy));
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
