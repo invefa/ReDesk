@@ -12,8 +12,8 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 | 4. Touch input | Touchpad and joystick modes, speed, dead zone, relative/absolute movement and tap | Implemented. Joystick tests pass and an earlier build was installed and launched on the phone. |
 | 5. Script components | Bounded Lua runtime, events, state, drawing, editor, preview and action ordering | Core implemented. Secondary-drag events and action reordering are included. Script tests cover limits, ordering and cancellation. |
 | 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and recovery entry points are covered by widget tests. Automatic arrangement is reachable from the position section, tested for portrait/landscape coordinate isolation, left-to-right split order, edge-position spacing and insufficient-space rejection. Movement-conflict explanations, explicit override confirmation, fixed-control collision protection, and nested edit undo/redo have regression coverage. |
-| 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | Core functionality and malformed input validation are covered. Duplicate-name normalization and malformed positions, map fields, records, and unknown Lua schema fields have regression tests. Interchange format remains ReDesk/1. Phone import/editing acceptance remains open. |
-| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | Full Flutter regression passes 360 tests with 3 conditionally skipped. The ARM64 release APK builds with the installed SDK and NDK and was installed over the existing Redmi K80 Ultra app with matching signing certificate. The app launches, connects to a saved Windows device, and portrait automatic arrangement, edit/undo/cancel, landscape session, and keyboard show/hide were checked. Full gesture and performance acceptance remains open. |
+| 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | ReDesk/1 import tests cover invalid positions, map fields, records and unknown Lua fields. On the phone, a temporary layout was saved, copied, rejected under its existing name, imported under a new name and removed along with the original test preset. |
+| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | See the device checks and sampling limits below. |
 
 ## Recent increments
 
@@ -37,6 +37,21 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 
 The visual direction references HyperOS 2 through restrained hierarchy, spacing, text contrast and touch feedback. ReDesk should retain its Rd controls, theme colors and information architecture instead of reproducing system screens.
 
+## Mobile refinement pass, 2026-12-20
+
+1. Movement participates in gesture binding. The default supports immediate drag, hold to move and editor-only positioning. Explicit bindings take precedence. Tests cover conflicting actions, interrupted holds and incremental panel movement.
+2. Device references included HyperOS 2 Settings, Display, Sound, Accessibility, App info and Calculator. Typical settings rows measured about 55 dp with 12 dp outer and 16 dp inner spacing.
+3. Shared mobile styles cover surfaces, text, spacing, switch geometry, selection feedback and transitions.
+4. Devices, local device and settings use the shared hierarchy. Search filters visible entries by name and keywords and offers shortcuts to gesture settings, component defaults and presets.
+5. Component editing clarifies action selection, movement conflicts and preset management.
+6. Remote sheets, floating surfaces, menus, messages and keyboard previews use shared controls. The monitor avoids the exit control while panning.
+7. Stack selection highlights the incoming card at the threshold. Joysticks maintain speed outside the rim and suppress taps after dragging. The Lua editor includes examples and checks enabled events before saving.
+8. Device testing exposed duplicate full-size pointer delivery. After removing the extra dispatch, a two-pointer UIAutomator gesture produced two presses and visibly zoomed the desktop in and out.
+
 ## Validation
 
-Last verified full run used the repository-pinned Flutter SDK and passed 360 tests with 3 conditional skips. The control program suite passed 15 tests, and floating control pad plus settings suites passed 66 tests. On 2026-12-20, the ARM64 release APK built successfully with the available SDK 36 and NDK 28.2.13676358. Its signer matched the installed app, so it was installed as an in-place update without uninstalling or clearing app data. The phone launched it, opened a saved Windows remote session, applied portrait automatic arrangement, exercised edit/undo/cancel, and checked landscape plus keyboard show/hide. The full gesture matrix, user preset import/edit flow, and sustained remote performance measurements remain to be verified before phase 8 is complete.
+The full Flutter suite with the native Lua host enabled passed 367 tests with 3 conditional skips. The ARM64 release build used SDK 36 and NDK 28.2.13676358. It was installed in place on a Redmi K80 Ultra running HyperOS 2. Checks across development builds included a saved Windows LAN session, portrait arrangement, edit/undo/cancel, landscape rotation, keyboard show/hide, preset round-trip and injected multi-touch. Automated tests cover additional joystick, stack and Lua interactions.
+
+The final on-device pass verified that returning from a search result kept the keyboard dismissed. In a Windows LAN session, the monitor moved clear of the pan exit and returned after panning. Pinch zoom in both directions, landscape keyboard show/hide, return to portrait and double-back exit were repeated on this build.
+
+In the zoomed session, eight 1.25-second local pans yielded 1,005 within-swipe SurfaceFlinger presentation intervals. The median was 8.31 ms, P95 was 8.42 ms and the maximum was 41.57 ms. Each sample used the layer's limited frame history. Remote video rate, application scrolling and WAN latency require separate measurements.
