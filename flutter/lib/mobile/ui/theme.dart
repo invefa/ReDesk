@@ -6,6 +6,10 @@ class RdStyle {
   static const overlaySurface = Color(0xff222326);
   static const keyRadius = BorderRadius.all(Radius.circular(6));
   static const pageInset = 12.0;
+  static const fieldRadius = BorderRadius.all(Radius.circular(10));
+  static const compactRow = 48.0;
+  static const caption =
+      TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.w400);
   static const contentInset = 16.0;
   static const rowHeight = 55.0;
   static const groupRadius = BorderRadius.all(Radius.circular(16));
@@ -42,7 +46,7 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
       ?.copyWith(color: ink, fontWeight: FontWeight.w500, fontSize: 18);
   const control = RoundedRectangleBorder(borderRadius: RdStyle.controlRadius);
   const field = OutlineInputBorder(
-      borderRadius: RdStyle.controlRadius, borderSide: BorderSide.none);
+      borderRadius: RdStyle.fieldRadius, borderSide: BorderSide.none);
   return theme.copyWith(
     colorScheme: theme.colorScheme.copyWith(
         surface: surface,
@@ -101,11 +105,17 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
     progressIndicatorTheme:
         ProgressIndicatorThemeData(color: accent, linearTrackColor: muted),
+    expansionTileTheme: theme.expansionTileTheme.copyWith(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        iconColor: accent,
+        collapsedIconColor: secondary),
     dialogTheme: theme.dialogTheme.copyWith(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
         titleTextStyle: title,
+        contentTextStyle: TextStyle(fontSize: 15, height: 1.45, color: ink),
         shape:
             const RoundedRectangleBorder(borderRadius: RdStyle.dialogRadius)),
     popupMenuTheme: theme.popupMenuTheme.copyWith(

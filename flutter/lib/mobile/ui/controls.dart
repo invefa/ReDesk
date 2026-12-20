@@ -132,7 +132,8 @@ class RdSelect extends StatelessWidget {
           Flexible(
               child: Text(options[key] ?? key,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14)))
+                  style:
+                      TextStyle(fontSize: 14, color: colors.onSurfaceVariant)))
         ]);
     return RdMenu.button(context,
         onSelected: onChanged,
@@ -142,14 +143,12 @@ class RdSelect extends StatelessWidget {
                     icon: icons[entry.key], checked: entry.key == value)
             ],
         child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-                color: colors.onSurface.withOpacity(.06),
-                borderRadius: BorderRadius.circular(8)),
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Flexible(child: label(value)),
               const SizedBox(width: 6),
-              const Icon(Icons.expand_more, size: 17)
+              Icon(Icons.expand_more, size: 17, color: colors.onSurfaceVariant)
             ])));
   }
 }

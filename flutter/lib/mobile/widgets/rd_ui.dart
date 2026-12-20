@@ -82,107 +82,178 @@ class RdPreview extends StatefulWidget {
 }
 
 class _PreviewState extends State<RdPreview> {
-  bool dark = false, enabled = true;
+  bool enabled = true, narrow = false, large = false;
+  int mode = 0;
+  String shape = 'round';
   double speed = 1;
   @override
   Widget build(BuildContext context) => Theme(
       data: rdMobileTheme(ThemeData(
           useMaterial3: true,
-          brightness: dark ? Brightness.dark : Brightness.light,
+          brightness: [
+            Theme.of(context).brightness,
+            Brightness.light,
+            Brightness.dark
+          ][mode],
           colorSchemeSeed: const Color(0xff093eb0))),
       child: Builder(
           builder: (context) => Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               appBar: AppBar(title: const Text('界面预览')),
-              body: ListView(children: [
-                RdSection('外观', [
-                  RdSwitchTile(
-                      title: const Text('深色模式'),
-                      value: dark,
-                      onChanged: (v) => setState(() => dark = v))
-                ]),
-                const RdSection(
-                    '输入和状态',
-                    [
-                      TextField(decoration: InputDecoration(labelText: '设备名称')),
-                      TextField(
-                          decoration: InputDecoration(
-                              labelText: '服务器地址', errorText: '请填写地址')),
-                      RdSwitchTile(
-                          title: Text('禁用状态'), value: false, onChanged: null),
-                      LinearProgressIndicator(value: .65),
-                    ],
-                    inset: 12),
-                RdSection('设备与操作', [
-                  RdTile(
-                      Icons.desktop_windows_outlined,
-                      '工作站',
-                      () => rdSheet<void>(
-                          context: context,
-                          builder: (c) => SafeArea(
-                                  child: RdSection('设备操作', [
-                                RdTile(
-                                    Icons.close, '取消', () => Navigator.pop(c))
-                              ]))),
-                      value: '在线'),
-                  RdSwitchTile(
-                      title: const Text('指针跟随'),
-                      value: enabled,
-                      onChanged: (v) => setState(() => enabled = v)),
-                  ListTile(
-                      title: const Text('移动速度'),
-                      subtitle: RdSlider(
-                          title: '移动速度',
-                          digits: 1,
-                          unit: '倍',
-                          value: speed,
-                          min: .5,
-                          max: 2,
-                          onChanged: (v) => setState(() => speed = v)))
-                ]),
-                RdSection('面板', [
-                  RdTile(
-                      Icons.tune,
-                      '画面设置',
-                      () => rdSheet<void>(
-                          kind: RdSheetKind.settings,
-                          context: context,
-                          builder: (ctx) => RdSheetPage(
-                                  title: '画面设置',
-                                  close: () => Navigator.pop(ctx),
-                                  children: [
-                                    RdSection('图像质量', [
-                                      for (final v in ['均衡', '高清'])
-                                        RdChoice(Text(v), v, '均衡',
-                                            (_) => Navigator.pop(ctx))
-                                    ])
-                                  ])))
-                ]),
-                RdSection(
-                    '操作反馈',
-                    [
-                      FilledButton(
-                          onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (c) => AlertDialog(
-                                      title: const Text('断开当前连接？'),
-                                      actions: [
-                                        TextButton(
-                                            onPressed: () => Navigator.pop(c),
-                                            child: const Text('取消')),
-                                        FilledButton(
-                                            onPressed: () {
-                                              Navigator.pop(c);
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(const SnackBar(
-                                                      content: Text('预览完成')));
-                                            },
-                                            child: const Text('确认'))
-                                      ])),
-                          child: const Text('预览确认弹窗'))
-                    ],
-                    inset: 16)
-              ]))));
+              body: Center(
+                  child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth: narrow ? 320 : double.infinity),
+                      child: MediaQuery(
+                          data: MediaQuery.of(context).copyWith(
+                              textScaler: large
+                                  ? const TextScaler.linear(1.4)
+                                  : MediaQuery.textScalerOf(context)),
+                          child: ListView(children: [
+                            RdSection('外观', [
+                              RdSegments(
+                                  options: const ['跟随系统', '浅色', '深色'],
+                                  index: mode,
+                                  select: (v) => setState(() => mode = v)),
+                              RdSwitchTile(
+                                  title: const Text('窄屏预览'),
+                                  value: narrow,
+                                  onChanged: (v) => setState(() => narrow = v)),
+                              RdSwitchTile(
+                                  title: const Text('放大文字'),
+                                  value: large,
+                                  onChanged: (v) => setState(() => large = v)),
+                              ListTile(
+                                  title: const Text('形状'),
+                                  subtitle: const Text('选择组件轮廓'),
+                                  trailing: RdSelect(
+                                      value: shape,
+                                      options: const {
+                                        'round': '圆角矩形',
+                                        'circle': '圆形'
+                                      },
+                                      onChanged: (v) =>
+                                          setState(() => shape = v))),
+                              Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: RdPreviewFrame(
+                                      child: Center(
+                                          child: Container(
+                                              width: 50,
+                                              height: 50,
+                                              decoration: BoxDecoration(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primary,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          shape == 'circle'
+                                                              ? 25
+                                                              : 10)),
+                                              child: Icon(
+                                                  Icons.touch_app_outlined,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onPrimary)))))
+                            ]),
+                            const RdSection(
+                                '输入和状态',
+                                [
+                                  TextField(
+                                      decoration:
+                                          InputDecoration(labelText: '设备名称')),
+                                  TextField(
+                                      decoration: InputDecoration(
+                                          labelText: '服务器地址',
+                                          errorText: '请填写地址')),
+                                  RdSwitchTile(
+                                      title: Text('禁用状态'),
+                                      value: false,
+                                      onChanged: null),
+                                  LinearProgressIndicator(value: .65),
+                                ],
+                                inset: 12),
+                            RdSection('设备与操作', [
+                              RdTile(
+                                  Icons.desktop_windows_outlined,
+                                  '工作站',
+                                  () => rdSheet<void>(
+                                      context: context,
+                                      builder: (c) => SafeArea(
+                                              child: RdSection('设备操作', [
+                                            RdTile(Icons.close, '取消',
+                                                () => Navigator.pop(c))
+                                          ]))),
+                                  value: '在线'),
+                              RdSwitchTile(
+                                  title: const Text('指针跟随'),
+                                  value: enabled,
+                                  onChanged: (v) =>
+                                      setState(() => enabled = v)),
+                              ListTile(
+                                  title: const Text('移动速度'),
+                                  subtitle: RdSlider(
+                                      title: '移动速度',
+                                      digits: 1,
+                                      unit: '倍',
+                                      value: speed,
+                                      min: .5,
+                                      max: 2,
+                                      onChanged: (v) =>
+                                          setState(() => speed = v)))
+                            ]),
+                            RdSection('面板', [
+                              RdTile(
+                                  Icons.tune,
+                                  '画面设置',
+                                  () => rdSheet<void>(
+                                      kind: RdSheetKind.settings,
+                                      context: context,
+                                      builder: (ctx) => RdSheetPage(
+                                              title: '画面设置',
+                                              close: () => Navigator.pop(ctx),
+                                              children: [
+                                                RdSection('图像质量', [
+                                                  for (final v in ['均衡', '高清'])
+                                                    RdChoice(
+                                                        Text(v),
+                                                        v,
+                                                        '均衡',
+                                                        (_) =>
+                                                            Navigator.pop(ctx))
+                                                ])
+                                              ])))
+                            ]),
+                            RdSection(
+                                '操作反馈',
+                                [
+                                  FilledButton(
+                                      onPressed: () => showDialog<void>(
+                                          context: context,
+                                          builder: (c) => AlertDialog(
+                                                  title: const Text('断开当前连接？'),
+                                                  actions: [
+                                                    TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(c),
+                                                        child:
+                                                            const Text('取消')),
+                                                    FilledButton(
+                                                        onPressed: () {
+                                                          Navigator.pop(c);
+                                                          ScaffoldMessenger.of(
+                                                                  context)
+                                                              .showSnackBar(
+                                                                  const SnackBar(
+                                                                      content: Text(
+                                                                          '预览完成')));
+                                                        },
+                                                        child: const Text('确认'))
+                                                  ])),
+                                      child: const Text('预览确认弹窗'))
+                                ],
+                                inset: 16)
+                          ])))))));
 }
 
 class RdSettingsIndex extends StatefulWidget {
@@ -231,8 +302,7 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
         final words = [group.title, tile.label, keywords[tile.label] ?? ''];
         return words.any((word) => word.toLowerCase().contains(term));
       }).toList();
-      if (items.isNotEmpty)
-        results.add(RdSection(group.title, items));
+      if (items.isNotEmpty) results.add(RdSection(group.title, items));
     }
     return ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -315,9 +385,7 @@ class _RdSetting extends StatelessWidget {
     final trailing = tile.trailing;
     final inline = trailing is Icon || trailing is RdSelect;
     final secondary = theme.textTheme.bodySmall!.copyWith(
-        fontSize: 13,
-        height: 1.45,
-        color: theme.colorScheme.onSurface.withOpacity(.65));
+        fontSize: 13, height: 1.45, color: theme.colorScheme.onSurfaceVariant);
     return InkWell(
         borderRadius: RdStyle.controlRadius,
         onTap: !active
@@ -381,62 +449,63 @@ class _RdSetting extends StatelessWidget {
 enum RdSheetKind { quick, settings, editor }
 
 Future<T?> rdSheet<T>(
-        {required BuildContext context,
-        required WidgetBuilder builder,
-        RdSheetKind kind = RdSheetKind.quick,
-        bool isScrollControlled = true,
-        bool useSafeArea = true}) {
+    {required BuildContext context,
+    required WidgetBuilder builder,
+    RdSheetKind kind = RdSheetKind.quick,
+    bool isScrollControlled = true,
+    bool useSafeArea = true}) {
   final colors = Theme.of(context).colorScheme;
   final dark = colors.brightness == Brightness.dark;
   return showModalBottomSheet<T>(
-        sheetAnimationStyle: rdEffects.animation,
-        context: context,
-        useSafeArea: useSafeArea,
-        isScrollControlled: isScrollControlled,
-        showDragHandle: false,
-        clipBehavior: Clip.antiAlias,
-        backgroundColor: colors.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-            borderRadius: RdStyle.sheetRadius,
-            side: dark
-                ? const BorderSide(color: Color(0x29ffffff), width: .6)
-                : BorderSide.none),
-        builder: (ctx) => Theme(
-            data: Theme.of(ctx).copyWith(
-                visualDensity: VisualDensity.compact,
-                listTileTheme: ListTileThemeData(
-                    shape: const RoundedRectangleBorder(
-                        borderRadius: RdStyle.controlRadius),
-                    minTileHeight: 48,
-                    titleTextStyle: RdStyle.rowTitle.copyWith(
-                        color: colors.onSurface, fontSize: 15, height: 1.35),
-                    subtitleTextStyle: TextStyle(
-                        color: colors.onSurfaceVariant, fontSize: 13, height: 1.4),
-                    minLeadingWidth: 20,
-                    horizontalTitleGap: 10,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: RdStyle.contentInset),
-                    minVerticalPadding: 6),
-                chipTheme: Theme.of(ctx).chipTheme.copyWith(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
-            child: Padding(
-                padding: EdgeInsets.symmetric(
-                    vertical:
-                        MediaQuery.orientationOf(ctx) == Orientation.landscape
-                            ? 4
-                            : 8),
-                child: kind == RdSheetKind.quick
-                    ? Builder(builder: builder)
-                    : SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height *
-                            (MediaQuery.orientationOf(ctx) == Orientation.landscape
-                                ? .94
-                                : kind == RdSheetKind.editor
-                                    ? .83
-                                    : .76),
-                        child: Builder(builder: builder)))));
+      sheetAnimationStyle: rdEffects.animation,
+      context: context,
+      useSafeArea: useSafeArea,
+      isScrollControlled: isScrollControlled,
+      showDragHandle: false,
+      clipBehavior: Clip.antiAlias,
+      backgroundColor: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+          borderRadius: RdStyle.sheetRadius,
+          side: dark
+              ? const BorderSide(color: Color(0x29ffffff), width: .6)
+              : BorderSide.none),
+      builder: (ctx) => Theme(
+          data: Theme.of(ctx).copyWith(
+              visualDensity: VisualDensity.compact,
+              listTileTheme: ListTileThemeData(
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: RdStyle.controlRadius),
+                  minTileHeight: RdStyle.compactRow,
+                  titleTextStyle: RdStyle.rowTitle.copyWith(
+                      color: colors.onSurface, fontSize: 15, height: 1.35),
+                  subtitleTextStyle:
+                      RdStyle.caption.copyWith(color: colors.onSurfaceVariant),
+                  minLeadingWidth: 20,
+                  horizontalTitleGap: 10,
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: RdStyle.contentInset),
+                  minVerticalPadding: 6),
+              chipTheme: Theme.of(ctx).chipTheme.copyWith(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
+          child: Padding(
+              padding: EdgeInsets.symmetric(
+                  vertical:
+                      MediaQuery.orientationOf(ctx) == Orientation.landscape
+                          ? 4
+                          : 8),
+              child: kind == RdSheetKind.quick
+                  ? Builder(builder: builder)
+                  : SizedBox(
+                      height: MediaQuery.sizeOf(ctx).height *
+                          (MediaQuery.orientationOf(ctx) ==
+                                  Orientation.landscape
+                              ? .94
+                              : kind == RdSheetKind.editor
+                                  ? .83
+                                  : .76),
+                      child: Builder(builder: builder)))));
 }
 
 class RdFrameChoice extends StatelessWidget {

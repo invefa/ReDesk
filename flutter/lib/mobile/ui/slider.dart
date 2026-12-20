@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'theme.dart';
 import 'package:flutter/material.dart';
 
 class RdSlider extends StatelessWidget {
@@ -73,9 +74,9 @@ class RdNumberButton extends StatelessWidget {
           foregroundColor: Theme.of(context).colorScheme.onSurface,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           backgroundColor:
-              Theme.of(context).colorScheme.onSurface.withOpacity(.055),
+              Theme.of(context).colorScheme.surfaceContainerHighest,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+              const RoundedRectangleBorder(borderRadius: RdStyle.fieldRadius)),
       onPressed: () async {
         final result = await showDialog<double>(
             context: context, builder: (_) => _NumberDialog(this));
