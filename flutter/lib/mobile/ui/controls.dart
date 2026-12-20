@@ -36,11 +36,11 @@ class _RdSwitchState extends State<RdSwitch> {
                 child: Stack(alignment: Alignment.center, children: [
                   AnimatedContainer(
                       duration: duration,
-                      width: 38,
-                      height: 21,
+                      width: 46,
+                      height: 26,
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(13),
                           color: theme.trackColor!.resolve(states),
                           boxShadow: focused
                               ? [
@@ -51,10 +51,7 @@ class _RdSwitchState extends State<RdSwitch> {
                                           .withOpacity(.25),
                                       spreadRadius: 3)
                                 ]
-                              : null,
-                          border: Border.all(
-                              color:
-                                  theme.trackOutlineColor!.resolve(states)!)),
+                              : null),
                       child: AnimatedAlign(
                           duration: duration,
                           curve: Curves.easeOut,
@@ -63,10 +60,10 @@ class _RdSwitchState extends State<RdSwitch> {
                               : AlignmentDirectional.centerStart,
                           child: AnimatedContainer(
                               duration: RdStyle.motion,
-                              width: pressed ? 17 : 13,
-                              height: 13,
+                              width: pressed ? 23 : 20,
+                              height: 20,
                               decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(7),
+                                  borderRadius: BorderRadius.circular(10),
                                   color: theme.thumbColor!.resolve(states))))),
                   // Delegate touch, keyboard and accessibility actions to the native switch.
                   SizedBox(

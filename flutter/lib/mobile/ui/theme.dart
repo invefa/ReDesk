@@ -2,13 +2,19 @@ import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
 
 class RdStyle {
+  static const pageInset = 12.0;
+  static const contentInset = 16.0;
+  static const rowHeight = 55.0;
+  static const groupRadius = BorderRadius.all(Radius.circular(16));
+  static const sheetRadius = BorderRadius.vertical(top: Radius.circular(24));
+  static const rowTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w400);
   static const panelTitle =
-      TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+      TextStyle(fontSize: 18, fontWeight: FontWeight.w500);
   static const panelAction =
       TextStyle(fontSize: 14, fontWeight: FontWeight.w500);
-  static const menuRadius = BorderRadius.all(Radius.circular(11));
-  static const controlRadius = BorderRadius.all(Radius.circular(8));
-  static const dialogRadius = BorderRadius.all(Radius.circular(16));
+  static const menuRadius = BorderRadius.all(Radius.circular(16));
+  static const controlRadius = BorderRadius.all(Radius.circular(12));
+  static const dialogRadius = BorderRadius.all(Radius.circular(22));
   static Duration get motion => rdEffects.time(160);
   static const menuHeight = 38.0;
   static const menuPadding = EdgeInsets.symmetric(horizontal: 12);
@@ -16,9 +22,9 @@ class RdStyle {
 
 ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   final dark = theme.brightness == Brightness.dark;
-  final surface = dark ? const Color(0xff22252a) : Colors.white;
-  final page = dark ? const Color(0xff17191d) : const Color(0xfff5f6f8);
-  final muted = dark ? const Color(0xff2b2f35) : const Color(0xffeef0f3);
+  final surface = dark ? const Color(0xff222326) : Colors.white;
+  final page = dark ? const Color(0xff0b0c0e) : const Color(0xfff5f5f7);
+  final muted = dark ? const Color(0xff2d2e32) : const Color(0xffedeef2);
   final border = dark ? const Color(0xff353940) : const Color(0xffe3e6eb);
   final ink = dark ? const Color(0xfff1f3f6) : const Color(0xff171a20);
   final secondary = dark ? const Color(0xffa6adb8) : const Color(0xff69717d);
@@ -30,13 +36,14 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
           ? const Color(0xff91baff)
           : const Color(0xff093eb0);
   final title = theme.textTheme.titleMedium
-      ?.copyWith(color: ink, fontWeight: FontWeight.w600, fontSize: 18);
+      ?.copyWith(color: ink, fontWeight: FontWeight.w500, fontSize: 18);
   const control = RoundedRectangleBorder(borderRadius: RdStyle.controlRadius);
   const field = OutlineInputBorder(
       borderRadius: RdStyle.controlRadius, borderSide: BorderSide.none);
   return theme.copyWith(
     colorScheme: theme.colorScheme.copyWith(
         surface: surface,
+        surfaceContainerHighest: muted,
         onSurface: ink,
         onSurfaceVariant: secondary,
         primary: accent,
@@ -71,8 +78,8 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         selectedColor: accent,
         horizontalTitleGap: 12,
         minLeadingWidth: 20,
-        titleTextStyle:
-            theme.textTheme.bodyMedium?.copyWith(color: ink, fontSize: 15),
+        minTileHeight: RdStyle.rowHeight,
+        titleTextStyle: RdStyle.rowTitle.copyWith(color: ink),
         subtitleTextStyle: theme.textTheme.bodySmall
             ?.copyWith(color: secondary, fontSize: 13)),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -160,17 +167,13 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
 
 SwitchThemeData rdSwitchTheme(ThemeData theme, [Color? primary]) {
   final dark = theme.brightness == Brightness.dark;
-  final edge = dark ? const Color(0xffa9b0be) : const Color(0xff626b79);
+  final inactive = dark ? const Color(0xff505155) : const Color(0xffbfc1c7);
   final accent = primary ?? theme.colorScheme.primary;
   return SwitchThemeData(
-    trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? Colors.transparent : edge),
-    trackOutlineWidth: const WidgetStatePropertyAll(1),
-    thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected)
-            ? (dark ? const Color(0xff002439) : Colors.white)
-            : edge),
-    trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? accent : Colors.transparent),
+    trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    trackOutlineWidth: const WidgetStatePropertyAll(0),
+    thumbColor: const WidgetStatePropertyAll(Colors.white),
+    trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? accent : inactive),
   );
 }

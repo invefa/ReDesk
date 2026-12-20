@@ -24,31 +24,30 @@ class RdSection extends StatelessWidget {
     final framed = this.framed ??
         (ModalRoute.of(context) is PageRoute &&
             context.findAncestorWidgetOfExactType<BottomSheet>() == null);
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 9, 16, 8),
+        padding: EdgeInsets.symmetric(
+            horizontal: framed ? RdStyle.pageInset : 12, vertical: 6),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title.isNotEmpty)
             Padding(
-                padding: const EdgeInsets.only(left: 16, bottom: 5),
+                padding: const EdgeInsets.only(
+                    left: RdStyle.contentInset, top: 6, bottom: 8),
                 child: Row(children: [
                   Expanded(
                       child: Text(title,
                           style: TextStyle(
                               fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: dark
-                                  ? const Color(0xffa4afbf)
-                                  : const Color(0xff626f83)))),
+                              fontWeight: FontWeight.w400,
+                              color: colors.onSurfaceVariant))),
                   if (actions != null) actions!
                 ])),
           Container(
               decoration: framed
                   ? BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      border: Border.all(color: Theme.of(context).dividerColor),
-                      borderRadius: BorderRadius.circular(12),
+                      color: colors.surface,
+                      borderRadius: RdStyle.groupRadius,
                     )
                   : null,
               clipBehavior: framed ? Clip.antiAlias : Clip.none,
@@ -56,22 +55,7 @@ class RdSection extends StatelessWidget {
                   EdgeInsets.symmetric(horizontal: inset, vertical: inset + 2),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < children.length; i++) ...[
-                      if (i > 0)
-                        Divider(
-                            height: 1,
-                            indent: children[i] is RdTile ||
-                                    (children[i] is ListTile &&
-                                        (children[i] as ListTile).leading !=
-                                            null)
-                                ? 54
-                                : 16,
-                            endIndent: 16,
-                            thickness: .4),
-                      children[i]
-                    ]
-                  ]))
+                  children: children))
         ]));
   }
 }
@@ -84,12 +68,12 @@ class RdTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
       onTap: tap,
-      leading: Icon(icon, size: 21),
-      minLeadingWidth: 22,
-      visualDensity: const VisualDensity(vertical: -1),
+      leading: Icon(icon, size: 24),
+      minLeadingWidth: 24,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: RdStyle.contentInset),
       horizontalTitleGap: 12,
-      title: Text(label,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+      title: Text(label),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (value.isNotEmpty)
           Text(value, style: Theme.of(context).textTheme.bodySmall),
@@ -269,16 +253,18 @@ class _RdSetting extends StatelessWidget {
                 : toggle != null
                     ? () => toggle(!value)
                     : null,
-        child: Padding(
+        child: Container(
+            constraints: const BoxConstraints(minHeight: RdStyle.rowHeight),
+            alignment: AlignmentDirectional.centerStart,
             padding: EdgeInsets.symmetric(
-                horizontal: 16, vertical: isSwitch ? 4 : 12),
+                horizontal: RdStyle.contentInset, vertical: isSwitch ? 6 : 12),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(children: [
                     if (tile.leading != null) ...[
                       IconTheme.merge(
-                          data: const IconThemeData(size: 21),
+                          data: const IconThemeData(size: 24),
                           child: tile.leading!),
                       const SizedBox(width: 12)
                     ],
@@ -287,9 +273,7 @@ class _RdSetting extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                           DefaultTextStyle(
-                              style: theme.textTheme.bodyLarge!.copyWith(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
+                              style: RdStyle.rowTitle.copyWith(
                                   color: active
                                       ? theme.colorScheme.onSurface
                                       : theme.disabledColor),
@@ -336,8 +320,7 @@ Future<T?> rdSheet<T>(
         showDragHandle: false,
         clipBehavior: Clip.antiAlias,
         backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+        shape: const RoundedRectangleBorder(borderRadius: RdStyle.sheetRadius),
         builder: (ctx) => Theme(
             data: Theme.of(ctx).copyWith(
                 visualDensity: VisualDensity.compact,
@@ -345,6 +328,9 @@ Future<T?> rdSheet<T>(
                     shape: RoundedRectangleBorder(
                         borderRadius: RdStyle.controlRadius),
                     dense: true,
+                    minTileHeight: 48,
+                    titleTextStyle:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
                     minLeadingWidth: 20,
                     horizontalTitleGap: 10,
                     contentPadding: EdgeInsets.symmetric(horizontal: 16),
