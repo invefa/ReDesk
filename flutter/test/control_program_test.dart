@@ -68,6 +68,24 @@ void main() {
     expect(ControlFrame.evaluate({'steps': steps}, 'tap', 0).actions, [0, 1]);
     expect(validProgram({'steps': steps}, (s) => s == 'left'), isFalse);
   });
+  test('Lua action indices follow the reordered step sequence', () {
+    final program = {
+      'steps': [
+        {'command': 'left', 'event': 'tap', 'delay': 0},
+        {'command': 'right', 'event': 'tap', 'delay': 0}
+      ]
+    };
+    final before = ControlFrame.evaluate(program, 'tap', 0);
+    expect(before.actions.map((i) => program['steps']![i]['command']),
+        ['left', 'right']);
+    final moved = program['steps']![1];
+    program['steps']!
+      ..removeAt(1)
+      ..insert(0, moved);
+    final after = ControlFrame.evaluate(program, 'tap', 0);
+    expect(after.actions.map((i) => program['steps']![i]['command']),
+        ['right', 'left']);
+  });
   testWidgets('dismissal stops a waiting sequence', (tester) async {
     final log = <String>[];
     await tester.pumpWidget(MaterialApp(

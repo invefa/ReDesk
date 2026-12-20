@@ -88,6 +88,12 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
               Navigator.pop(ctx, program);
             }
 
+            void moveStep(int from, int to) {
+              if (to < 0 || to >= steps.length || from == to) return;
+              final step = steps.removeAt(from);
+              steps.insert(to, step);
+            }
+
             Widget stepRow(int i) {
               final Map step = steps[i];
               final local = stateActions.containsKey(step['command']);
@@ -116,9 +122,14 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                           tooltip: '上移',
                           onPressed: i == 0
                               ? null
-                              : () => change(
-                                  () => steps.insert(i - 1, steps.removeAt(i))),
+                              : () => change(() => moveStep(i, i - 1)),
                           icon: const Icon(Icons.arrow_upward, size: 18)),
+                      IconButton(
+                          tooltip: '下移',
+                          onPressed: i == steps.length - 1
+                              ? null
+                              : () => change(() => moveStep(i, i + 1)),
+                          icon: const Icon(Icons.arrow_downward, size: 18)),
                       IconButton(
                           tooltip: '删除',
                           onPressed: () => change(() => steps.removeAt(i)),
@@ -340,8 +351,33 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                       ])
                                 ] else
                                   const Text('初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),
-                                for (int i = 0; i < steps.length; i++)
-                                  stepRow(i),
+                                if (lua)
+                                  ReorderableListView.builder(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      buildDefaultDragHandles: false,
+                                      itemCount: steps.length,
+                                      onReorder: (from, to) => change(() {
+                                            if (to > from) to--;
+                                            moveStep(from, to);
+                                          }),
+                                      itemBuilder: (_, i) => Row(
+                                              key: ObjectKey(steps[i]),
+                                              children: [
+                                                Expanded(child: stepRow(i)),
+                                                ReorderableDragStartListener(
+                                                    index: i,
+                                                    child: const Padding(
+                                                        padding:
+                                                            EdgeInsets.all(8),
+                                                        child: Icon(
+                                                            Icons.drag_handle,
+                                                            size: 20)))
+                                              ]))
+                                else
+                                  for (int i = 0; i < steps.length; i++)
+                                    stepRow(i),
                                 if (steps.length < 16)
                                   TextButton.icon(
                                       onPressed: () => pick(),
