@@ -575,14 +575,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             BotToastNavigatorObserver(),
           ],
           builder: isAndroid
-              ? (context, child) => AccessibilityListener(
-                    child: MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(1.0),
-                        disableAnimations: rdEffects.off,
-                      ),
-                      child: child ?? Container(),
+              ? (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(1.0),
+                      disableAnimations: rdEffects.off,
                     ),
+                    child: child ?? const SizedBox.shrink(),
                   )
               : (context, child) {
                   child = _keepScaleBuilder(context, child);
