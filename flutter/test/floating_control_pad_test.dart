@@ -1461,6 +1461,15 @@ void main() {
     final frame = find.byType(RdPreviewFrame);
     final top = tester.getRect(frame);
     expect(top.bottom, lessThan(tester.getRect(find.text('绑定动作')).top));
+    final heightGrip = find.bySemanticsLabel('调整预览高度');
+    await tester.drag(heightGrip, const Offset(0, 86));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(frame).height, greaterThan(top.height + 35));
+    await tester.tap(heightGrip);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(heightGrip);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(frame), top);
     await tester.ensureVisible(find.text('显示边框'));
     await tester.pumpAndSettle();
     expect(tester.getRect(frame), top);
@@ -1493,6 +1502,10 @@ void main() {
     await tap('edit');
     expect(tester.getRect(frame).right,
         lessThan(tester.getRect(find.text('绑定动作')).left));
+    final initialWidth = tester.getRect(frame).width;
+    await tester.drag(find.bySemanticsLabel('调整预览宽度'), const Offset(78, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(frame).width, greaterThan(initialWidth + 30));
     await tap('自动');
     await tap('文字');
     await tester.enterText(find.byType(EditableText), '移动');

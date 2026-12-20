@@ -2549,6 +2549,39 @@ class _ControlPreviewState extends State<_ControlPreview> {
   bool testing = false;
   String trace = '';
   double? height;
+  double? sideHeight;
+  double? sideWidth;
+
+  Widget _grip({
+    required bool vertical,
+    required ValueChanged<double> resize,
+    required VoidCallback reset,
+  }) {
+    final label = vertical ? '调整预览宽度' : '调整预览高度';
+    return Semantics(
+        label: label,
+        onIncrease: () => resize(12),
+        onDecrease: () => resize(-12),
+        child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: reset,
+            onHorizontalDragUpdate: vertical ? (d) => resize(d.delta.dx) : null,
+            onVerticalDragUpdate: vertical ? null : (d) => resize(d.delta.dy),
+            child: SizedBox(
+                width: vertical ? 24 : double.infinity,
+                height: vertical ? double.infinity : 24,
+                child: Center(
+                    child: Container(
+                        width: vertical ? 3 : 34,
+                        height: vertical ? 34 : 3,
+                        decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withOpacity(.3),
+                            borderRadius: BorderRadius.circular(2)))))));
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, box) {
         final placement = rdEffects.option('previewPlacement') ?? 'auto';
@@ -2558,13 +2591,27 @@ class _ControlPreviewState extends State<_ControlPreview> {
                     box.maxWidth >= 600 &&
                     box.maxWidth > box.maxHeight)) &&
             box.maxWidth >= 540;
-        final maxHeight =
-            side ? box.maxHeight - 54 : (box.maxHeight * .45).clamp(0.0, 320.0);
-        final compact = box.maxHeight < (side ? 128 : 220);
+        final maxHeight = (side ? box.maxHeight - 72 : box.maxHeight * .52)
+            .clamp(60.0, double.infinity);
+        final compact = box.maxHeight < (side ? 136 : 220);
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
-        final current = maxHeight < 60
-            ? 60.0
-            : (typing ? 60.0 : height ?? widget.height).clamp(60.0, maxHeight);
+        final current =
+            (typing ? 60.0 : (side ? sideHeight : height) ?? widget.height)
+                .clamp(60.0, maxHeight);
+        final maxWidth = (box.maxWidth - 324).clamp(190.0, double.infinity);
+        final width = (sideWidth ?? (box.maxWidth * .38).clamp(206.0, 400.0))
+            .clamp(190.0, maxWidth);
+        void resizeHeight(double delta) => setState(() {
+              final start = (side ? sideHeight : height) ?? current;
+              final next = (start.clamp(60.0, maxHeight) + delta)
+                  .clamp(60.0, maxHeight);
+              if (side) {
+                sideHeight = next;
+              } else {
+                height = next;
+              }
+              collapsed = false;
+            });
         final trial = widget.trial;
         final active = testing && trial != null;
         final content = active
@@ -2579,10 +2626,8 @@ class _ControlPreviewState extends State<_ControlPreview> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (d) => setState(() {
-                        height = (current + d.delta.dy).clamp(60.0, maxHeight);
-                        collapsed = false;
-                      }),
+                  onVerticalDragUpdate:
+                      typing ? null : (d) => resizeHeight(d.delta.dy),
                   onTap: () => setState(() => collapsed = !collapsed),
                   child: SizedBox(
                       height: 34,
@@ -2625,23 +2670,40 @@ class _ControlPreviewState extends State<_ControlPreview> {
                         Icon(collapsed ? Icons.expand_more : Icons.expand_less,
                             size: 18)
                       ]))),
-              if (!collapsed)
-                Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: RdPreviewFrame(
-                        child: SizedBox(
-                            width: double.infinity,
-                            height: current,
-                            child: content)))
+              if (!collapsed) ...[
+                RdPreviewFrame(
+                    child: SizedBox(
+                        width: double.infinity,
+                        height: current,
+                        child: content)),
+                if (!typing)
+                  _grip(
+                      vertical: false,
+                      resize: resizeHeight,
+                      reset: () => setState(() {
+                            if (side) {
+                              sideHeight = null;
+                            } else {
+                              height = null;
+                            }
+                          }))
+                else
+                  const SizedBox(height: 6),
+              ]
             ]));
         final horizontal = side && !collapsed && !compact;
         final panel = compact
             ? const SizedBox.shrink()
-            : SizedBox(
-                width: horizontal
-                    ? (box.maxWidth * .38).clamp(206.0, 400.0)
-                    : null,
-                child: preview);
+            : SizedBox(width: horizontal ? width : null, child: preview);
+        final right = placement == 'right';
+        final divider = _grip(
+            vertical: true,
+            resize: (delta) => setState(() {
+              final start = (sideWidth ?? width).clamp(190.0, maxWidth);
+              sideWidth =
+                  (start + (right ? -delta : delta)).clamp(190.0, maxWidth);
+                }),
+            reset: () => setState(() => sideWidth = null));
         final form = Expanded(
             key: const ValueKey('editor-fields'), child: widget.fields);
         return Flex(
@@ -2649,9 +2711,9 @@ class _ControlPreviewState extends State<_ControlPreview> {
             crossAxisAlignment: horizontal
                 ? CrossAxisAlignment.start
                 : CrossAxisAlignment.stretch,
-            children: horizontal && placement == 'right'
-                ? [form, panel]
-                : [panel, form]);
+            children: horizontal && right
+                ? [form, divider, panel]
+                : [panel, if (horizontal) divider, form]);
       });
 }
 
