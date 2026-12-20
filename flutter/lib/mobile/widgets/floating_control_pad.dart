@@ -776,6 +776,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   Widget _repeatButton(int slot, Widget child, VoidCallback send,
       {bool arrow = false}) {
+    if (widget.ffi == null) return GestureDetector(onTap: send, child: child);
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
@@ -1610,6 +1611,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   final _deckSelection = <int, int>{};
   void _stackAction(ControlKey key, BuildContext ctx) {
     if (widget.ffi == null || !_settings.locked) {
+      widget.trace?.call(key.command);
       widget.onEdit?.call(key.id);
       return;
     }
@@ -1970,6 +1972,10 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final travel = ((pos - _wheelStart) / _factor(slot)).clamp(-40.0, 40.0);
     if (travel.sign != _wheelOffset.value?.sign) _wheelPending = 0;
     _wheelOffset.value = travel;
+    if (widget.ffi == null) {
+      widget.trace?.call('滚轮 · ' + travel.round().toString());
+      return;
+    }
     final int deadZone = style['trackDeadZone'] ?? 3;
     final int speed = style['trackSpeed'] ?? 25;
     if (travel.abs() <= deadZone) {
@@ -2073,7 +2079,9 @@ class _FloatingControlPadState extends State<FloatingControlPad>
               child: RotatedBox(
                   quarterTurns: horizontal ? 1 : 0,
                   child: Icon(icon, color: Colors.white, size: 28 * factor))),
-          () => _dispatch(command, context, slot));
+          () => widget.ffi == null
+              ? widget.trace?.call(command)
+              : _dispatch(command, context, slot));
     }
 
     return Semantics(
@@ -2098,7 +2106,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                       child: Listener(
                           behavior: HitTestBehavior.opaque,
                           onPointerDown: (e) {
-                            if (_wheelPointer != null || widget.ffi == null)
+                            if (_wheelPointer != null ||
+                                (widget.ffi == null && widget.trace == null))
                               return;
                             _wheelSlot = slot;
                             _wheelPointer = e.pointer;
@@ -2350,6 +2359,25 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         ),
     );
     if (widget.ffi == null) {
+      if (widget.trace != null &&
+          command == 'touchArea' &&
+          style['touchMode'] == 'joystick') {
+        return Listener(
+            onPointerDown: (e) {
+              _joystickPointer = e.pointer;
+              setState(() => _joystickSlot = slot);
+            },
+            onPointerMove: (e) {
+              _moveJoystick(e, slot, _size(slot));
+              widget.trace?.call('摇杆 · ' + _joystickVector.toString());
+            },
+            onPointerUp: (_) => _stopJoystick(),
+            onPointerCancel: (_) => _stopJoystick(),
+            child: _JoystickPad(
+                offset: _joystickVector,
+                pressed: _joystickSlot == slot,
+                diameter: _size(slot).shortestSide));
+      }
       final face = _pressMotion(slot, content);
       // Single previews have an outer listener so scripts keep their gestures.
       if (widget.previewSlot != null) return face;

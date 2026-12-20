@@ -63,9 +63,59 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: RdPreview()));
     for (final label in ['窄屏预览', '放大文字', '深色', '浅色']) {
+      if (label == '窄屏预览' || label == '放大文字') {
+        await tester.tap(find.byTooltip('组件库选项'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    }
+  });
+  testWidgets('gallery opens all local examples without connecting',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: RdPreview()));
+    for (final label in [
+      '按钮',
+      '开关',
+      '单选',
+      '多选',
+      '滑动条',
+      '输入框',
+      '分段选择',
+      '列表与分组',
+      '折叠区域',
+      '菜单',
+      '抽屉',
+      '弹窗',
+      '控制按键',
+      '堆叠',
+      '扇形与环形',
+      '滚轮与摇杆',
+      '连接监测'
+    ]) {
+      final item = find.text(label);
+      if (item.evaluate().isEmpty)
+        await tester.scrollUntilVisible(item, 180,
+            scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(find.byType(RdPreviewFrame), findsOneWidget, reason: label);
+      if (label == '滚轮与摇杆') {
+        await tester.drag(
+            find.bySemanticsLabel('Scroll').first, const Offset(0, -28));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('摇杆'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byType(BackButton).first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: label);
     }
   });
   testWidgets('recovery groups slider changes and restores only owned settings',

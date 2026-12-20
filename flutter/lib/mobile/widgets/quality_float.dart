@@ -16,19 +16,7 @@ class QualityFloat extends StatefulWidget {
 
 mixin class MonitorOptions {
   final pad = ControlPadSettings.instance;
-  final labels = [
-    '延迟',
-    '帧率',
-    '接收速率',
-    '编码',
-    '目标码率',
-    '色度',
-    '分辨率',
-    '转换帧率',
-    '绘制帧率',
-    '转换耗时',
-    '连接方式'
-  ];
+  List<String> get labels => QualityMetric.labels;
   Map<String, dynamic> get options =>
       pad.appearance['monitor'] is Map<String, dynamic>
           ? Map.of(pad.appearance['monitor'])
@@ -212,7 +200,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               children: [
                 for (final i in rows) ...[
                   if (split > 0 && i == rows[split]) SizedBox(height: gap),
-                  metric(i, values[i])
+                  QualityMetric(i, values[i], compact: compact)
                 ]
               ]);
           final dx = size.width - width - 16, dy = size.height - height - 16;
@@ -332,8 +320,28 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                 canvas.x, canvas.y + canvas.getAdjustY())),
         child: child);
   }
+}
 
-  Widget metric(int i, String? raw) {
+class QualityMetric extends StatelessWidget {
+  const QualityMetric(this.i, this.raw, {super.key, required this.compact});
+  final int i;
+  final String? raw;
+  final bool compact;
+  static const labels = [
+    '延迟',
+    '帧率',
+    '接收速率',
+    '编码',
+    '目标码率',
+    '色度',
+    '分辨率',
+    '转换帧率',
+    '绘制帧率',
+    '转换耗时',
+    '连接方式'
+  ];
+  @override
+  Widget build(BuildContext context) {
     final value = raw?.trim() ?? '—';
     final match = RegExp(r'^([0-9., ]+) *([a-zA-Z/%]+)$').firstMatch(value);
     final unit = match?.group(2) ??
