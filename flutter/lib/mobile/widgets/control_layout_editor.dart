@@ -58,7 +58,8 @@ Widget _libraryItem(BuildContext context, ControlPadSettings pad, String name,
       dense: true,
       leading: Icon(
           component ? Icons.widgets_outlined : Icons.dashboard_outlined,
-          size: 20),
+          size: 22,
+          color: Theme.of(context).colorScheme.primary),
       title: Text(name, overflow: TextOverflow.ellipsis),
       subtitle: Text(_summary(snapshot)),
       onTap: use,
@@ -639,7 +640,8 @@ Future<void> _layoutEditor(
                                         : '创建'))
                           ])),
                       Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: RdStyle.pageInset),
                           child: RdSegments(
                               options: panel == null
                                   ? const ['组件', '默认设置', '预设库']
@@ -699,130 +701,136 @@ Future<void> _layoutEditor(
                                         () => showKeyboardEditor(ctx, pad))
                                   ]),
                               ],
-                              if (panel == null)
-                                ListTile(
-                                    title:
-                                        Text('控制组件 · ' + ids.length.toString()),
-                                    trailing: IconButton(
-                                        tooltip: '添加组件',
-                                        icon: const Icon(Icons.add),
-                                        onPressed: catalog)),
-                              RdSection(panel == null ? '' : '成员', [
-                                if (ids.isNotEmpty)
-                                  ReorderableListView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      buildDefaultDragHandles: false,
-                                      itemCount: ids.length,
-                                      onReorder: (from, to) {
-                                        final next = layout.copy();
-                                        if (panel == null) {
-                                          next.reorderComponent(from, to);
-                                        } else {
-                                          final list =
-                                              next.panel(panel.id)!.keys;
-                                          list.insert(to > from ? to - 1 : to,
-                                              list.removeAt(from));
-                                        }
-                                        pad.saveLayout(next);
-                                      },
-                                      itemBuilder: (ctx, i) {
-                                        final group = layout.panel(ids[i]);
-                                        if (group != null) {
-                                          return ListTile(
-                                            key: ValueKey(group.id),
-                                            dense: true,
-                                            leading: Icon(
-                                                switch (group.axis) {
-                                                  'stack' =>
-                                                    Icons.layers_outlined,
-                                                  'fan' =>
-                                                    Icons.pie_chart_outline,
-                                                  'ring' => Icons.donut_large,
-                                                  'grid' => Icons.grid_view,
-                                                  'cross' =>
-                                                    Icons.control_camera,
-                                                  _ => Icons.view_week_outlined
-                                                },
-                                                size: 20),
-                                            title: Text(group.name,
-                                                style: const TextStyle(
-                                                    fontSize: 14)),
-                                            subtitle: Text(
-                                                '组合 · ${group.keys.length} 项'),
-                                            trailing:
-                                                ReorderableDragStartListener(
+                              RdSection(
+                                  panel == null ? '控制组件 · ${ids.length}' : '成员',
+                                  [
+                                    if (ids.isNotEmpty)
+                                      ReorderableListView.builder(
+                                          shrinkWrap: true,
+                                          physics:
+                                              const NeverScrollableScrollPhysics(),
+                                          buildDefaultDragHandles: false,
+                                          itemCount: ids.length,
+                                          onReorder: (from, to) {
+                                            final next = layout.copy();
+                                            if (panel == null) {
+                                              next.reorderComponent(from, to);
+                                            } else {
+                                              final list =
+                                                  next.panel(panel.id)!.keys;
+                                              list.insert(
+                                                  to > from ? to - 1 : to,
+                                                  list.removeAt(from));
+                                            }
+                                            pad.saveLayout(next);
+                                          },
+                                          itemBuilder: (ctx, i) {
+                                            final group = layout.panel(ids[i]);
+                                            if (group != null) {
+                                              return ListTile(
+                                                key: ValueKey(group.id),
+                                                dense: true,
+                                                leading: Icon(
+                                                    switch (group.axis) {
+                                                      'stack' =>
+                                                        Icons.layers_outlined,
+                                                      'fan' =>
+                                                        Icons.pie_chart_outline,
+                                                      'ring' =>
+                                                        Icons.donut_large,
+                                                      'grid' => Icons.grid_view,
+                                                      'cross' =>
+                                                        Icons.control_camera,
+                                                      _ =>
+                                                        Icons.view_week_outlined
+                                                    },
+                                                    size: 20),
+                                                title: Text(group.name),
+                                                subtitle: Text(
+                                                    '${group.axis == "stack" ? "堆叠" : "组合"} · ${group.keys.length} 项'),
+                                                trailing:
+                                                    ReorderableDragStartListener(
+                                                        index: i,
+                                                        child: const Padding(
+                                                            padding:
+                                                                EdgeInsets.all(
+                                                                    8),
+                                                            child: Icon(
+                                                                Icons
+                                                                    .drag_handle,
+                                                                size: 20))),
+                                                onTap: () => _editGroup(
+                                                    ctx, pad, ffi, group.id),
+                                              );
+                                            }
+                                            final k = layout.key(ids[i]);
+                                            final child = layout.childOf(k);
+                                            if (child != null)
+                                              return ListTile(
+                                                  key: ValueKey(k.id),
+                                                  dense: true,
+                                                  leading: const Icon(
+                                                      Icons.folder_open,
+                                                      size: 20),
+                                                  title: Text(child.name),
+                                                  subtitle: Text('子组合 · ' +
+                                                      child.keys.length
+                                                          .toString() +
+                                                      ' 项'),
+                                                  trailing:
+                                                      ReorderableDragStartListener(
+                                                          index: i,
+                                                          child: const Padding(
+                                                              padding:
+                                                                  EdgeInsets
+                                                                      .all(8),
+                                                              child: Icon(
+                                                                  Icons
+                                                                      .drag_handle,
+                                                                  size: 20))),
+                                                  onTap: () => _editGroup(
+                                                      ctx, pad, ffi, child.id));
+                                            return ListTile(
+                                                key: ValueKey(k.id),
+                                                dense: true,
+                                                leading: Icon(
+                                                    padIcons[k.style['icon']] ??
+                                                        layoutIcons[
+                                                            k.command] ??
+                                                        sessionActions[k.command]
+                                                            ?.icon ??
+                                                        Icons
+                                                            .touch_app_outlined,
+                                                    size: 20),
+                                                title: Text(
+                                                    k.style['label'] ??
+                                                        _controlLabel(
+                                                            layout, k.command),
+                                                    style: const TextStyle(
+                                                        fontSize: 14)),
+                                                trailing: ReorderableDragStartListener(
                                                     index: i,
                                                     child: const Padding(
                                                         padding:
                                                             EdgeInsets.all(8),
-                                                        child: Icon(
-                                                            Icons.drag_handle,
-                                                            size: 20))),
-                                            onTap: () => _editGroup(
-                                                ctx, pad, ffi, group.id),
-                                          );
-                                        }
-                                        final k = layout.key(ids[i]);
-                                        final child = layout.childOf(k);
-                                        if (child != null)
-                                          return ListTile(
-                                              key: ValueKey(k.id),
-                                              dense: true,
-                                              leading: const Icon(
-                                                  Icons.folder_open,
-                                                  size: 20),
-                                              title: Text(child.name),
-                                              subtitle: Text('子组合 · ' +
-                                                  child.keys.length.toString() +
-                                                  ' 项'),
-                                              trailing:
-                                                  ReorderableDragStartListener(
-                                                      index: i,
-                                                      child: const Padding(
-                                                          padding:
-                                                              EdgeInsets.all(8),
-                                                          child: Icon(
-                                                              Icons.drag_handle,
-                                                              size: 20))),
-                                              onTap: () => _editGroup(
-                                                  ctx, pad, ffi, child.id));
-                                        return ListTile(
-                                            key: ValueKey(k.id),
-                                            dense: true,
-                                            leading: Icon(
-                                                padIcons[k.style['icon']] ??
-                                                    layoutIcons[k.command] ??
-                                                    sessionActions[k.command]
-                                                        ?.icon ??
-                                                    Icons.touch_app_outlined,
-                                                size: 20),
-                                            title: Text(
-                                                k.style['label'] ??
-                                                    _controlLabel(
-                                                        layout, k.command),
-                                                style: const TextStyle(
-                                                    fontSize: 14)),
-                                            trailing: ReorderableDragStartListener(
-                                                index: i,
-                                                child: const Padding(
-                                                    padding: EdgeInsets.all(8),
-                                                    child: Icon(
-                                                        Icons.drag_handle,
-                                                        size: 20))),
-                                            onTap: () =>
-                                                editControlKey(ctx, pad, k.id));
-                                      }),
-                                if (panel != null)
-                                  RdTile(Icons.add, '添加成员', add),
-                                if (panel != null)
-                                  Builder(
-                                      builder: (anchor) => RdTile(
-                                          Icons.create_new_folder_outlined,
-                                          '添加子组合',
-                                          () => childEditor(anchor)))
-                              ]),
+                                                        child: Icon(Icons.drag_handle, size: 20))),
+                                                onTap: () => editControlKey(ctx, pad, k.id));
+                                          }),
+                                    if (panel != null)
+                                      RdTile(Icons.add, '添加成员', add),
+                                    if (panel != null)
+                                      Builder(
+                                          builder: (anchor) => RdTile(
+                                              Icons.create_new_folder_outlined,
+                                              '添加子组合',
+                                              () => childEditor(anchor)))
+                                  ],
+                                  actions: panel == null
+                                      ? IconButton(
+                                          tooltip: '添加组件',
+                                          icon: const Icon(Icons.add),
+                                          onPressed: catalog)
+                                      : null),
                               if (panel == null)
                                 RdSection('位置', [
                                   if (ids.isNotEmpty)
@@ -1330,11 +1338,16 @@ Future<void> _layoutEditor(
                                 ])
                             ],
                             if (tab == 2 && panel == null)
-                              RdSection('布局预设', [
+                              RdSection('预设管理', [
                                 RdTile(Icons.content_paste_outlined, '从剪贴板导入预设',
                                     () => _importDefinition(ctx, pad)),
                                 RdTile(Icons.bookmark_add_outlined, '保存为布局预设',
                                     () => _saveLayoutPreset(ctx, pad)),
+                              ]),
+                            if (tab == 2 &&
+                                panel == null &&
+                                pad.layoutPresets.isNotEmpty)
+                              RdSection('布局预设', [
                                 for (final name in pad.layoutPresets)
                                   _libraryItem(ctx, pad, name,
                                       component: false),

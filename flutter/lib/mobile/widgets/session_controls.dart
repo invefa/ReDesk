@@ -97,9 +97,7 @@ Future<String?> _chooseAction(BuildContext context,
                                 Row(children: [
                                   Expanded(
                                       child: Text(keyboard ? '添加按键' : '选择动作',
-                                          style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w600))),
+                                          style: RdStyle.panelTitle)),
                                   TextButton(
                                       onPressed: () => Navigator.pop(context),
                                       child: const Text('完成'))
@@ -584,9 +582,9 @@ Future<void> editControlKey(
                       ListTile(
                           leading: Icon(
                               layoutIcons[command] ?? Icons.touch_app_outlined),
-                          title: Text(_controlLabel(next, command),
+                          title: const Text('绑定动作'),
+                          subtitle: Text(_controlLabel(next, command),
                               overflow: TextOverflow.ellipsis),
-                          subtitle: const Text('绑定动作'),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () async {
                             final selected = await _chooseAction(ctx,
@@ -645,6 +643,9 @@ Future<void> editControlKey(
                             tilePadding:
                                 const EdgeInsets.symmetric(horizontal: 16),
                             title: const Text('更多手势'),
+                            subtitle: movesOnHold(style)
+                                ? const Text('长按移动当前组件')
+                                : null,
                             children: [
                               for (final item in const {
                                 'doubleTap': '双击',

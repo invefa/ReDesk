@@ -159,11 +159,11 @@ class RdSegments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    if (options.length <= 4 && options.every((v) => v.length <= 5)) {
+    if (options.length <= 5 && options.every((v) => v.length <= 5)) {
       return Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Material(
-              color: colors.onSurface.withOpacity(.055),
+              color: Colors.transparent,
               borderRadius: RdStyle.controlRadius,
               child: Padding(
                   padding: const EdgeInsets.all(3),
@@ -180,9 +180,8 @@ class RdSegments extends StatelessWidget {
                             child: FractionallySizedBox(
                                 widthFactor: 1 / options.length,
                                 child: Material(
-                                    color: colors.surface,
-                                    borderRadius: RdStyle.controlRadius,
-                                    elevation: 1)))),
+                                    color: colors.onSurface.withOpacity(.085),
+                                    borderRadius: RdStyle.controlRadius)))),
                     Row(children: [
                       for (var i = 0; i < options.length; i++)
                         Expanded(
@@ -191,11 +190,16 @@ class RdSegments extends StatelessWidget {
                                 child: TextButton(
                                     style: TextButton.styleFrom(
                                         foregroundColor: i == index
-                                            ? colors.primary
-                                            : colors.onSurface,
+                                            ? colors.onSurface
+                                            : colors.onSurfaceVariant,
+                                        textStyle: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: i == index
+                                                ? FontWeight.w500
+                                                : FontWeight.w400),
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 3),
-                                        minimumSize: const Size(0, 36)),
+                                        minimumSize: const Size(0, 42)),
                                     onPressed: () => select(i),
                                     child: Text(
                                         options[i].isEmpty ? '未命名' : options[i],
