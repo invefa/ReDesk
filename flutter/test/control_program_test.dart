@@ -165,6 +165,35 @@ void main() {
     await primary.up();
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('cancelling a held primary pointer dispatches release once',
+      (tester) async {
+    final log = <String>[];
+    final surface = find.byType(ControlSurface);
+    await tester.pumpWidget(MaterialApp(
+        home: Center(
+            child: SizedBox(
+                width: 120,
+                height: 120,
+                child: ControlSurface(
+                    program: {
+                      'steps': [
+                        {'command': 'left', 'event': 'hold', 'delay': 0},
+                        {'command': 'right', 'event': 'release', 'delay': 0}
+                      ]
+                    },
+                    delay: const Duration(milliseconds: 200),
+                    dispatch: log.add,
+                    child: const ColoredBox(color: Colors.blue))))));
+    final primary = await tester.startGesture(tester.getCenter(surface));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(log, ['left']);
+    await primary.cancel();
+    await tester.pump();
+    expect(log, ['left', 'right']);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(log, ['left', 'right']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('configure a shared variable and preview a local toggle',
       (tester) async {
     tester.view.devicePixelRatio = 1;

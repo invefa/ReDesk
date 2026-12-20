@@ -46,7 +46,9 @@ class _ControlSurfaceState extends State<ControlSurface>
     }
   }
 
-  void cancel() {
+  void cancel({Offset? point, bool releaseHeld = true}) {
+    final shouldRelease = releaseHeld && pointer != null && held;
+    final releasePoint = point ?? origin;
     generation++;
     hold?.cancel();
     tap?.cancel();
@@ -54,6 +56,9 @@ class _ControlSurfaceState extends State<ControlSurface>
     secondaryPointer = null;
     moved = false;
     held = false;
+    if (shouldRelease && mounted) {
+      send('release', releasePoint);
+    }
   }
 
   @override
@@ -63,14 +68,14 @@ class _ControlSurfaceState extends State<ControlSurface>
 
   @override
   void deactivate() {
-    cancel();
+    cancel(releaseHeld: false);
     super.deactivate();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    cancel();
+    cancel(releaseHeld: false);
     super.dispose();
   }
 
@@ -156,7 +161,7 @@ class _ControlSurfaceState extends State<ControlSurface>
           if (secondaryPointer == e.pointer) {
             secondaryPointer = null;
           } else if (pointer == e.pointer) {
-            cancel();
+            cancel(point: e.localPosition);
           }
         },
         onPointerUp: (e) {
