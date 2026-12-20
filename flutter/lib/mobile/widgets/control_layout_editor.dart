@@ -17,21 +17,8 @@ String _controlLabel(ControlLayout layout, String command) {
 
 Future<bool> _confirmLayout(
         BuildContext context, String title, String message) async =>
-    await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                scrollable: true,
-                title: Text(title),
-                content: Text(message),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('取消')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('确认'))
-                ])) ??
-    false;
+    rdConfirm(context, title, message,
+        danger: title.startsWith('清空') || title.startsWith('删除'));
 Future<void> restoreControlLayout(
     BuildContext context, ControlPadSettings pad) async {
   if (await _confirmLayout(context, '恢复默认布局？', '当前控制组件将替换为默认工具栏。'))
@@ -604,6 +591,36 @@ Future<void> _layoutEditor(
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: RdStyle.panelTitle)),
+                            if (panel == null)
+                              RdRecovery('控制布局', {
+                                '组件与位置': RdSettingValue(
+                                    () => jsonEncode(pad.layout),
+                                    (v) => pad.saveLayout(
+                                        ControlLayout.decode(v),
+                                        reset: true),
+                                    hasDefault: false),
+                                '大小': RdSettingValue(() => pad.buttonSize,
+                                    (v) => pad.setButtonSize(v),
+                                    initial:
+                                        ControlPadSettings.defaultButtonSize),
+                                '不透明度': RdSettingValue(() => pad.defaultOpacity,
+                                    (v) => pad.setDefaultOpacity(v),
+                                    initial: 100),
+                                '默认移动方式': RdSettingValue(
+                                    () => pad.defaultMovement,
+                                    (v) => pad.setDefaultMovement(v),
+                                    initial: 'Y'),
+                                '指针经过': RdSettingValue(
+                                    () => pad.overlayBehavior,
+                                    (v) => pad.setOverlayBehavior(v),
+                                    initial: 'fade'),
+                                '淡化后不透明度': RdSettingValue.style(pad, 'alpha'),
+                                '感应距离': RdSettingValue.style(pad, 'fadeRadius'),
+                                '边框': RdSettingValue.effect('pad'),
+                              }, sources: [
+                                pad,
+                                rdEffects
+                              ]),
                             if (createInto != null && !pad.locked) ...[
                               IconButton(
                                   tooltip: '撤销',
@@ -1562,23 +1579,54 @@ Future<void> _layoutOptions(
                       ListTile(
                           title: Text(feedback ? '操作反馈' : '对齐与吸附',
                               style: RdStyle.panelTitle),
-                          trailing: const CloseButton()),
-                      if (feedback) ...[
-                        Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: RdSlider(
-                                title: '长按触发时长',
-                                stacked: true,
-                                min: 150,
-                                max: 1200,
-                                unit: ' ms',
-                                value: pad.holdDelay.inMilliseconds.toDouble(),
-                                onChanged: (v) =>
-                                    pad.updateStyle('holdMs', v.round()))),
-                        toggle('pressFeedback', '按下反馈', true),
-                        toggle('holdFeedback', '长按状态反馈', true),
-                        toggle('holdLabels', '长按显示名称', false)
-                      ] else ...[
+                          trailing:
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                            RdRecovery(feedback ? '操作反馈' : '对齐与吸附', {
+                              for (final item in (feedback
+                                      ? const {
+                                          'holdMs': '长按触发时长',
+                                          'pressFeedback': '按下反馈',
+                                          'holdFeedback': '长按状态反馈',
+                                          'holdLabels': '长按显示名称'
+                                        }
+                                      : const {
+                                          'dailyDrag': '日常操作',
+                                          'editorDrag': '布局编辑',
+                                          'barAvoid': '编辑栏避让',
+                                          'barFade': '编辑栏淡化',
+                                          'barDock': '编辑栏贴边',
+                                          'barFold': '编辑栏折叠',
+                                          'barRemember': '记忆位置',
+                                          'editBarPositions': '编辑栏位置',
+                                          'editShade': '画面压暗'
+                                        })
+                                  .entries)
+                                item.value: RdSettingValue.style(pad, item.key)
+                            }, sources: [
+                              pad
+                            ]),
+                            const CloseButton()
+                          ])),
+                      if (feedback)
+                        RdSection('', [
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: RdSlider(
+                                  title: '长按触发时长',
+                                  stacked: true,
+                                  min: 150,
+                                  max: 1200,
+                                  unit: ' ms',
+                                  value:
+                                      pad.holdDelay.inMilliseconds.toDouble(),
+                                  onChanged: (v) =>
+                                      pad.updateStyle('holdMs', v.round()))),
+                          toggle('pressFeedback', '按下反馈', true),
+                          toggle('holdFeedback', '长按状态反馈', true),
+                          toggle('holdLabels', '长按显示名称', false)
+                        ])
+                      else ...[
                         Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 8),
@@ -1586,88 +1634,98 @@ Future<void> _layoutOptions(
                                 options: const ['日常操作', '布局编辑'],
                                 index: edit ? 1 : 0,
                                 select: (v) => refresh(() => edit = v == 1))),
-                        toggle('guides', '显示对齐辅助线', edit),
-                        toggle('dragHaptics', '拖动触觉反馈', false),
-                        toggle('magnet', '自动吸附', true),
-                        toggle('speedSnap', '快速拖动时减弱吸附', true),
-                        toggle('equalSpacing', '等间距对齐', true),
-                        toggle('showGaps', '显示间距数值', true),
-                        toggle('edges', '屏幕边缘吸附', true),
-                        distance('snapDistance', '吸附距离', 6),
-                        distance('spacing', '最小组件间距', 4),
-                        ListTile(
-                            title: Text('拖动边框'),
-                            trailing: RdSelect(
-                                value: style['dragOutline'] ??
-                                    (edit ? 'always' : 'contact'),
-                                options: const {
-                                  'off': '关闭',
-                                  'contact': '仅碰撞时',
-                                  'snap': '吸附及碰撞时',
-                                  'always': '始终显示'
-                                },
-                                onChanged: (v) => update('dragOutline', v))),
-                        ListTile(
-                            title: Text('落点预览'),
-                            trailing: RdSelect(
-                                value: style['landing'] ??
-                                    (edit ? 'shift' : 'off'),
-                                options: const {
-                                  'off': '关闭',
-                                  'shift': '位置偏移时',
-                                  'blocked': '碰撞避让时',
-                                  'always': '始终显示'
-                                },
-                                onChanged: (v) => update('landing', v))),
-                        RdTile(Icons.line_style_rounded, '碰撞高亮',
-                            () => _outlineStyle(ctx, pad, edit: edit)),
-                        RdTile(
-                            Icons.layers_outlined,
-                            '落点样式',
-                            () => _outlineStyle(ctx, pad,
-                                edit: edit, landing: true)),
-                        if (edit) ...[
-                          for (final field in const {
-                            'barAvoid': '编辑栏自动避让',
-                            'barFade': '拖动组件时淡化编辑栏',
-                            'barDock': '编辑栏自动贴边',
-                            'barFold': '允许折叠编辑栏',
-                            'barRemember': '记忆编辑栏位置'
-                          }.entries)
-                            RdSwitchTile(
-                                title: Text(field.value),
-                                value: pad.appearance[field.key] != false,
-                                onChanged: (v) =>
-                                    pad.updateStyle(field.key, v)),
-                          RdTile(Icons.restore, '重置编辑栏位置',
-                              () => pad.updateStyle('editBarPositions', null)),
-                        ],
+                        RdSection('辅助与吸附', [
+                          toggle('guides', '显示对齐辅助线', edit),
+                          toggle('dragHaptics', '拖动触觉反馈', false),
+                          toggle('magnet', '自动吸附', true),
+                          toggle('speedSnap', '快速拖动时减弱吸附', true),
+                          toggle('equalSpacing', '等间距对齐', true),
+                          toggle('showGaps', '显示间距数值', true),
+                          toggle('edges', '屏幕边缘吸附', true),
+                          distance('snapDistance', '吸附距离', 6),
+                          distance('spacing', '最小组件间距', 4)
+                        ]),
+                        RdSection('拖动提示', [
+                          ListTile(
+                              title: Text('拖动边框'),
+                              trailing: RdSelect(
+                                  value: style['dragOutline'] ??
+                                      (edit ? 'always' : 'contact'),
+                                  options: const {
+                                    'off': '关闭',
+                                    'contact': '仅碰撞时',
+                                    'snap': '吸附及碰撞时',
+                                    'always': '始终显示'
+                                  },
+                                  onChanged: (v) => update('dragOutline', v))),
+                          ListTile(
+                              title: Text('落点预览'),
+                              trailing: RdSelect(
+                                  value: style['landing'] ??
+                                      (edit ? 'shift' : 'off'),
+                                  options: const {
+                                    'off': '关闭',
+                                    'shift': '位置偏移时',
+                                    'blocked': '碰撞避让时',
+                                    'always': '始终显示'
+                                  },
+                                  onChanged: (v) => update('landing', v))),
+                          RdTile(Icons.line_style_rounded, '碰撞高亮',
+                              () => _outlineStyle(ctx, pad, edit: edit)),
+                          RdTile(
+                              Icons.layers_outlined,
+                              '落点样式',
+                              () => _outlineStyle(ctx, pad,
+                                  edit: edit, landing: true)),
+                        ]),
                         if (edit)
-                          Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: RdSlider(
-                                  title: '画面压暗程度',
-                                  stacked: true,
-                                  min: 0,
-                                  max: 60,
-                                  unit: '%',
-                                  value: (pad.appearance['editShade'] ?? 15)
-                                      .toDouble(),
+                          RdSection('编辑栏', [
+                            for (final field in const {
+                              'barAvoid': '编辑栏自动避让',
+                              'barFade': '拖动组件时淡化编辑栏',
+                              'barDock': '编辑栏自动贴边',
+                              'barFold': '允许折叠编辑栏',
+                              'barRemember': '记忆编辑栏位置'
+                            }.entries)
+                              RdSwitchTile(
+                                  title: Text(field.value),
+                                  value: pad.appearance[field.key] != false,
                                   onChanged: (v) =>
-                                      pad.updateStyle('editShade', v))),
-                        RdTile(
-                            Icons.copy_outlined, edit ? '从日常操作复制' : '从布局编辑复制',
-                            () async {
-                          if (await _confirmLayout(
-                              ctx, '复制辅助设置？', '将覆盖当前模式的辅助设置。'))
-                            await pad.saveDrag(edit, pad.dragOptions(!edit));
-                        }),
-                        RdTile(Icons.restore, '恢复当前模式默认值', () async {
-                          if (await _confirmLayout(ctx, '恢复辅助设置？', '仅恢复当前模式。'))
-                            await pad.saveDrag(
-                                edit, pad.dragOptions(edit, defaults: true));
-                        })
+                                      pad.updateStyle(field.key, v)),
+                            RdTile(
+                                Icons.restore,
+                                '重置编辑栏位置',
+                                () =>
+                                    pad.updateStyle('editBarPositions', null)),
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: RdSlider(
+                                    title: '画面压暗程度',
+                                    stacked: true,
+                                    min: 0,
+                                    max: 60,
+                                    unit: '%',
+                                    value: (pad.appearance['editShade'] ?? 15)
+                                        .toDouble(),
+                                    onChanged: (v) =>
+                                        pad.updateStyle('editShade', v)))
+                          ]),
+                        RdSection('', [
+                          RdTile(
+                              Icons.copy_outlined, edit ? '从日常操作复制' : '从布局编辑复制',
+                              () async {
+                            if (await _confirmLayout(
+                                ctx, '复制辅助设置？', '将覆盖当前模式的辅助设置。'))
+                              await pad.saveDrag(edit, pad.dragOptions(!edit));
+                          }),
+                          RdTile(Icons.restore, '恢复当前模式默认值', () async {
+                            if (await _confirmLayout(
+                                ctx, '恢复辅助设置？', '仅恢复当前模式。'))
+                              await pad.saveDrag(
+                                  edit, pad.dragOptions(edit, defaults: true));
+                          })
+                        ])
                       ]
                     ]));
               })));

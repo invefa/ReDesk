@@ -1,8 +1,9 @@
+import 'recovery.dart';
 import 'dart:async';
 import 'theme.dart';
 import 'package:flutter/material.dart';
 
-class RdSlider extends StatelessWidget {
+class RdSlider extends StatefulWidget {
   const RdSlider(
       {super.key,
       required this.title,
@@ -19,14 +20,33 @@ class RdSlider extends StatelessWidget {
   final int digits;
   final ValueChanged<double> onChanged;
   @override
+  State<RdSlider> createState() => _RdSliderState();
+}
+
+class _RdSliderState extends State<RdSlider> {
+  Object? drag;
+  @override
   Widget build(BuildContext context) {
+    final RdSlider(
+      :min,
+      :max,
+      :value,
+      :digits,
+      :title,
+      :unit,
+      :onChanged,
+      :stacked
+    ) = widget;
     final divisions = ((max - min) * (digits == 1 ? 10 : 1)).round();
     final slider = Slider(
         min: min,
         max: max,
         divisions: divisions,
+        onChangeStart: (_) => drag = Object(),
+        onChangeEnd: (_) => drag = null,
         value: value,
-        onChanged: (v) => onChanged(double.parse(v.toStringAsFixed(digits))));
+        onChanged: (v) => RdRecovery.duringDrag(
+            drag, () => onChanged(double.parse(v.toStringAsFixed(digits)))));
     final number = RdNumberButton(
         title: title,
         value: value,

@@ -1,3 +1,4 @@
+export '../ui/recovery.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';

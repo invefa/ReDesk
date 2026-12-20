@@ -8,7 +8,23 @@ class AppearancePage extends StatelessWidget {
   final VoidCallback onTheme;
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('外观与动效')),
+      appBar: AppBar(title: const Text('外观与动效'), actions: [
+        RdRecovery('外观与动效', {
+          '主题色': RdSettingValue.style(ControlPadSettings.instance, 'accent'),
+          for (final e in const {
+            'motion': '开启动效',
+            'level': '动效程度',
+            'system': '跟随系统',
+            'focusStart': '启动缩放',
+            'frames': '悬浮边框',
+            'previewPlacement': '预览位置'
+          }.entries)
+            e.value: RdSettingValue.effect(e.key),
+        }, sources: [
+          ControlPadSettings.instance,
+          rdEffects
+        ])
+      ]),
       body: ListenableBuilder(
           listenable:
               Listenable.merge([rdEffects, ControlPadSettings.instance]),
@@ -50,6 +66,23 @@ class AppearancePage extends StatelessWidget {
                         },
                         onChanged: (v) => rdEffects.set('level', v))),
                 toggle('system', '跟随系统减少动态效果')
+              ]),
+              RdSection('组件编辑', [
+                ListTile(
+                    title: const Text('预览位置'),
+                    trailing: RdSelect(
+                        value:
+                            rdEffects.option('previewPlacement') as String? ??
+                                'auto',
+                        options: const {
+                          'auto': '自动',
+                          'top': '固定顶部',
+                          'left': '固定左侧',
+                          'right': '固定右侧',
+                          'collapsed': '默认折叠'
+                        },
+                        onChanged: (v) => rdEffects.set(
+                            'previewPlacement', v == 'auto' ? null : v)))
               ]),
               RdSection('远控启动', [toggle('focusStart', '竖屏自适应时放大横向桌面')]),
               RdSection('悬浮控件', [

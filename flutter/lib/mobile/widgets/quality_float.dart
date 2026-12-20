@@ -63,6 +63,14 @@ mixin class MonitorOptions {
                                 const Expanded(
                                     child: Text('连接监测',
                                         style: RdStyle.panelTitle)),
+                                RdRecovery('连接监测', {
+                                  '监测窗口与指标':
+                                      RdSettingValue.style(pad, 'monitor'),
+                                  '窗口边框': RdSettingValue.effect('quality')
+                                }, sources: [
+                                  pad,
+                                  rdEffects
+                                ]),
                                 CloseButton()
                               ])),
                           RdSection('', [

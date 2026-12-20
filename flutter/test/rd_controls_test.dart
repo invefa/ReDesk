@@ -5,6 +5,46 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('recovery groups slider changes and restores only owned settings',
+      (tester) async {
+    final size = ValueNotifier<int>(38);
+    final other = ValueNotifier<int>(10);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RdRecovery('test', {
+      '大小': RdSettingValue(() => size.value, (v) async {
+        size.value = v;
+      }, initial: 40)
+    }, sources: [
+      size,
+      other
+    ]))));
+    Future<void> choose(String label) async {
+      await tester.tap(find.byTooltip('撤销与恢复'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    final drag = Object();
+    for (final value in [42, 45, 54]) {
+      RdRecovery.duringDrag(drag, () => size.value = value);
+    }
+    other.value = 25;
+    await choose('撤销上次修改');
+    expect(size.value, 38);
+    await choose('重做');
+    expect(size.value, 54);
+    await choose('恢复本页默认设置');
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
+    expect(size.value, 40);
+    await choose('恢复到打开时');
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
+    expect(size.value, 38);
+    expect(other.value, 25);
+  });
   testWidgets(
       'settings search respects visible routes and opens matching shortcuts',
       (tester) async {

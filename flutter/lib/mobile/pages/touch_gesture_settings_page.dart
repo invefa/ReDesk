@@ -163,6 +163,64 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (widget.section != '控制布局' && widget.section != '恢复默认')
+            RdRecovery(
+                widget.section ?? '手势',
+                {
+                  if (widget.section == null || widget.section == '画面与显示') ...{
+                    '跟随指针': RdSettingValue(() => controlPad.focusInput,
+                        (v) => controlPad.setFocusInput(v),
+                        initial: true),
+                    '键盘避让余量': RdSettingValue(() => controlPad.keyboardMargin,
+                        (v) => controlPad.setKeyboardMargin(v),
+                        initial: 12),
+                    '自由平移': RdSettingValue(() => controlPad.freePan,
+                        (v) => controlPad.setFreePan(v),
+                        initial: 'keyboard'),
+                    '双指移动和缩放': RdSettingValue(
+                        () => settings.canvasGesturesEnabled,
+                        (v) => settings.setCanvasGesturesEnabled(v),
+                        initial: true),
+                    '指针边缘内缩': RdSettingValue(() => pointerFollow.insetDp,
+                        (v) => pointerFollow.setInsetDp(v),
+                        initial: kDefaultPointerFollowInset),
+                  },
+                  if (widget.section == null || widget.section == '鼠标与触控') ...{
+                    '滚动手势': RdSettingValue(() => settings.scrollFingerCount,
+                        (v) => settings.setScrollFingers(v),
+                        initial: 2),
+                    '反向滚动': RdSettingValue(() => settings.scrollInverted,
+                        (v) => settings.setScrollInverted(v),
+                        initial: false),
+                    '滚动方向': RdSettingValue(() => settings.scrollAxis,
+                        (v) => settings.setScrollAxis(v),
+                        initial: ScrollAxis.vertical),
+                    '滚动灵敏度': RdSettingValue(() => settings.scrollSensitivity,
+                        (v) => settings.setScrollSensitivity(v),
+                        initial: 1.0),
+                    '单指轻触': RdSettingValue(() => settings.tapAction,
+                        (v) => settings.setTapAction(v),
+                        initial: GestureTapAction.left),
+                    '长按': RdSettingValue(() => settings.longPressAction,
+                        (v) => settings.setLongPressAction(v),
+                        initial: GestureLongPressAction.right),
+                  },
+                  if (widget.section == null || widget.section == '进阶手势') ...{
+                    '起始距离': RdSettingValue(() => settings.scrollStartDistance,
+                        (v) => settings.setScrollStartDistance(v),
+                        initial: 2.0),
+                    '缩放容差': RdSettingValue(() => settings.scrollTolerance,
+                        (v) => settings.setScrollTolerance(v),
+                        initial: .2),
+                    '惯性滚动': RdSettingValue(() => settings.velocityScrollEnabled,
+                        (v) => settings.setVelocityScrollEnabled(v),
+                        initial: true),
+                  }
+                },
+                sources: [controlPad, settings, pointerFollow],
+                onRestored: () => setState(() {}))
+        ],
         title: Text(widget.section ?? translateGesture('ReDesk customization')),
       ),
       body: RdSettingsList(

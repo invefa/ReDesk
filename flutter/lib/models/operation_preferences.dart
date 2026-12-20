@@ -21,7 +21,9 @@ class OperationPreferences {
     reload();
   }
 
+  int revision = 0;
   void reload() {
+    revision++;
     ControlPadSettings.instance.reloadPreferences();
     TouchGestureSettings.instance.load();
     PointerFollowSettings.instance.load();

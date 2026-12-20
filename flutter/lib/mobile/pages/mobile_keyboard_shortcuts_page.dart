@@ -1,3 +1,5 @@
+import '../ui/effects.dart';
+import 'dart:convert';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
 import '../../models/control_pad_settings.dart';
@@ -104,7 +106,20 @@ Future<void> showKeyboardInputSettings(BuildContext context) async {
       context,
       MaterialPageRoute(
           builder: (ctx) => Scaffold(
-              appBar: AppBar(title: const Text('键盘与输入')),
+              appBar: AppBar(title: const Text('键盘与输入'), actions: [
+                RdRecovery('键盘与输入', {
+                  '默认键盘': RdSettingValue(
+                      () => pad.keyboardMode, (v) => pad.setKeyboardMode(v),
+                      initial: 'both'),
+                  '扩展键盘布局': RdSettingValue(() => jsonEncode(pad.layouts),
+                      (v) => pad.saveLayouts(jsonDecode(v)),
+                      hasDefault: false),
+                  '面板边框': RdSettingValue.effect('keyboard')
+                }, sources: [
+                  pad,
+                  rdEffects
+                ])
+              ]),
               body: ListenableBuilder(
                   listenable: pad,
                   builder: (_, __) => ListView(children: [

@@ -16,6 +16,7 @@ class RdEffects extends ChangeNotifier {
     }
   }
 
+  Object? option(String key) => _options[key];
   bool enabled(String key) => _options[key] != false;
   String get level =>
       const ['lite', 'normal', 'full'].contains(_options['level'])
