@@ -462,11 +462,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       enabled: currentDir.path != "/",
                       child: Row(
                         children: [
-                          Icon(
-                              currentOptions.showHidden
-                                  ? Icons.check_box_outlined
-                                  : Icons.check_box_outline_blank,
-                              color: Theme.of(context).iconTheme.color),
+                          RdCheckbox(value: currentOptions.showHidden),
                           SizedBox(width: 5),
                           Text(translate("Show Hidden Files"))
                         ],
@@ -801,7 +797,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                 trailing: entries[index].isDrive
                     ? null
                     : showCheckBox
-                        ? Checkbox(
+                        ? RdCheckbox(
                             value: selected,
                             onChanged: (v) {
                               if (v == null) return;

@@ -442,7 +442,7 @@ animate(140, 1)''',
                                                 Wrap(spacing: 6, children: [
                                                   for (final event
                                                       in controlEvents.entries)
-                                                    FilterChip(
+                                                    RdMultiSelect(
                                                         label:
                                                             Text(event.value),
                                                         selected:

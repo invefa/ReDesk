@@ -1229,17 +1229,11 @@ Future<void> _layoutEditor(
                                               : panel.axis == 'horizontal'
                                                   ? 17
                                                   : 85);
-                                      return Wrap(spacing: 6, children: [
-                                        for (final i in [4, 0, 6, 2])
-                                          FilterChip(
-                                              label: Text(compass[i]),
-                                              selected: (mask & (1 << i)) != 0,
-                                              onSelected: (_) {
-                                                final next = mask ^ (1 << i);
-                                                if (next != 0)
-                                                  property('barMask', next);
-                                              })
-                                      ]);
+                                      return RdDirectionPicker(
+                                          mask: mask,
+                                          diagonal: false,
+                                          onChanged: (v) =>
+                                              property('barMask', v));
                                     })
                                   ],
                                   slider('按键间距', 0, 16, panel.gap,
@@ -1294,26 +1288,10 @@ Future<void> _layoutEditor(
                                           onChanged: (v) => property(
                                               'heading', v ? -1 : 225)),
                                       if ((style['heading'] ?? -1) == -1)
-                                        Wrap(spacing: 6, children: [
-                                          for (var i = 0; i < 8; i++)
-                                            FilterChip(
-                                                label: Text(compass[i]),
-                                                selected: ((style['directions']
-                                                                as int? ??
-                                                            255) &
-                                                        (1 << i)) !=
-                                                    0,
-                                                onSelected: (_) {
-                                                  final mask =
-                                                      (style['directions']
-                                                                  as int? ??
-                                                              255) ^
-                                                          (1 << i);
-                                                  if (mask != 0)
-                                                    property(
-                                                        'directions', mask);
-                                                })
-                                        ])
+                                        RdDirectionPicker(
+                                            mask: style['directions'] ?? 255,
+                                            onChanged: (v) =>
+                                                property('directions', v))
                                       else
                                         slider('中心朝向', 0, 359, style['heading'],
                                             (v) => property('heading', v),
@@ -1333,7 +1311,7 @@ Future<void> _layoutEditor(
                                             270,
                                             360
                                           ])
-                                            ChoiceChip(
+                                            RdMultiSelect(
                                                 label: Text(
                                                     angle.toString() + '°'),
                                                 selected: (style['arc'] ??
@@ -2080,7 +2058,7 @@ Future<void> showBatchControls(
                       [
                         Wrap(spacing: 6, children: [
                           for (final item in names.entries)
-                            FilterChip(
+                            RdMultiSelect(
                                 label: Text(item.value),
                                 selected: ids.contains(item.key),
                                 onSelected: (v) => refresh(() {

@@ -339,7 +339,7 @@ Future<String?> _chooseAction(BuildContext context,
                                                     'Shift',
                                                     'Win'
                                                   ])
-                                                    FilterChip(
+                                                    RdMultiSelect(
                                                         label: Text(key),
                                                         selected: modifiers
                                                             .contains(key),
@@ -377,8 +377,7 @@ Future<String?> _chooseAction(BuildContext context,
                               if (onAdd != null && inset == 0) ...[
                                 const SizedBox(height: 4),
                                 Row(children: [
-                                  FilterChip(
-                                      side: BorderSide.none,
+                                  RdMultiSelect(
                                       label: const Text('连续添加',
                                           style: TextStyle(
                                               fontSize: 13,

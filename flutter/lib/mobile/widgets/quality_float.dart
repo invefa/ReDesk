@@ -125,7 +125,7 @@ mixin class MonitorOptions {
                                 [
                                   Wrap(spacing: 8, children: [
                                     for (int i = 0; i < labels.length; i++)
-                                      FilterChip(
+                                      RdMultiSelect(
                                           label: Text(labels[i]),
                                           selected: mask & (1 << i) != 0,
                                           onSelected: (v) {

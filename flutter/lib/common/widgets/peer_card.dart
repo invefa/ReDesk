@@ -1,4 +1,4 @@
-import '../../mobile/widgets/rd_ui.dart' show rdSheet, RdStyle, RdSection;
+import '../../mobile/widgets/rd_ui.dart' show rdSheet, RdStyle, RdSection, RdCheckbox;
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/gestures.dart';
@@ -513,7 +513,7 @@ class _PeerCardState extends State<_PeerCard>
     if (peerTabModel.multiSelectionMode) {
       final checkbox = Padding(
         padding: const EdgeInsets.all(12),
-        child: selected
+        child: isMobile ? RdCheckbox(value: selected) : selected
             ? Icon(
                 Icons.check_box,
                 color: MyTheme.accent,
@@ -549,7 +549,7 @@ class _PeerCardState extends State<_PeerCard>
     final PeerTabModel peerTabModel = Provider.of(context);
     final selected = peerTabModel.isPeerSelected(peer.id);
     if (peerTabModel.multiSelectionMode) {
-      final icon = selected
+      final icon = isMobile ? RdCheckbox(value: selected) : selected
           ? Icon(
               Icons.check_box,
               color: MyTheme.accent,
