@@ -422,6 +422,13 @@ void main() {
     await tester.pumpAndSettle();
     final option = find.byKey(const ValueKey('browse-card-1'));
     expect(option, findsOneWidget);
+    final frame = tester.getRect(preview);
+    for (var i = 0; i < 4; i++) {
+      final tile = tester.getRect(find.byKey(ValueKey('browse-card-$i')));
+      expect(frame.contains(tile.topLeft), isTrue);
+      expect(frame.contains(tile.bottomRight), isTrue);
+      expect(tile.contains(startPoint), isFalse);
+    }
     await hold.moveTo(tester.getCenter(option));
     await tester.pump();
     await hold.up();

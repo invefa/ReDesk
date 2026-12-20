@@ -2281,11 +2281,16 @@ class _ControlDeckState extends State<_ControlDeck>
     final padding = MediaQuery.viewPaddingOf(context);
     final ime = MediaQuery.viewInsetsOf(context);
     final inset = widget.side / 2 + 3;
-    return Rect.fromLTRB(
+    final screen = Rect.fromLTRB(
         math.max(padding.left, ime.left) + inset,
         math.max(padding.top, ime.top) + inset,
         box.size.width - math.max(padding.right, ime.right) - inset,
         box.size.height - math.max(padding.bottom, ime.bottom) - inset);
+    final pad = context.findAncestorStateOfType<_FloatingControlPadState>();
+    if (pad == null || pad.widget.ffi != null) return screen;
+    final preview = pad.context.findRenderObject() as RenderBox;
+    final origin = box.globalToLocal(preview.localToGlobal(Offset.zero));
+    return screen.intersect((origin & preview.size).deflate(inset));
   }
 
   bool closing = false;
