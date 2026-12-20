@@ -241,6 +241,7 @@ class ControlLayout {
   void addEditingStack() {
     final group = ControlPanel(nextId, '编辑快捷键',
         axis: 'stack',
+        style: {'stackEffect': 'shift'},
         foldable: false,
         keys: [],
         landscape: const Offset(.12, .5));

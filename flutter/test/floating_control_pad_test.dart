@@ -434,9 +434,9 @@ void main() {
     await hold.up();
     await tester.pumpAndSettle();
     expect(icon(Icons.paste), findsOneWidget);
-    await tester.drag(icon(Icons.paste), const Offset(80, 0));
+    await tester.drag(icon(Icons.paste), const Offset(40, 0));
     await tester.pumpAndSettle();
-    await tester.drag(icon(Icons.copy), const Offset(-80, 0));
+    await tester.drag(icon(Icons.copy), const Offset(-40, 0));
     await tester.pumpAndSettle();
     expect(icon(Icons.paste), findsOneWidget);
     await tester.tap(icon(Icons.paste));
@@ -486,6 +486,53 @@ void main() {
         style: const {'directions': 1, 'arc': 90})!;
     expect(fixed.center.dx, lessThan(area.right));
     expect(fixed.points.every((p) => p.dx > fixed.center.dx), isTrue);
+  });
+
+  testWidgets('rolling cards retrace their path and commit multiple steps',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final layout = ControlLayout()..addEditingStack();
+    layout.panels.single.portrait = const Offset(.5, .5);
+    layout.panels.single.landscape = const Offset(.5, .5);
+    await settings.saveLayout(layout);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(
+                children: [FloatingControlPad.preview(settings: settings)]))));
+    await tester.pumpAndSettle();
+    final origin = tester.getCenter(find.byIcon(Icons.copy));
+    final drag = await tester.startGesture(origin);
+    final pitch = settings.buttonSize + 5.0;
+    Future<void> move(double steps) async {
+      await drag.moveTo(origin - Offset(pitch * steps, 0));
+      await tester.pump();
+    }
+
+    await move(1);
+    await tester.pumpAndSettle();
+    final left = find.byIcon(Icons.copy);
+    final extended = tester.getCenter(left);
+    await move(1.35);
+    final tucked = tester.getCenter(left);
+    expect(tucked.dx, greaterThan(extended.dx + pitch / 2));
+    expect(tucked.dy, greaterThan(extended.dy));
+    final layer = find.byKey(const ValueKey('rolling-card-0'));
+    expect(
+        tester
+            .widget<Opacity>(find
+                .descendant(of: layer, matching: find.byType(Opacity))
+                .first)
+            .opacity,
+        1);
+    await move(1.7);
+    expect(left, findsNothing);
+    await move(1.35);
+    expect(tester.getCenter(left), tucked);
+    await move(2);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cut), findsOneWidget);
+    expect(find.byIcon(Icons.paste), findsNothing);
   });
 
   testWidgets('shift spreads from the stack and retracts on cancellation',

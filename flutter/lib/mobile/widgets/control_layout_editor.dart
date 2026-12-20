@@ -786,6 +786,10 @@ Future<void> _layoutEditor(
                                     },
                                     (v) => change((p) {
                                           p.axis = v;
+                                          if (v == 'stack') {
+                                            p.style.putIfAbsent(
+                                                'stackEffect', () => 'shift');
+                                          }
                                           if (movementConflict(v, p.style) !=
                                               null) p.style.remove('movable');
                                           p.style.remove('barMask');
@@ -796,7 +800,7 @@ Future<void> _layoutEditor(
                                       style['stackEffect'] ?? 'draw',
                                       const {
                                         'draw': '抽叠',
-                                        'shift': '平移',
+                                        'shift': '循环抽叠',
                                         'flip': '翻转',
                                         'fade': '淡切'
                                       },

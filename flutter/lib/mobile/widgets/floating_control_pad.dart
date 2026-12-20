@@ -2388,9 +2388,9 @@ class _ControlDeckState extends State<_ControlDeck>
     final next = at(step);
     destination = step == 0 ? null : next;
     if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
-      final duration = rdEffects.time(150);
+      final duration = rdEffects.time(210);
       motion.animateTo(destination == null ? 0 : step.toDouble(),
-          duration: duration, curve: Curves.easeOutCubic);
+          duration: rdEffects.time(125), curve: Curves.easeOutCubic);
       reveal
           .animateBack(0, duration: duration, curve: Curves.easeInOut)
           .then((_) {
@@ -2651,7 +2651,7 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   Widget card(int i, double depth,
-      {bool content = false, bool highlighted = false}) {
+      {bool content = false, bool highlighted = false, double lift = 0}) {
     final key = widget.cards[i];
     final amount =
         (style['stackGap'] ?? 3).toDouble() * depth * widget.side / 44;
@@ -2665,17 +2665,19 @@ class _ControlDeckState extends State<_ControlDeck>
     final factor =
         math.pow((style['stackScale'] ?? 94) / 100, depth).toDouble();
     return Transform.translate(
-        offset: corner * amount,
+        offset: corner * amount * (1 - lift),
         child: Transform.scale(
             scale: factor,
             child: Opacity(
-                opacity: (1 - depth * .23) *
+                opacity: (1 - depth * .23 * (1 - lift)) *
                     (key.style['opacity'] ?? style['opacity'] ?? 100) /
                     100,
                 child: DecoratedBox(
                     decoration: BoxDecoration(
                         color: Color.alphaBlend(
-                            highlighted ? Colors.white12 : Colors.transparent,
+                            highlighted
+                                ? Colors.white12
+                                : Colors.black.withOpacity(.1 * depth * lift),
                             Color(key.style['color'] ??
                                 style['color'] ??
                                 _padColor.value)),
@@ -2688,36 +2690,55 @@ class _ControlDeckState extends State<_ControlDeck>
                         : const SizedBox.expand()))));
   }
 
+  Widget rollingFrame() {
+    final progress = motion.value;
+    final center = progress.round();
+    final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
+    final normal = vertical ? const Offset(1, 0) : const Offset(0, 1);
+    final layers = <Widget>[];
+    final used = <int>{};
+    final closing = reveal.status == AnimationStatus.reverse;
+    final expansion = Curves.easeOutCubic.transform(reveal.value);
+    final direction = progress < center ? -1 : 1;
+    // The two front cards track the finger. The outer slot travels behind
+    // them and changes identity only when tucked beneath the center.
+    for (final step in [center, center + direction, center - direction]) {
+      final id = at(step);
+      if (id == null || !used.add(id)) continue;
+      final distance = step - progress;
+      final radius = distance.abs();
+      final back = ((radius - 1) * 2).clamp(0.0, 1.0);
+      final tuck = Curves.easeInOut.transform(back);
+      final slot = radius <= 1 ? distance : distance.sign * (1 - tuck);
+      final delay = closing && step < center ? .12 : 0.0;
+      final spread = Curves.easeOutCubic
+          .transform(((reveal.value - delay) / (1 - delay)).clamp(0.0, 1.0));
+      final rest = step == center
+          ? 0.0
+          : step > center
+              ? 1.0
+              : 2.0;
+      final depth =
+          rest * (1 - spread) + (math.min(radius, 1.0) + tuck) * spread;
+      final bend =
+          widget.side * (.035 * radius + .14 * math.sin(back * math.pi));
+      layers.insert(
+          0,
+          Transform.translate(
+              key: ValueKey('rolling-card-$id'),
+              offset: shiftOrigin * expansion +
+                  (axis * (slot * pitch * sign) + normal * bend) * spread,
+              child: card(id, depth, content: true, lift: spread)));
+    }
+    return IgnorePointer(
+        child: Stack(
+            clipBehavior: Clip.none, fit: StackFit.expand, children: layers));
+  }
+
   Widget frame(BuildContext ctx, Widget? child) {
     if (browser != null) return const SizedBox.expand();
     if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
-      final progress = motion.value;
-      final center = progress.round();
-      final t = Curves.easeOutCubic.transform(reveal.value);
-      final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
-      final layers = <Widget>[];
-      final used = <int>{};
-      for (final step in [center, center + 1, center - 1]) {
-        final id = at(step);
-        if (id == null || !used.add(id)) continue;
-        final distance = step - progress;
-        final depth = (step == center
-                ? 0
-                : step > center
-                    ? 1
-                    : 2) *
-            (1 - t);
-        final fade = ((1.5 - distance.abs()) * 2).clamp(0.0, 1.0);
-        layers.insert(
-            0,
-            Transform.translate(
-                offset: (shiftOrigin + axis * (distance * pitch * sign)) * t,
-                child: Opacity(
-                    opacity: fade, child: card(id, depth, content: true))));
-      }
-      return IgnorePointer(
-          child: Stack(
-              clipBehavior: Clip.none, fit: StackFit.expand, children: layers));
+      return rollingFrame();
     }
     final raw = motion.value;
     final phase = returningCard ? returning.value : 0.0;
