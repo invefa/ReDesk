@@ -28,6 +28,7 @@ import '../../models/control_pad_settings.dart';
 import '../../models/model.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 part 'keyboard_editor.dart';
 part 'control_program_editor.dart';
 part 'control_share_sheet.dart';

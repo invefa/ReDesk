@@ -826,7 +826,8 @@ Future<void> _layoutEditor(
                               if (panel == null)
                                 RdSection('位置', [
                                   if (ids.isNotEmpty)
-                                    RdTile(Icons.dashboard_customize_outlined,
+                                    RdTile(
+                                        Icons.dashboard_customize_outlined,
                                         '自动排列',
                                         () => showAutoArrange(ctx, pad)),
                                   RdTile(Icons.align_horizontal_center, '对齐与吸附',
@@ -2220,6 +2221,33 @@ Future<void> showAutoArrange(
   final wheel = pad.layout.keys.where((k) => k.command == 'wheel').firstOrNull;
   if (!pad.layout.hasCustomOrder && wheel != null && ids.remove(wheel.id))
     ids.insert(ids.length ~/ 2, wheel.id);
+  bool fits(String arrangement) {
+    final horizontal = arrangement == 'top' || arrangement == 'bottom';
+    final span = horizontal ? size.width : size.height;
+    final crossSpan = horizontal ? size.height : size.width;
+    final margins = ids
+        .map((id) => pad.layout.panel(id) == null ? 10.0 : 4.0)
+        .fold<double>(0, (a, b) => a > b ? a : b);
+    for (final id in ids) {
+      final rect = bounds[id]!;
+      if ((horizontal ? rect.height : rect.width) > crossSpan - 2 * margins)
+        return false;
+    }
+    final parts = arrangement == 'split' ? 2 : 1;
+    for (var part = 0; part < parts; part++) {
+      final list = arrangement == 'split'
+          ? ids.where((id) => ids.indexOf(id) % 2 == part).toList()
+          : ids;
+      final total = list.fold<double>(
+              0,
+              (sum, id) =>
+                  sum + (horizontal ? bounds[id]!.width : bounds[id]!.height)) +
+          gap * (list.length > 1 ? list.length - 1 : 0);
+      if (total > span - 2 * margins) return false;
+    }
+    return ids.isNotEmpty;
+  }
+
   final ok = await rdSheet<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -2231,8 +2259,14 @@ Future<void> showAutoArrange(
                     ListTile(
                         title: const Text('自动排列'),
                         trailing: TextButton(
-                            onPressed: () => Navigator.pop(ctx, true),
+                            onPressed: fits(mode)
+                                ? () => Navigator.pop(ctx, true)
+                                : null,
                             child: const Text('应用'))),
+                    if (!fits(mode))
+                      const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Text('当前组件无法按此方式完整排入屏幕，请调整组件尺寸或选择其他排列方式。')),
                     for (final item in const {
                       'right': '右侧单列',
                       'left': '左侧单列',

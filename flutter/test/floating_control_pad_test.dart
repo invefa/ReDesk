@@ -1525,6 +1525,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('automatic arrangement disables layouts that cannot fit',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    await pad.saveLayout(ControlLayout(keys: [
+      ControlKey(0, 'left', style: {'widthPct': 300, 'heightPct': 300}),
+      ControlKey(1, 'right', style: {'widthPct': 300, 'heightPct': 300})
+    ]));
+    await pad.setLocked(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: _Ffi(), settings: pad),
+      Builder(
+          builder: (context) => TextButton(
+              onPressed: () => showSessionControls(context, null),
+              child: const Text('open')))
+    ]))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    pad.editBounds.addAll({
+      0: const Rect.fromLTWH(0, 0, 120, 500),
+      1: const Rect.fromLTWH(120, 0, 120, 500)
+    });
+    await tester.tap(find.text('组件'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自动排列'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('无法按此方式完整排入屏幕'), findsOneWidget);
+    final apply =
+        tester.widget<TextButton>(find.widgetWithText(TextButton, '应用').last);
+    expect(apply.onPressed, isNull);
+    expect(pad.layout.key(0).portrait, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('pad size persists and reflows hits on rotation', (tester) async {
     final store = _Store();
     final settings = ControlPadSettings()
