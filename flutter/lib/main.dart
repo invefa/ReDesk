@@ -1,3 +1,4 @@
+import 'mobile/ui/ui_failures.dart';
 import 'package:flutter/foundation.dart' show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'models/operation_preferences.dart';
@@ -205,6 +206,11 @@ void runMainApp(bool startService) async {
 
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
+  if (isMobile) {
+    const key = 'redesk-ui-failures';
+    UiFailures.install(bind.mainGetLocalOption(key: key),
+        (value) => bind.mainSetLocalOption(key: key, value: value));
+  }
   if (isAndroid && !isOptionFixed(kOptionVideoSaveDirectory) &&
       bind.mainGetLocalOption(key: kOptionVideoSaveDirectory).isEmpty) {
     final previous = bind.mainVideoSaveDirectory(root: false);

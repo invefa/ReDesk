@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/control_pad_settings.dart';
 import '../ui/input.dart';
 import '../ui/menu.dart';
-import '../ui/effects.dart';
+import '../ui/ui_failures.dart';
 import 'floating_control_pad.dart';
 import 'quality_float.dart';
 import 'rd_ui.dart';
@@ -78,10 +78,20 @@ class _GalleryState extends State<RdPreview> {
                                         checked: large),
                                     if (detail != null)
                                       RdMenu.option(ctx, 'mode', '切换深浅色'),
+                                    if (detail == null)
+                                      RdMenu.option(ctx, 'errors', '界面异常记录'),
                                     if (widget.canHide && detail == null)
                                       RdMenu.option(ctx, 'hide', '隐藏关于页入口')
                                   ],
                               onSelected: (v) {
+                                if (v == 'errors') {
+                                  Navigator.push(
+                                      ctx,
+                                      MaterialPageRoute(
+                                          builder: (_) =>
+                                              const UiFailurePage()));
+                                  return;
+                                }
                                 if (v == 'hide') {
                                   Navigator.pop(ctx, true);
                                   return;
