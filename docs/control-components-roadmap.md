@@ -35,12 +35,12 @@ This roadmap tracks ongoing control component work. Feature increments are commi
 - 85dfaf3cd verifies edge-position automatic arrangement preserves component spacing.
 - 684cdb4a5 verifies landscape automatic arrangement preserves portrait positions.
 
-The visual direction references HyperOS 2 through restrained hierarchy, spacing, text contrast and touch feedback. ReDesk should retain its Rd controls, theme colors and information architecture instead of reproducing system screens.
+The mobile interface uses shared ReDesk controls, theme colors, spacing and touch feedback.
 
 ## Mobile refinement pass, 2026-12-20
 
 1. Movement participates in gesture binding. The default supports immediate drag, hold to move and editor-only positioning. Explicit bindings take precedence. Tests cover conflicting actions, interrupted holds and incremental panel movement.
-2. Device references included HyperOS 2 Settings, Display, Sound, Accessibility, App info and Calculator. Typical settings rows measured about 55 dp with 12 dp outer and 16 dp inner spacing.
+2. Settings use distinct spacing for groups and individual rows.
 3. Shared mobile styles cover surfaces, text, spacing, switch geometry, selection feedback and transitions.
 4. Devices, local device and settings use the shared hierarchy. Search filters visible entries by name and keywords and offers shortcuts to gesture settings, component defaults and presets.
 5. Component editing clarifies action selection, movement conflicts and preset management.
@@ -50,7 +50,7 @@ The visual direction references HyperOS 2 through restrained hierarchy, spacing,
 
 ## Validation
 
-The full Flutter suite with the native Lua host enabled passed 367 tests with 3 conditional skips. The ARM64 release build used SDK 36 and NDK 28.2.13676358. It was installed in place on a Redmi K80 Ultra running HyperOS 2. Checks across development builds included a saved Windows LAN session, portrait arrangement, edit/undo/cancel, landscape rotation, keyboard show/hide, preset round-trip and injected multi-touch. Automated tests cover additional joystick, stack and Lua interactions.
+The full Flutter suite with the native Lua host enabled passed 367 tests with 3 conditional skips. The ARM64 release build used SDK 36 and NDK 28.2.13676358. The upgrade was tested on a physical device. Checks across development builds included a saved Windows LAN session, portrait arrangement, edit/undo/cancel, landscape rotation, keyboard show/hide, preset round-trip and injected multi-touch. Automated tests cover additional joystick, stack and Lua interactions.
 
 The final on-device pass verified that returning from a search result kept the keyboard dismissed. In a Windows LAN session, the monitor moved clear of the pan exit and returned after panning. Pinch zoom in both directions, landscape keyboard show/hide, return to portrait and double-back exit were repeated on this build.
 
