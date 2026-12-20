@@ -310,6 +310,60 @@ void main() {
     expect(pad.layout.copy().key(0).style['program']['lua'],
         contains('action(1)'));
   }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+  testWidgets('Lua editor saves the order changed by the move control',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 820);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()
+      ..layout = ControlLayout(keys: [
+        ControlKey(0, 'Enter', style: {
+          'program': {
+            'lua': 'action(1) action(2)',
+            'events': ['tap'],
+            'steps': [
+              {'command': 'left', 'event': 'tap', 'delay': 0},
+              {'command': 'right', 'event': 'tap', 'delay': 0}
+            ]
+          }
+        })
+      ]);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => editControlKey(ctx, pad, 0),
+                    child: const Text('edit'))))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('edit');
+    await tap('自定义行为');
+    final title = find.text('1  左键');
+    final firstTile =
+        find.ancestor(of: title, matching: find.byType(ExpansionTile));
+    await tester.ensureVisible(title);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    final moveDown =
+        find.descendant(of: firstTile, matching: find.byTooltip('下移'));
+    expect(moveDown, findsOneWidget);
+    await tester.ensureVisible(moveDown);
+    await tester.tap(moveDown);
+    await tester.pumpAndSettle();
+    await tap('完成');
+    final save = find.text('保存').last;
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final steps = pad.layout.key(0).style['program']['steps'] as List;
+    expect(steps.map((step) => step['command']), ['right', 'left']);
+    final frame =
+        ControlFrame.evaluate(pad.layout.key(0).style['program'], 'tap', 0);
+    expect(frame.actions.map((i) => steps[i]['command']), ['right', 'left']);
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
   test('native Lua bounds and drawing', () {
     ControlFrame run(String lua) =>
         ControlFrame.evaluate({'steps': steps, 'lua': lua}, 'tap', 0);
