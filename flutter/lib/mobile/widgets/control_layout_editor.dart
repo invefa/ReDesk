@@ -333,6 +333,12 @@ Future<void> _layoutEditor(
                                               draft.layout.panels.add(
                                                   ControlPanel(id, item.$2,
                                                       axis: item.$1,
+                                                      style: item.$1 == 'stack'
+                                                          ? {
+                                                              'stackEffect':
+                                                                  'shift'
+                                                            }
+                                                          : {},
                                                       foldable: !{
                                                         'stack',
                                                         'segments'
@@ -487,14 +493,13 @@ Future<void> _layoutEditor(
                     'cross' || 'grid' || 'vertical' => 196.0,
                     _ => 88.0
                   };
-                  return RdPreviewFrame(
-                      child: SizedBox(
-                          height: height,
-                          child: Stack(children: [
-                            FloatingControlPad.preview(
-                                settings: model,
-                                onEdit: (id) => editControlKey(ctx, pad, id))
-                          ])));
+                  return _ControlPreview(
+                      height: height,
+                      child: Stack(children: [
+                        FloatingControlPad.preview(
+                            settings: model,
+                            onEdit: (id) => editControlKey(ctx, pad, id))
+                      ]));
                 }
 
                 return SizedBox(
@@ -603,11 +608,6 @@ Future<void> _layoutEditor(
                                         icon: const Icon(Icons.add),
                                         onPressed: catalog)),
                               RdSection(panel == null ? '' : '成员', [
-                                if (panel != null && keys.isNotEmpty)
-                                  Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Builder(
-                                          builder: (_) => previewGroup(panel))),
                                 if (ids.isNotEmpty)
                                   ReorderableListView.builder(
                                       shrinkWrap: true,
@@ -940,6 +940,31 @@ Future<void> _layoutEditor(
                                             onChanged: (v) =>
                                                 property('drawTilt', v))
                                       ]),
+                                  if (style['stackEffect'] == 'shift') ...[
+                                    slider(
+                                        '选中放大',
+                                        0,
+                                        20,
+                                        style['stackZoom'] ?? 8,
+                                        (v) => property('stackZoom', v),
+                                        unit: '%'),
+                                    slider(
+                                        '档位吸附',
+                                        0,
+                                        60,
+                                        style['stackSnap'] ?? 20,
+                                        (v) => property('stackSnap', v),
+                                        unit: '%'),
+                                    for (final item in const {
+                                      'stackIndicator': '中心指示条',
+                                      'stackHighlight': '选中边框'
+                                    }.entries)
+                                      RdSwitchTile(
+                                          title: Text(item.value),
+                                          value: style[item.key] != false,
+                                          onChanged: (v) =>
+                                              property(item.key, v)),
+                                  ],
                                   for (final field in const [
                                     ('stackDepth', '可见层数', 1, 3, 3, ''),
                                     ('stackGap', '层间偏移', 0, 8, 3, ' dp'),
@@ -1018,8 +1043,6 @@ Future<void> _layoutEditor(
                                       const ['fan', 'ring']
                                           .contains(style['browseShape']) &&
                                       style['stackBrowse'] != 'off')) ...[
-                                if (panel.axis != 'stack')
-                                  Builder(builder: (_) => previewGroup(panel)),
                                 RdSection('展开范围', [
                                   if (panel.axis != 'stack')
                                     RdSwitchTile(
@@ -1238,6 +1261,7 @@ Future<void> _layoutEditor(
                                     value: style['size'] == null,
                                     onChanged: (v) => property(
                                         'size', v ? null : pad.buttonSize)),
+                                _ShapeFields(style: style, write: property),
                                 slider(
                                     '按键大小',
                                     32,
@@ -1297,6 +1321,8 @@ Future<void> _layoutEditor(
                                     () => change((p) => p.style.removeWhere(
                                         (k, _) => const {
                                               'size',
+                                              'shape',
+                                              'cornerRadius',
                                               'opacity',
                                               'border',
                                               'color',
@@ -1304,7 +1330,16 @@ Future<void> _layoutEditor(
                                               'movable'
                                             }.contains(k))))
                               ])
-                          ]))
+                          ])),
+                      if (panel != null &&
+                          keys.isNotEmpty &&
+                          MediaQuery.viewInsetsOf(ctx).bottom == 0)
+                        SafeArea(
+                            top: false,
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: previewGroup(panel)))
                     ]));
               })));
 }
@@ -2091,4 +2126,120 @@ Future<void> showAutoArrange(
     }
   }
   await pad.arrange(wide, positions);
+}
+
+class _ControlPreview extends StatefulWidget {
+  const _ControlPreview({required this.height, required this.child});
+  final double height;
+  final Widget child;
+  @override
+  State<_ControlPreview> createState() => _ControlPreviewState();
+}
+
+class _ControlPreviewState extends State<_ControlPreview> {
+  bool collapsed = false;
+  double? height;
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight =
+        (MediaQuery.sizeOf(context).height * .32).clamp(64.0, 320.0);
+    final current = (height ?? widget.height).clamp(60.0, maxHeight);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      const Divider(height: 1),
+      GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragUpdate: (d) => setState(() {
+                height = (current - d.delta.dy).clamp(60.0, maxHeight);
+                collapsed = false;
+              }),
+          onTap: () => setState(() => collapsed = !collapsed),
+          child: SizedBox(
+              height: 34,
+              child: Row(children: [
+                Text('预览', style: Theme.of(context).textTheme.labelMedium),
+                const Spacer(),
+                IconButton(
+                    tooltip: '全屏预览',
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.fullscreen, size: 19),
+                    onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => Dialog.fullscreen(
+                                child: SafeArea(
+                                    child: Column(children: [
+                              Align(
+                                  alignment: Alignment.centerRight,
+                                  child: CloseButton(
+                                      onPressed: () => Navigator.pop(ctx))),
+                              Expanded(
+                                  child: SizedBox.expand(child: widget.child))
+                            ]))))),
+                Icon(collapsed ? Icons.expand_less : Icons.expand_more,
+                    size: 18)
+              ]))),
+      if (!collapsed)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: RdPreviewFrame(
+                child: SizedBox(
+                    width: double.infinity,
+                    height: current,
+                    child: widget.child)))
+    ]);
+  }
+}
+
+class _ShapeFields extends StatelessWidget {
+  const _ShapeFields(
+      {required this.style,
+      required this.write,
+      this.resize = false,
+      this.wheel = false});
+  final Map<String, dynamic> style;
+  final void Function(String, dynamic) write;
+  final bool resize, wheel;
+  @override
+  Widget build(BuildContext context) {
+    final shape = style['shape'] ?? 'auto';
+    Widget slider(String key, String title, int min, int max, int fallback,
+            String unit) =>
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: RdSlider(
+                stacked: true,
+                title: title,
+                unit: unit,
+                min: min.toDouble(),
+                max: max.toDouble(),
+                value: (style[key] ?? fallback).toDouble(),
+                onChanged: (v) => write(key, v.round())));
+    return Column(children: [
+      ListTile(
+          title: const Text('形状'),
+          trailing: RdSelect(
+              value: shape,
+              options: {
+                for (final item in ControlGeometry.shapes.entries)
+                  if (!wheel || !['circle', 'square'].contains(item.key))
+                    item.key: item.value
+              },
+              onChanged: (v) => write('shape', v == 'auto' ? null : v))),
+      if (shape == 'round') slider('cornerRadius', '圆角', 0, 64, 10, 'dp'),
+      if (resize && !['circle', 'square'].contains(shape)) ...[
+        slider('widthPct', '相对宽度', 75, 300, 100, '%'),
+        slider('heightPct', '相对高度', 75, 300, 100, '%')
+      ],
+      if (wheel) ...[
+        RdSwitchTile(
+            title: const Text('横向滑动'),
+            value: style['horizontal'] == true,
+            onChanged: (v) => write('horizontal', v)),
+        RdSwitchTile(
+            title: const Text('两端按键'),
+            value: style['ends'] != false,
+            onChanged: (v) => write('ends', v)),
+        slider('length', '滑轨长度', 260, 500, 320, '%')
+      ]
+    ]);
+  }
 }

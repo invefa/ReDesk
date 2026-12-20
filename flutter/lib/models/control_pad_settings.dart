@@ -31,6 +31,8 @@ const layoutCommands = <String, String>{
 };
 
 String? movementConflict(String action, Map<String, dynamic> style) {
+  if (const ['hold', 'drag', 'secondDrag'].any(style.containsKey))
+    return '长按手势';
   if (action == 'wheel') return '拖动滚轮';
   if (const {'left', 'middle', 'right'}.contains(action)) return '长按保持';
   if (action.startsWith('scroll') ||
@@ -398,6 +400,27 @@ class ControlLayout {
         final values = item['style'] as Map<String, dynamic>;
         for (final e in values.entries) {
           final valid = switch (e.key) {
+            'startAction' ||
+            'endAction' ||
+            'negativeAction' ||
+            'positiveAction' ||
+            'doubleTap' ||
+            'hold' ||
+            'drag' ||
+            'secondDrag' ||
+            'release' =>
+              e.value is String &&
+                  (ControlPadSettings.validCommand(e.value) ||
+                      (layoutCommands.containsKey(e.value) &&
+                          e.value != 'wheel')),
+            'shape' =>
+              const ['circle', 'square', 'round', 'capsule'].contains(e.value),
+            'widthPct' ||
+            'heightPct' =>
+              e.value is int && e.value >= 75 && e.value <= 300,
+            'cornerRadius' => e.value is int && e.value >= 0 && e.value <= 64,
+            'length' => e.value is int && e.value >= 260 && e.value <= 500,
+            'horizontal' || 'ends' => e.value is bool,
             'stackEffect' =>
               const ['draw', 'shift', 'flip', 'fade'].contains(e.value),
             'stackCorner' =>
@@ -430,6 +453,10 @@ class ControlLayout {
                 'stair'
               ].contains(e.value),
             'stackAxis' => const ['x', 'y', 'both', 'any'].contains(e.value),
+            'stackZoom' => e.value is int && e.value >= 0 && e.value <= 20,
+            'stackSnap' => e.value is int && e.value >= 0 && e.value <= 60,
+            'stackIndicator' ||
+            'stackHighlight' ||
             'stackVertical' ||
             'stackReverse' ||
             'stackLoop' ||
@@ -850,6 +877,7 @@ class ControlPadSettings extends ChangeNotifier {
   }
 
   static bool validCommand(String value) =>
+      (value.startsWith('text:') && value.length > 5 && value.length <= 133) ||
       kPadCommands.contains(value) ||
       sessionActions.containsKey(value) ||
       padKeyCatalog.contains(

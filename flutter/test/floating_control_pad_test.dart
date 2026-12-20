@@ -68,6 +68,13 @@ class _Cursor extends Fake with ChangeNotifier implements CursorModel {
   @override
   Offset getCursorViewportPosition(double x, double y) =>
       const Offset(-100, -100);
+  final moves = <Offset>[];
+  @override
+  Future<void> updatePan(
+      Offset delta, Offset localPosition, bool touchMode) async {
+    moves.add(delta);
+  }
+
   final rects = <Rect>[];
 
   @override
@@ -514,7 +521,7 @@ void main() {
     final extended = tester.getCenter(left);
     await move(1.35);
     final tucked = tester.getCenter(left);
-    expect(tucked.dx, greaterThan(extended.dx + pitch / 2));
+    expect(tucked.dx, greaterThan(extended.dx + pitch * .15));
     expect(tucked.dy, greaterThan(extended.dy));
     final layer = find.byKey(const ValueKey('rolling-card-0'));
     expect(
@@ -524,8 +531,10 @@ void main() {
                 .first)
             .opacity,
         1);
+    expect(find.byKey(const ValueKey('deck-selection')), findsOneWidget);
     await move(1.7);
-    expect(left, findsNothing);
+    expect(tester.getCenter(left).dx, greaterThan(tucked.dx));
+    expect(find.byIcon(Icons.undo), findsOneWidget);
     await move(1.35);
     expect(tester.getCenter(left), tucked);
     await move(2);
@@ -533,6 +542,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.cut), findsOneWidget);
     expect(find.byIcon(Icons.paste), findsNothing);
+  });
+
+  testWidgets(
+      'custom control gestures release mouse holds and isolate the second finger',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    final layout = ControlLayout(keys: [
+      ControlKey(1, 'Ctrl+C', style: {
+        'doubleTap': 'Ctrl+V',
+        'hold': 'left',
+        'secondDrag': 'left',
+        'release': 'Esc',
+        'shape': 'round',
+        'widthPct': 200,
+        'heightPct': 125
+      })
+    ]);
+    await settings.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final key = find.byKey(const ValueKey(1));
+    expect(tester.getSize(key), const Size(80, 50));
+    await tester.tap(key);
+    await tester.pump(const Duration(milliseconds: 70));
+    await tester.tap(key);
+    await tester.pumpAndSettle();
+    expect(ffi.input.keys, ['Ctrl+V']);
+    final press = await tester.startGesture(tester.getCenter(key));
+    await tester.pump(const Duration(milliseconds: 400));
+    final extra = await tester.startGesture(const Offset(200, 200));
+    await extra.moveBy(const Offset(12, 5));
+    await tester.pump();
+    expect((ffi.cursorModel as _Cursor).moves, [const Offset(12, 5)]);
+    await extra.up();
+    await press.cancel();
+    await tester.pumpAndSettle();
+    expect(ffi.input.mouseEvents,
+        [('down', MouseButtons.left), ('up', MouseButtons.left)]);
+    expect(ffi.input.keys, ['Ctrl+V']);
   });
 
   testWidgets('shift spreads from the stack and retracts on cancellation',
@@ -881,7 +934,9 @@ void main() {
       currentMode = mode;
       expect(find.text('绑定动作'), findsOneWidget);
       expect(find.text('显示边框'), findsOneWidget);
-      expect(find.byType(Slider), findsNWidgets(2));
+      expect(find.byType(Slider), findsNWidgets(4));
+      expect(find.text('相对宽度'), findsOneWidget);
+      expect(find.text('相对高度'), findsOneWidget);
     }
     await tester.enterText(find.byType(EditableText), '自定义');
     await tester.pumpAndSettle();

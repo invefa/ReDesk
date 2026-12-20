@@ -1,3 +1,4 @@
+import '../../models/control_geometry.dart';
 import 'fan_angle_editor.dart';
 import 'radial_layout.dart';
 import 'floating_control_pad.dart'
@@ -43,6 +44,7 @@ final _labels = {
 Future<String?> _chooseAction(BuildContext context,
     {required bool keyboard,
     bool grouped = false,
+    bool allowTargets = true,
     ValueChanged<String>? onAdd}) {
   bool continuous = false;
   int added = 0;
@@ -201,21 +203,22 @@ Future<String?> _chooseAction(BuildContext context,
                                                     label: Text(e.value),
                                                     onPressed: () =>
                                                         pick(e.key)),
-                                            for (final panel
-                                                in ControlPadSettings
-                                                    .instance.layout.panels)
-                                              for (final op in const {
-                                                'toggle': '切换',
-                                                'show': '展开',
-                                                'hide': '收起'
-                                              }.entries)
-                                                if (matches(
-                                                    op.value + panel.name))
-                                                  ActionChip(
-                                                      label: Text(op.value +
-                                                          panel.name),
-                                                      onPressed: () => pick(
-                                                          '${op.key}:${panel.id}'))
+                                            if (allowTargets)
+                                              for (final panel
+                                                  in ControlPadSettings
+                                                      .instance.layout.panels)
+                                                for (final op in const {
+                                                  'toggle': '切换',
+                                                  'show': '展开',
+                                                  'hide': '收起'
+                                                }.entries)
+                                                  if (matches(
+                                                      op.value + panel.name))
+                                                    ActionChip(
+                                                        label: Text(op.value +
+                                                            panel.name),
+                                                        onPressed: () => pick(
+                                                            '${op.key}:${panel.id}'))
                                           ]),
                                         if (keyboard &&
                                             (category == 0 || category == 3))
@@ -447,26 +450,44 @@ Future<void> editControlKey(
             final header = Row(children: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-              Expanded(
-                  child: Center(
-                      child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(children: [
-                            const Text('编辑控制组件', style: RdStyle.panelTitle),
-                            const SizedBox(width: 12),
-                            RdPreviewFrame(
-                                child: SizedBox(
-                                    height: getWheel() ? 64 : diameter,
-                                    child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: FloatingControlPad.preview(
-                                            settings: preview,
-                                            previewSlot: id))))
-                          ])))),
+              const Expanded(
+                  child:
+                      Center(child: Text('编辑控制组件', style: RdStyle.panelTitle))),
               FilledButton(
                   onPressed: valid ? () => Navigator.pop(ctx, true) : null,
                   child: const Text('保存'))
             ]);
+            Widget binding(String event, String title) {
+              final value = style[event];
+              return ListTile(
+                  title: Text(title),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                            value == null
+                                ? (getWheel() ? '默认滚动' : '未设置')
+                                : _controlLabel(next, value),
+                            overflow: TextOverflow.ellipsis)),
+                    if (value != null)
+                      IconButton(
+                          tooltip: '清除绑定',
+                          icon: const Icon(Icons.clear, size: 16),
+                          onPressed: () => refresh(() => style.remove(event)))
+                    else
+                      const Icon(Icons.chevron_right, size: 18)
+                  ]),
+                  onTap: () async {
+                    final picked = await _chooseAction(ctx,
+                        keyboard: false, grouped: true, allowTargets: false);
+                    if (ctx.mounted && picked != null)
+                      refresh(() {
+                        style[event] = picked;
+                        style.remove('movable');
+                      });
+                  });
+            }
+
             final fields = SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Column(
@@ -490,6 +511,41 @@ Future<void> editControlKey(
                                 command = selected;
                               });
                           }),
+                      if (!getWheel() && owner?.axis != 'stack')
+                        ExpansionTile(
+                            tilePadding:
+                                const EdgeInsets.symmetric(horizontal: 16),
+                            title: const Text('更多手势'),
+                            children: [
+                              for (final item in const {
+                                'doubleTap': '双击',
+                                'hold': '长按',
+                                'drag': '长按后拖动',
+                                'secondDrag': '长按后另一指拖动',
+                                'release': '长按松开'
+                              }.entries)
+                                binding(item.key, item.value),
+                              const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 6),
+                                  child: Text(
+                                      '长按绑定鼠标键时会保持按下，松手自动释放。拖动绑定鼠标键时会按住该键并移动指针。',
+                                      style: TextStyle(fontSize: 12)))
+                            ]),
+                      if (getWheel())
+                        for (final item in {
+                          if (style['ends'] != false) ...{
+                            'startAction':
+                                style['horizontal'] == true ? '左端按键' : '上端按键',
+                            'endAction':
+                                style['horizontal'] == true ? '右端按键' : '下端按键'
+                          },
+                          'negativeAction':
+                              style['horizontal'] == true ? '向左滑动' : '向上滑动',
+                          'positiveAction':
+                              style['horizontal'] == true ? '向右滑动' : '向下滑动'
+                        }.entries)
+                          binding(item.key, item.value),
                       if (!getWheel()) ...[
                         ListTile(
                             title: const Text('显示方式'),
@@ -553,6 +609,17 @@ Future<void> editControlKey(
                           style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
                               color:
                                   Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                      _ShapeFields(
+                          style: style,
+                          resize: owner == null && !getWheel(),
+                          wheel: getWheel(),
+                          write: (k, v) => refresh(() {
+                                if (v == null) {
+                                  style.remove(k);
+                                } else {
+                                  style[k] = v;
+                                }
+                              })),
                       for (final isSize in [true, false])
                         Row(children: [
                           Expanded(
@@ -679,7 +746,13 @@ Future<void> editControlKey(
                                     color: Theme.of(ctx).colorScheme.error))),
                       TextButton(
                           onPressed: () => refresh(() {
-                                style.remove('border');
+                                style.removeWhere((k, _) => const {
+                                      'shape',
+                                      'cornerRadius',
+                                      'widthPct',
+                                      'heightPct',
+                                      'border'
+                                    }.contains(k));
                                 style.remove('opacity');
                                 mode = 0;
                                 size = null;
@@ -699,7 +772,15 @@ Future<void> editControlKey(
                             : Column(children: [
                                 header,
                                 const Divider(height: 1),
-                                Expanded(child: fields)
+                                Expanded(child: fields),
+                                if (inset == 0 && space.maxHeight >= 240)
+                                  _ControlPreview(
+                                      height: getWheel() ? 132 : 82,
+                                      child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: FloatingControlPad.preview(
+                                              settings: preview,
+                                              previewSlot: id)))
                               ]))));
           }));
   if (result != true) return;

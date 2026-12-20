@@ -1,3 +1,4 @@
+import '../../models/control_geometry.dart';
 import 'radial_layout.dart';
 import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
 import 'package:flutter_hbb/models/session_actions.dart';
@@ -276,7 +277,33 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       });
   }
 
+  int? _gestureOwner, _extraPointer;
+  int? _gestureSlot;
+  final _pendingTaps = <int, Timer>{};
+  final _holds = <int, Timer>{};
+  final _origins = <int, Offset>{};
+  final _dragDistance = <int, double>{};
+  final _dragButtons = <int, MouseButtons>{};
+  static const _mouseButtons = {
+    'left': MouseButtons.left,
+    'right': MouseButtons.right,
+    'middle': MouseButtons.wheel
+  };
+
   void _releaseAll() {
+    for (final timer in [..._pendingTaps.values, ..._holds.values]) {
+      timer.cancel();
+    }
+    for (final pointer in _dragButtons.keys.toList()) {
+      _endMotion(pointer);
+    }
+    _pendingTaps.clear();
+    _holds.clear();
+    _origins.clear();
+    _dragDistance.clear();
+    _gestureOwner = null;
+    _gestureSlot = null;
+    _extraPointer = null;
     if (_selectingGroup != null) {
       _visibility[_selectingGroup!] = _wasExpanded;
       _selectingGroup = null;
@@ -324,7 +351,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _timers.remove(pointer)?.cancel();
     _pressed.remove(pointer);
     _sustained.remove(pointer);
-    if (!_held.containsValue(button))
+    if (!_held.containsValue(button) && !_dragButtons.containsValue(button))
       unawaited(_input.releasePadButton(button));
     padMouseHeld[_input] = _held.isNotEmpty;
     if (mounted) setState(() {});
@@ -389,11 +416,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     });
   }
 
-  double _width(int slot) => _settings.diameter(slot);
+  Size _size(int slot) => ControlGeometry(_settings.styleFor(slot))
+      .size(_settings.diameter(slot), wheel: _isWheel(slot));
+  double _width(int slot) => _size(slot).width;
+  double _height(int slot) => _size(slot).height;
   double _factor(int slot) =>
-      _width(slot) / ControlPadSettings.defaultButtonSize;
-  double _height(int slot) =>
-      _isWheel(slot) ? 128 * _factor(slot) : _width(slot);
+      _size(slot).shortestSide / ControlPadSettings.defaultButtonSize;
   Size? _viewport;
   List<Rect> _blockedRects = const [];
   bool _dragLocked = false;
@@ -902,6 +930,18 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   child: const IgnorePointer(
                       child: Icon(Icons.lock_rounded,
                           size: 13, color: Colors.white70))),
+        if (_gestureSlot != null &&
+            _settings.styleFor(_gestureSlot!)['secondDrag'] != null)
+          Positioned.fill(
+              child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) => _extraPointer ??= e.pointer,
+                  onPointerMove: (e) {
+                    if (_gestureSlot != null)
+                      _bindMove(e, _gestureSlot!, context, extra: true);
+                  },
+                  onPointerUp: (e) => _endMotion(e.pointer),
+                  onPointerCancel: (e) => _endMotion(e.pointer))),
         Positioned.fill(
             child: IgnorePointer(
                 child: _feedback(
@@ -931,7 +971,34 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     };
     final isDeck = _drag.isNotEmpty &&
         _settings.layout.panel(_drag.keys.first)?.axis == 'stack';
-    final style = {..._dragStyle, 'deckRects': shapeRects, 'isDeck': isDeck};
+    final moving = _moving ?? _drag.keys.firstOrNull;
+    double radiusFor(int id, Rect rect) {
+      final group = _settings.layout.panel(id);
+      return ControlGeometry(group?.style ?? _settings.styleFor(id))
+          .radius(rect.size,
+              fallback: group == null
+                  ? null
+                  : group.axis == 'stack'
+                      ? 11
+                      : rect.width == rect.height
+                          ? rect.width / 2
+                          : 13);
+    }
+
+    final style = {
+      ..._dragStyle,
+      'deckRects': shapeRects,
+      'isDeck': isDeck,
+      if (moving != null && landing != null)
+        'activeRadius': radiusFor(moving, landing),
+      'radii': <Rect, double>{
+        for (final entry in _groupRects.entries)
+          entry.value: radiusFor(entry.key, entry.value),
+        for (final entry in _positions.entries)
+          entry.value & _size(entry.key):
+              radiusFor(entry.key, entry.value & _size(entry.key)),
+      }
+    };
     final mode = style['dragOutline'] ?? (edit ? 'always' : 'contact');
     final requested = _requested;
     final primary = Theme.of(context).colorScheme.primary;
@@ -1310,7 +1377,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       widget.onEdit?.call(key.id);
       return;
     }
-    final action = _actionFor(key.command, ctx, key.id);
+    _dispatch(key.command, ctx, key.id);
+  }
+
+  void _dispatch(String command, BuildContext ctx, int slot) {
+    if (widget.ffi == null || !mounted || !_settings.locked) return;
+    final action = _actionFor(command, ctx, slot);
     final scroll = action.scrollDirection;
     if (scroll == null) {
       action.onTap?.call();
@@ -1465,7 +1537,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                     _settings.defaultMovable)));
     final color = Color(style['color'] ?? _padColor.value)
         .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
-    final radius = BorderRadius.circular(expanded ? 13 : side);
+    final radius = BorderRadius.circular(ControlGeometry(style)
+        .radius(rect.size, fallback: expanded ? 13 : side));
     final looseDeck = deck != null && expanded && !panel.foldable;
     Widget body = Material(
         color: looseDeck ? Colors.transparent : color,
@@ -1666,8 +1739,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   void _driveWheel(PointerMoveEvent e) {
     if (e.pointer != _wheelPointer) return;
-    final travel = ((e.position.dy - _wheelStart) / _factor(_wheelSlot!))
-        .clamp(-40.0, 40.0);
+    final slot = _wheelSlot!;
+    final style = _settings.styleFor(slot);
+    final horizontal = style['horizontal'] == true;
+    final pos = horizontal ? e.position.dx : e.position.dy;
+    final travel = ((pos - _wheelStart) / _factor(slot)).clamp(-40.0, 40.0);
     if (travel.sign != _wheelOffset.value?.sign) _wheelPending = 0;
     _wheelOffset.value = travel;
     if (travel.abs() <= 3) {
@@ -1683,7 +1759,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       last = now;
       final offset = _wheelOffset.value!;
       final fraction = (offset.abs() - 3) / 37;
-      final precise = widget.ffi!.ffiModel.isPeerWindows;
+      final binding = style[offset < 0 ? 'negativeAction' : 'positiveAction'];
+      final precise = binding == null && widget.ffi!.ffiModel.isPeerWindows;
       _wheelPending -= offset.sign *
           (0.6 + 24.4 * fraction * fraction) *
           seconds *
@@ -1691,7 +1768,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final steps = _wheelPending.truncate();
       _wheelPending -= steps;
       if (steps == 0) return;
-      if (precise) {
+      if (binding != null) {
+        _dispatch(binding, context, slot);
+      } else if (horizontal) {
+        if (precise) {
+          _input.scrollTrackpadDelta(0, x: -steps);
+        } else {
+          _input.scroll(0, x: -steps);
+        }
+      } else if (precise) {
         _input.scrollTrackpadDelta(steps);
       } else {
         _input.scroll(steps);
@@ -1716,7 +1801,17 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         builder: (_, offset, grip) {
           final active = _wheelSlot == slot;
           return Transform.translate(
-            offset: Offset(0, active ? (offset ?? 0) * 0.48 * factor : 0),
+            offset: Offset(
+                0,
+                active
+                    ? (offset ?? 0) /
+                        40 *
+                        math.max(
+                            0.0,
+                            _size(slot).longestSide / 2 -
+                                (_settings.flag(slot, 'ends', true) ? 45 : 16) *
+                                    factor)
+                    : 0),
             child: Container(
               width: 16 * factor,
               height: 30 * factor,
@@ -1733,50 +1828,168 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _wheel(int slot) {
+    final style = _settings.styleFor(slot);
+    final horizontal = style['horizontal'] == true;
+    final factor = _factor(slot);
+    final ends = style['ends'] != false;
+    final size = _size(slot);
+    Widget end(bool first) {
+      final command = style[first ? 'startAction' : 'endAction'] ??
+          (horizontal
+              ? (first ? 'scrollLeft' : 'scrollRight')
+              : (first ? 'scrollUp' : 'scrollDown'));
+      final icon = _actionFor(command, context, slot).icon;
+      return _repeatButton(
+          slot,
+          SizedBox(
+              height: 30 * factor,
+              width: size.shortestSide,
+              child: RotatedBox(
+                  quarterTurns: horizontal ? 1 : 0,
+                  child: Icon(icon, color: Colors.white, size: 28 * factor))),
+          () => _dispatch(command, context, slot));
+    }
+
     return Semantics(
         label: 'Scroll',
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) {
-            if (_wheelPointer != null ||
-                e.localPosition.dy < 30 * _factor(slot) ||
-                e.localPosition.dy > 98 * _factor(slot)) return;
-            _wheelSlot = slot;
-            _wheelPointer = e.pointer;
-            _wheelStart = e.position.dy;
-            _wheelOffset.value = 0;
-          },
-          onPointerMove: _driveWheel,
-          onPointerUp: _resetWheel,
-          onPointerCancel: _resetWheel,
-          child: Container(
-            width: _width(slot),
-            height: _height(slot),
+        child: Container(
+            width: size.width,
+            height: size.height,
             decoration: BoxDecoration(
-                color: _padColor,
-                borderRadius: BorderRadius.circular(_width(slot) / 2),
+                color: Color(style['color'] ?? _padColor.value),
+                borderRadius:
+                    BorderRadius.circular(ControlGeometry(style).radius(size)),
                 border: Border.all(
                     color:
                         _settings.flag(slot, 'border', rdEffects.frame('pad'))
                             ? Colors.white24
                             : Colors.transparent)),
-            child: Column(children: [
-              for (final direction in [1, -1]) ...[
-                if (direction == -1)
-                  Expanded(child: Center(child: _wheelThumb(slot))),
-                _repeatButton(
-                    slot,
-                    Icon(
-                        direction == 1
-                            ? Icons.keyboard_arrow_up
-                            : Icons.keyboard_arrow_down,
-                        color: Colors.white,
-                        size: 28 * _factor(slot)),
-                    () => _input.scroll(direction)),
-              ]
-            ]),
-          ),
-        ));
+            child: RotatedBox(
+                quarterTurns: horizontal ? -1 : 0,
+                child: Column(children: [
+                  if (ends) end(true),
+                  Expanded(
+                      child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: (e) {
+                            if (_wheelPointer != null || widget.ffi == null)
+                              return;
+                            _wheelSlot = slot;
+                            _wheelPointer = e.pointer;
+                            _wheelStart =
+                                horizontal ? e.position.dx : e.position.dy;
+                            _wheelOffset.value = 0;
+                          },
+                          onPointerMove: _driveWheel,
+                          onPointerUp: _resetWheel,
+                          onPointerCancel: _resetWheel,
+                          child: Center(child: _wheelThumb(slot)))),
+                  if (ends) end(false),
+                ]))));
+  }
+
+  void _bindStart(PointerDownEvent event, int slot, BuildContext ctx,
+      Map<String, dynamic> style) {
+    if (_gestureOwner != null || !_settings.locked) return;
+    final pointer = event.pointer;
+    _origins[pointer] = event.position;
+    if (!const ['hold', 'drag', 'secondDrag', 'release'].any(style.containsKey))
+      return;
+    _holds[pointer] = Timer(_settings.holdDelay, () {
+      if (!mounted ||
+          !ctx.mounted ||
+          _gestureOwner != null ||
+          !_origins.containsKey(pointer)) return;
+      _pendingTaps.remove(slot)?.cancel();
+      _gestureOwner = pointer;
+      _gestureSlot = slot;
+      final command = style['hold'];
+      final button = _mouseButtons[command];
+      if (button != null) {
+        _down(pointer, button, slot);
+      } else if (command != null) {
+        _dispatch(command, ctx, slot);
+      }
+      if (mounted)
+        setState(() {
+          _pressed[pointer] = slot;
+          _sustained.add(pointer);
+        });
+    });
+  }
+
+  void _bindMove(PointerMoveEvent event, int slot, BuildContext ctx,
+      {bool extra = false}) {
+    final pointer = event.pointer;
+    if (extra ? pointer != _extraPointer : pointer != _gestureOwner) {
+      final start = _origins[pointer];
+      if (start != null && (start - event.position).distance > 12) {
+        _origins.remove(pointer);
+        _holds.remove(pointer)?.cancel();
+      }
+      return;
+    }
+    final command = _settings.styleFor(slot)[extra ? 'secondDrag' : 'drag'];
+    if (command == null) return;
+    final button = _mouseButtons[command];
+    if (button != null) {
+      if (!_held.containsValue(button) && !_dragButtons.containsValue(button))
+        unawaited(_input.sendMouse('down', button));
+      _dragButtons[pointer] = button;
+      padMouseHeld[_input] = true;
+      widget.ffi!.cursorModel.updatePan(event.delta, event.position, false);
+    } else {
+      final amount = (_dragDistance[pointer] ?? 0) + event.delta.distance;
+      if (amount >= 20) _dispatch(command, ctx, slot);
+      _dragDistance[pointer] = amount % 20;
+    }
+  }
+
+  void _endMotion(int pointer) {
+    _dragDistance.remove(pointer);
+    final button = _dragButtons.remove(pointer);
+    if (button != null &&
+        !_held.containsValue(button) &&
+        !_dragButtons.containsValue(button))
+      unawaited(_input.releasePadButton(button));
+    padMouseHeld[_input] = _held.isNotEmpty || _dragButtons.isNotEmpty;
+    if (pointer == _extraPointer) _extraPointer = null;
+  }
+
+  void _bindEnd(PointerEvent event, int slot, BuildContext ctx,
+      Map<String, dynamic> style, String command) {
+    final pointer = event.pointer;
+    _holds.remove(pointer)?.cancel();
+    if (_origins.remove(pointer) == null) return;
+    if (_gestureOwner == pointer) {
+      _endMotion(pointer);
+      if (_extraPointer != null) _endMotion(_extraPointer!);
+      _up(pointer);
+      setState(() {
+        _gestureOwner = null;
+        _gestureSlot = null;
+        _pressed.remove(pointer);
+        _sustained.remove(pointer);
+      });
+      if (event is PointerUpEvent && style['release'] != null)
+        _dispatch(style['release'], ctx, slot);
+      return;
+    }
+    if (event is! PointerUpEvent || _gestureOwner != null) return;
+    if (style['doubleTap'] == null) {
+      _dispatch(command, ctx, slot);
+      return;
+    }
+    final pending = _pendingTaps.remove(slot);
+    if (pending != null) {
+      pending.cancel();
+      _dispatch(style['doubleTap'], ctx, slot);
+      return;
+    }
+    _pendingTaps[slot] = Timer(const Duration(milliseconds: 240), () {
+      _pendingTaps.remove(slot);
+      if (mounted && ctx.mounted) _dispatch(command, ctx, slot);
+    });
   }
 
   Widget _buildButton(int slot, BuildContext ctx, {bool grouped = false}) {
@@ -1791,7 +2004,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final label = style['label'];
     final content = Container(
       width: _width(slot),
-      height: _width(slot),
+      height: _height(slot),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: sustained
@@ -1801,7 +2014,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                 : grouped
                     ? Colors.transparent
                     : Color(style['color'] ?? _padColor.value),
-        shape: BoxShape.circle,
+        borderRadius:
+            BorderRadius.circular(ControlGeometry(style).radius(_size(slot))),
         border: Border.all(
           color: grouped
               ? _settings.layout.key(slot).style['border'] == true
@@ -1855,7 +2069,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       'right': MouseButtons.right,
       'middle': MouseButtons.wheel
     }[command];
-    if (mouse != null) {
+    if (const ['doubleTap', 'hold', 'drag', 'secondDrag', 'release']
+        .any(style.containsKey)) {
+      child = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _bindStart(e, slot, ctx, style),
+          onPointerMove: (e) => _bindMove(e, slot, ctx),
+          onPointerUp: (e) => _bindEnd(e, slot, ctx, style, command),
+          onPointerCancel: (e) => _bindEnd(e, slot, ctx, style, command),
+          child: content);
+    } else if (mouse != null) {
       child = Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _down(e.pointer, mouse, slot),
@@ -1994,7 +2217,8 @@ class ControlLanding extends StatelessWidget {
             tint.withOpacity((style['landingAlpha'] ?? 55) / 100),
             (style['landingWidth'] ?? 1.5).toDouble(),
             style['dashed'] != false,
-            style['isDeck'] == true));
+            style['isDeck'] == true,
+            style['activeRadius']));
   }
 }
 
@@ -2005,7 +2229,9 @@ RRect _contour(Rect box) => RRect.fromRectAndRadius(
 
 class _LandingPainter extends CustomPainter {
   final bool deck;
-  _LandingPainter(this.rect, this.color, this.width, this.dashed, this.deck);
+  final double? radius;
+  _LandingPainter(
+      this.rect, this.color, this.width, this.dashed, this.deck, this.radius);
   final Rect rect;
   final Color color;
   final double width;
@@ -2016,10 +2242,13 @@ class _LandingPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = width;
-    final shape = deck
+    final shape = radius != null
         ? RRect.fromRectAndRadius(
-            rect.deflate(3 - width / 2), const Radius.circular(11))
-        : _contour(rect.inflate(width / 2));
+            rect.inflate(width / 2 - (deck ? 3 : 0)), Radius.circular(radius!))
+        : deck
+            ? RRect.fromRectAndRadius(
+                rect.deflate(3 - width / 2), const Radius.circular(11))
+            : _contour(rect.inflate(width / 2));
     if (!dashed) {
       canvas.drawRRect(shape, pen);
       return;
@@ -2035,7 +2264,9 @@ class _LandingPainter extends CustomPainter {
       old.rect != rect ||
       old.color != color ||
       old.width != width ||
-      old.dashed != dashed;
+      old.dashed != dashed ||
+      old.radius != radius ||
+      old.deck != deck;
 }
 
 class ControlOutlinePainter extends CustomPainter {
@@ -2061,11 +2292,15 @@ class ControlOutlinePainter extends CustomPainter {
       final deck = style['deckRects']?.contains(rect) == true ||
           (style['isDeck'] == true && (rect == requested || rect == landing));
       final box = rect.deflate(width / 2 + (deck ? 3 : 0));
-      final radius = Radius.circular(deck
-          ? 11
-          : rect.longestSide - rect.shortestSide < 2
-              ? rect.shortestSide / 2
-              : 12);
+      final custom = (rect == requested || rect == landing)
+          ? style['activeRadius']
+          : style['radii']?[rect];
+      final radius = Radius.circular(custom ??
+          (deck
+              ? 11
+              : rect.longestSide - rect.shortestSide < 2
+                  ? rect.shortestSide / 2
+                  : 12));
       contours[box] = RRect.fromRectAndRadius(box, radius);
       canvas.save();
       if (direction != Offset.zero &&
@@ -2351,14 +2586,19 @@ class _ControlDeckState extends State<_ControlDeck>
     super.dispose();
   }
 
+  int tickStep = 0;
+  int lastTick = 0;
+
   void select(int i) {
     if (i == index) return;
     widget.onSelected(i);
     setState(() => index = i);
-    if (style['stackTick'] == true) unawaited(HapticFeedback.selectionClick());
+    if (!rolling && style['stackTick'] == true)
+      unawaited(HapticFeedback.selectionClick());
   }
 
   void startDrag() {
+    tickStep = 0;
     shiftOrigin = Offset.zero;
     if (browser != null) dismiss();
     final partial = reveal.value;
@@ -2446,7 +2686,18 @@ class _ControlDeckState extends State<_ControlDeck>
       var steps = travel / pitch;
       if (style['stackLoop'] == false)
         steps = steps.clamp(-index.toDouble(), (count - 1 - index).toDouble());
-      motion.value = steps;
+      final nearest = steps.round();
+      if (nearest != tickStep) {
+        tickStep = nearest;
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (style['stackTick'] == true && now - lastTick >= 55) {
+          lastTick = now;
+          unawaited(HapticFeedback.selectionClick());
+        }
+      }
+      final snap = (style['stackSnap'] ?? 20) / 100;
+      motion.value =
+          steps + (nearest - steps) * snap * (1 - (steps - nearest).abs() * 2);
       return;
     }
     if (anyDirection) travel = accumulated.distance;
@@ -2650,24 +2901,29 @@ class _ControlDeckState extends State<_ControlDeck>
     });
   }
 
+  Offset get deckCorner => switch (style['stackCorner']) {
+        'tr' => const Offset(1, -1),
+        'tl' => const Offset(-1, -1),
+        'br' => const Offset(1, 1),
+        'bl' => const Offset(-1, 1),
+        _ => widget.corner
+      };
+
   Widget card(int i, double depth,
-      {bool content = false, bool highlighted = false, double lift = 0}) {
+      {bool content = false,
+      bool highlighted = false,
+      double lift = 0,
+      double emphasis = 0,
+      Color? accent}) {
     final key = widget.cards[i];
     final amount =
         (style['stackGap'] ?? 3).toDouble() * depth * widget.side / 44;
-    final corner = switch (style['stackCorner']) {
-      'tr' => const Offset(1, -1),
-      'tl' => const Offset(-1, -1),
-      'br' => const Offset(1, 1),
-      'bl' => const Offset(-1, 1),
-      _ => widget.corner
-    };
     final factor =
         math.pow((style['stackScale'] ?? 94) / 100, depth).toDouble();
     return Transform.translate(
-        offset: corner * amount * (1 - lift),
+        offset: deckCorner * amount * (1 - lift),
         child: Transform.scale(
-            scale: factor,
+            scale: factor * (1 + emphasis * (style['stackZoom'] ?? 8) / 100),
             child: Opacity(
                 opacity: (1 - depth * .23 * (1 - lift)) *
                     (key.style['opacity'] ?? style['opacity'] ?? 100) /
@@ -2681,10 +2937,20 @@ class _ControlDeckState extends State<_ControlDeck>
                             Color(key.style['color'] ??
                                 style['color'] ??
                                 _padColor.value)),
-                        borderRadius: BorderRadius.circular(11),
-                        border: (style['border'] ?? rdEffects.frame('pad'))
-                            ? Border.all(color: Colors.white24)
-                            : null),
+                        borderRadius: BorderRadius.circular(
+                            ControlGeometry(style).radius(
+                                Size.square(widget.side),
+                                fallback: 11)),
+                        border: accent != null &&
+                                emphasis > 0 &&
+                                style['stackHighlight'] != false
+                            ? Border.all(
+                                color: Color.lerp(
+                                    Colors.white24, accent, emphasis)!,
+                                width: 1 + emphasis)
+                            : (style['border'] ?? rdEffects.frame('pad'))
+                                ? Border.all(color: Colors.white24)
+                                : null),
                     child: content
                         ? Center(child: widget.face(key))
                         : const SizedBox.expand()))));
@@ -2699,17 +2965,34 @@ class _ControlDeckState extends State<_ControlDeck>
     final used = <int>{};
     final closing = reveal.status == AnimationStatus.reverse;
     final expansion = Curves.easeOutCubic.transform(reveal.value);
-    final direction = progress < center ? -1 : 1;
-    // The two front cards track the finger. The outer slot travels behind
-    // them and changes identity only when tucked beneath the center.
-    for (final step in [center, center + direction, center - direction]) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final phase = progress - progress.floor();
+    final origin = shiftOrigin * expansion;
+    final spacing = (style['stackGap'] ?? 3) * widget.side / 44;
+    final limit = (style['stackDepth'] as int? ?? 3) - 1;
+    final depthCount = math.min(math.max(0, count - 3), limit);
+    final front = progress < center ? -1 : 1;
+    // The rear face is shared in a three-card loop. Larger decks draw
+    // outgoing and incoming members separately through the entire step.
+    for (final step in [
+      center,
+      center + front,
+      center - front,
+      center + front * 2
+    ]) {
       final id = at(step);
       if (id == null || !used.add(id)) continue;
       final distance = step - progress;
       final radius = distance.abs();
-      final back = ((radius - 1) * 2).clamp(0.0, 1.0);
-      final tuck = Curves.easeInOut.transform(back);
-      final slot = radius <= 1 ? distance : distance.sign * (1 - tuck);
+      final rear = (radius - 1).clamp(0.0, 1.0);
+      final under = Curves.easeInOut.transform(rear);
+      final singleRear =
+          count == 3 && style['stackLoop'] != false && radius > 1;
+      final slot = singleRear
+          ? Curves.easeInOut.transform(phase) * 2 - 1
+          : radius <= 1
+              ? distance
+              : distance.sign * (1 - under);
       final delay = closing && step < center ? .12 : 0.0;
       final spread = Curves.easeOutCubic
           .transform(((reveal.value - delay) / (1 - delay)).clamp(0.0, 1.0));
@@ -2718,17 +3001,48 @@ class _ControlDeckState extends State<_ControlDeck>
           : step > center
               ? 1.0
               : 2.0;
+      final sink = singleRear ? math.sin(phase * math.pi) : under;
       final depth =
-          rest * (1 - spread) + (math.min(radius, 1.0) + tuck) * spread;
+          rest * (1 - spread) + (math.min(radius, 1.0) + sink) * spread;
       final bend =
-          widget.side * (.035 * radius + .14 * math.sin(back * math.pi));
+          widget.side * .20 * math.sin((singleRear ? phase : rear) * math.pi);
+      final emphasis = step == center ? spread * (1 - radius * .6) : 0.0;
+      final offset = axis * (slot * pitch * sign) +
+          normal * bend +
+          deckCorner * (sink * spacing * (depthCount > 0 ? 1.6 : 0));
       layers.insert(
           0,
           Transform.translate(
               key: ValueKey('rolling-card-$id'),
-              offset: shiftOrigin * expansion +
-                  (axis * (slot * pitch * sign) + normal * bend) * spread,
-              child: card(id, depth, content: true, lift: spread)));
+              offset: origin + offset * spread,
+              child: card(id, depth,
+                  content: true,
+                  lift: spread,
+                  emphasis: emphasis,
+                  accent: accent)));
+    }
+    // The fourth member is already drawn as the moving back face.
+    for (var i = 2; i <= depthCount; i++) {
+      final member = at(center + 1 + i) ?? at(center - 1 - i);
+      if (member == null) continue;
+      layers.insert(
+          0,
+          Transform.translate(
+              key: ValueKey('deck-back-$i'),
+              offset: origin + deckCorner * (spacing * i * expansion),
+              child: card(member, i.toDouble())));
+    }
+    if (style['stackIndicator'] != false) {
+      layers.add(Transform.translate(
+          key: const ValueKey('deck-selection'),
+          offset: origin + normal * (widget.side * .5 + 5),
+          child: Center(
+              child: Container(
+                  width: vertical ? 3 : 14,
+                  height: vertical ? 14 : 3,
+                  decoration: BoxDecoration(
+                      color: accent.withOpacity(expansion),
+                      borderRadius: BorderRadius.circular(2))))));
     }
     return IgnorePointer(
         child: Stack(
