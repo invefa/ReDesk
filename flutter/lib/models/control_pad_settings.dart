@@ -478,6 +478,7 @@ class ControlLayout {
 
       Offset? point(dynamic v) {
         if (v == null) return null;
+        if (v is! List || v.length != 2) throw const FormatException();
         final p = Offset((v[0] as num).toDouble(), (v[1] as num).toDouble());
         if (!p.isFinite || p.dx < 0 || p.dx > 1 || p.dy < 0 || p.dy > 1)
           throw const FormatException();
@@ -587,15 +588,15 @@ class ControlLayout {
         return values;
       }
 
-      List<ControlKey> parseKeys(dynamic list) => [
-            for (final item in list as List)
+      List<ControlKey> parseKeys(List list) => [
+            for (final item in list.cast<Map>())
               ControlKey(id(item), item['command'],
                   style: style(item),
                   portrait: point(item['portrait']),
                   landscape: point(item['landscape']))
           ];
       final result = ControlLayout(keys: parseKeys(data['keys']));
-      for (final item in data['panels'] as List) {
+      for (final item in (data['panels'] as List).cast<Map>()) {
         final p = ControlPanel(id(item), item['name'],
             keys: parseKeys(item['keys']),
             axis: item['axis'],
@@ -1040,10 +1041,10 @@ class ControlPadSettings extends ChangeNotifier {
   Future<void> renamePreset(String name, String target,
       {required bool component, required bool copy}) {
     final items = Map.of(component ? _components : _presets);
-    if (target.trim().isEmpty ||
-        items.containsKey(target) ||
-        !items.containsKey(name)) throw const FormatException();
-    items[target] = items[name]!;
+    final key = target.trim();
+    if (key.isEmpty || items.containsKey(key) || !items.containsKey(name))
+      throw const FormatException();
+    items[key] = items[name]!;
     if (!copy) items.remove(name);
     if (component)
       return _apply(

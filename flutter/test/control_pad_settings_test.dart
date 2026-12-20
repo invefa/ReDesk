@@ -91,6 +91,25 @@ void main() {
     expect(LayoutPreset.mouse.create().keys.single.command, 'wheel');
   });
 
+  test('preset copies and renames check trimmed names before writing',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    await pad.storePreset('A', pad.layout);
+    await pad.saveComponent('A', pad.layout);
+    for (final component in [false, true]) {
+      await pad.renamePreset('A', ' B ', component: component, copy: true);
+      expect(
+          () => pad.renamePreset('A', ' B ', component: component, copy: false),
+          throwsFormatException);
+    }
+    pad.load();
+    expect(pad.layoutPresets, ['A', 'B']);
+    expect(pad.componentPresets, ['A', 'B']);
+  });
+
   test(
       'saved layouts survive reload and remain independent of edits and deletion',
       () async {

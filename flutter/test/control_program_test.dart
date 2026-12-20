@@ -4,6 +4,7 @@ import 'package:flutter_hbb/models/control_share.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/mobile/widgets/control_surface.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/models/control_program.dart';
@@ -29,6 +30,29 @@ void main() {
               .encode();
       expect(ControlShare.decode(source).encode(), source);
     }
+  });
+  test('import rejects unknown formats and malformed control positions', () {
+    final layout = ControlLayout(keys: [ControlKey(0, 'left')]);
+    final data =
+        jsonDecode(ControlShare('demo', layout, component: true).encode());
+    void reject() => expect(
+        () => ControlShare.decode(jsonEncode(data)), throwsFormatException);
+    data['format'] = 'ReDesk/2';
+    reject();
+    data['format'] = 'ReDesk/1';
+    for (final value in [
+      true,
+      [],
+      [0],
+      [0, 0, 1],
+      [0, 2]
+    ]) {
+      data['layout']['keys'][0]['portrait'] = value;
+      reject();
+    }
+    data['layout']['panels'] = [false];
+    data['layout']['keys'] = [];
+    reject();
   });
   test('a shared variable survives export, but its live value does not', () {
     final program = {
