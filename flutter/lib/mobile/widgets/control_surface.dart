@@ -10,9 +10,11 @@ class ControlSurface extends StatefulWidget {
       required this.program,
       required this.child,
       required this.delay,
+      this.variable,
       this.dispatch,
       this.trace});
   final Map program;
+  final ValueNotifier<double>? variable;
   final Widget child;
   final Duration delay;
   final ValueChanged<String>? dispatch, trace;
@@ -73,14 +75,18 @@ class _ControlSurfaceState extends State<ControlSurface>
     final size = context.size!;
     final steps = widget.program['steps'] as List;
     try {
-      final next = ControlFrame.evaluate(widget.program, event, frame.state,
+      final next = ControlFrame.evaluate(
+          widget.program, event, widget.variable?.value ?? frame.state,
           x: (point.dx / size.width).clamp(0.0, 1.0),
           y: (point.dy / size.height).clamp(0.0, 1.0));
       setState(() => frame = next);
-      widget.trace?.call('$event · state = ' +
-          next.state.toString() +
-          ' · ' +
-          next.actions.map((i) => steps[i]['command']).join(' → '));
+      widget.variable?.value = next.state;
+      if (widget.trace != null) {
+        final actions =
+            next.actions.map((i) => steps[i]['command']).join(' → ');
+        final state = 'state = ' + next.state.toString();
+        widget.trace!(actions.isEmpty ? state : '$actions · $state');
+      }
       if (next.actions.isEmpty || widget.dispatch == null) return;
       final run = ++generation;
       for (final index in next.actions) {

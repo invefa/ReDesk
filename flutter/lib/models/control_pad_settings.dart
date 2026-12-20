@@ -256,6 +256,39 @@ class ControlLayout {
     }
   }
 
+  void addClipboardPair() {
+    final used =
+        allKeys.map((key) => key.style['program']?['variable']).toSet();
+    var name = '剪贴板';
+    for (int n = 2; used.contains(name); n++) {
+      name = '剪贴板 $n';
+    }
+    final pair = ControlPanel(nextId, '复制与粘贴',
+        axis: 'horizontal', foldable: false, keys: []);
+    panels.add(pair);
+    pair.keys.add(ControlKey(nextId, 'Ctrl+C', style: {
+      'label': '切换',
+      'program': {
+        'variable': name,
+        'steps': [
+          {'event': 'tap', 'command': 'state:toggle', 'delay': 0}
+        ],
+        'indicator': {'value': 1, 'color': 0xff305885}
+      }
+    }));
+    pair.keys.add(ControlKey(nextId, 'Ctrl+C', style: {
+      'icon': '复制',
+      'program': {
+        'variable': name,
+        'steps': [
+          {'event': 'tap', 'command': 'Ctrl+C', 'delay': 0, 'when': 0},
+          {'event': 'tap', 'command': 'Ctrl+V', 'delay': 0, 'when': 1}
+        ],
+        'indicator': {'value': 1, 'icon': '粘贴', 'color': 0xff255743}
+      }
+    }));
+  }
+
   void addEditingStack() {
     final group = ControlPanel(nextId, '编辑快捷键',
         axis: 'stack',

@@ -26,6 +26,14 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
     ...((program['events'] as List?)?.cast<String>() ??
         (current?['lua'] == null ? ['tap'] : controlEvents.keys))
   };
+  final names = <String>{
+    for (final key in preview.layout.allKeys)
+      if (key.id != id && key.style['program']?['variable'] is String)
+        key.style['program']['variable'] as String
+  };
+  var variableName = program['variable'] as String? ?? '';
+  var nameRevision = 0;
+  final trial = ValueNotifier<double>(0);
   var revision = 0;
   var trace = '点击或拖动试用 · 仅记录动作';
   return rdSheet<Map>(
@@ -37,6 +45,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
             final lua = program.containsKey('lua');
             void change(VoidCallback edit) => update(() {
                   edit();
+                  trial.value = 0;
                   revision++;
                   trace = '点击或拖动试用 · 仅记录动作';
                 });
@@ -49,9 +58,17 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
               if (action == null || !ctx.mounted) return;
               change(() {
                 if (step == null) {
-                  steps.add({'event': 'tap', 'command': action, 'delay': 0});
+                  steps.add({
+                    'event': 'tap',
+                    'command': action,
+                    'delay': 0,
+                    if (action == 'state:set') 'set': 1
+                  });
                 } else {
                   step['command'] = action;
+                  if (action == 'state:set') step['set'] ??= 1;
+                  if (stateActions.containsKey(action)) step['delay'] = 0;
+                  if (action == 'state:toggle') step.remove('set');
                 }
               });
             }
@@ -73,6 +90,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
 
             Widget stepRow(int i) {
               final Map step = steps[i];
+              final local = stateActions.containsKey(step['command']);
               return ExpansionTile(
                   key: ObjectKey(step),
                   tilePadding: EdgeInsets.zero,
@@ -85,9 +103,9 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                   subtitle: Text((lua
                           ? '动作编号 ' + (i + 1).toString()
                           : controlEvents[step['event']]!) +
-                      ' · 延迟 ' +
-                      step['delay'].toString() +
-                      ' ms'),
+                      (local
+                          ? ' · 仅本地'
+                          : ' · 延迟 ' + step['delay'].toString() + ' ms')),
                   children: [
                     Row(children: [
                       TextButton(
@@ -115,31 +133,47 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                               options: controlEvents,
                               onChanged: (v) =>
                                   change(() => step['event'] = v))),
-                      for (final key in ['when', 'set'])
-                        ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(key == 'when' ? '执行条件' : '执行后状态'),
-                            trailing: RdSelect(
-                                value: step[key]?.toString() ?? '-',
-                                options: {
-                                  '-': key == 'when' ? '任意状态' : '保持原值',
-                                  for (int n = 0; n < 10; n++) '$n': '状态 $n'
-                                },
-                                onChanged: (v) =>
-                                    change(() => step[key] = int.tryParse(v))))
                     ],
-                    RdSlider(
-                        stacked: true,
-                        title: '执行前等待',
-                        min: 0,
-                        max: 5000,
-                        unit: 'ms',
-                        value: step['delay'].toDouble(),
-                        onChanged: (v) =>
-                            change(() => step['delay'] = v.round()))
+                    for (final key in [
+                      if (!lua) 'when',
+                      if (step['command'] == 'state:set' || !lua && !local)
+                        'set'
+                    ])
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(key == 'when' ? '执行条件' : '执行后状态'),
+                          trailing: RdSelect(
+                              value: step[key]?.toString() ?? '-',
+                              options: {
+                                if (key == 'when' || !local)
+                                  '-': key == 'when' ? '任意状态' : '保持原值',
+                                for (int n = 0; n < 10; n++) '$n': '状态 $n'
+                              },
+                              onChanged: (v) =>
+                                  change(() => step[key] = int.tryParse(v)))),
+                    if (!local)
+                      RdSlider(
+                          stacked: true,
+                          title: '执行前等待',
+                          min: 0,
+                          max: 5000,
+                          unit: 'ms',
+                          value: step['delay'].toDouble(),
+                          onChanged: (v) =>
+                              change(() => step['delay'] = v.round()))
                   ]);
             }
 
+            final Map? indicator = program['indicator'];
+            void setName(String name) => change(() {
+                  variableName = name;
+                  if (name.trim().isEmpty) {
+                    program.remove('variable');
+                    indicator?.remove('hide');
+                  } else {
+                    program['variable'] = name.trim();
+                  }
+                });
             final inset = MediaQuery.viewInsetsOf(ctx).bottom;
             return Padding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, inset),
@@ -164,6 +198,103 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                               ]),
                               Expanded(
                                   child: ListView(children: [
+                                ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  title: const Text('状态联动'),
+                                  subtitle: Text(program['variable'] == null
+                                      ? '仅此按键'
+                                      : '共享 · ' + program['variable']),
+                                  children: [
+                                    RdInput(
+                                        key: ValueKey(nameRevision),
+                                        initialValue: variableName,
+                                        hint: '共享变量名，留空则独立',
+                                        maxLength: 32,
+                                        onChanged: setName),
+                                    if (names.isNotEmpty)
+                                      Wrap(spacing: 6, children: [
+                                        for (final name in names)
+                                          ActionChip(
+                                              label: Text(name),
+                                              onPressed: () {
+                                                nameRevision++;
+                                                setName(name);
+                                              })
+                                      ]),
+                                    const Text(
+                                        '同名按键共享当前会话的状态，初始值为 0。可在更换动作时选择「切换状态 0 / 1」。'),
+                                    RdSwitchTile(
+                                        title: const Text('根据状态改变外观'),
+                                        value: indicator != null,
+                                        onChanged: (v) => change(() {
+                                              if (v) {
+                                                program['indicator'] = {
+                                                  'value': 1,
+                                                  'color': 0xff255743
+                                                };
+                                              } else {
+                                                program.remove('indicator');
+                                              }
+                                            })),
+                                    if (indicator != null) ...[
+                                      ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: const Text('生效状态'),
+                                          trailing: RdSelect(
+                                              value:
+                                                  indicator['value'].toString(),
+                                              options: {
+                                                for (int n = 0; n < 10; n++)
+                                                  '$n': '状态 $n'
+                                              },
+                                              onChanged: (v) => change(() =>
+                                                  indicator['value'] =
+                                                      int.parse(v)))),
+                                      ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: const Text('底色'),
+                                          trailing: RdSelect(
+                                              value: indicator['color']
+                                                      ?.toString() ??
+                                                  '',
+                                              options: {
+                                                '': '原样',
+                                                for (final e in const {
+                                                  0xff255743: '松绿',
+                                                  0xff305885: '蓝色',
+                                                  0xff95571c: '琥珀',
+                                                  0xff923f4a: '暗红'
+                                                }.entries)
+                                                  e.key.toString(): e.value
+                                              },
+                                              onChanged: (v) => change(() =>
+                                                  indicator['color'] =
+                                                      int.tryParse(v)))),
+                                      ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: const Text('图标'),
+                                          trailing: RdSelect(
+                                              value: indicator['icon'] ?? '',
+                                              icons: padIcons,
+                                              options: {
+                                                '': '原样',
+                                                for (final name
+                                                    in padIcons.keys)
+                                                  name: name
+                                              },
+                                              onChanged: (v) => change(() =>
+                                                  indicator['icon'] =
+                                                      v.isEmpty ? null : v))),
+                                      if (program['variable'] != null &&
+                                          preview.layout.owner(id) == null)
+                                        RdSwitchTile(
+                                            title: const Text('其他状态下隐藏'),
+                                            value: indicator['hide'] == true,
+                                            onChanged: (v) => change(
+                                                () => indicator['hide'] = v)),
+                                    ]
+                                  ],
+                                ),
                                 RdSwitchTile(
                                     title: const Text('使用 Lua 脚本'),
                                     value: lua,
@@ -234,13 +365,22 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                             child: ControlSurface(
                                                 key: ValueKey(revision),
                                                 program: program,
+                                                variable: trial,
                                                 delay: preview.holdDelay,
                                                 trace: (s) =>
                                                     update(() => trace = s),
-                                                child:
-                                                    FloatingControlPad.preview(
-                                                        settings: preview,
-                                                        previewSlot: id))))),
+                                                child: ValueListenableBuilder<
+                                                        double>(
+                                                    valueListenable: trial,
+                                                    builder: (_, value, __) =>
+                                                        FloatingControlPad.preview(
+                                                            settings: preview,
+                                                            previewSlot: id,
+                                                            previewIndicator:
+                                                                indicator?['value'] ==
+                                                                        value
+                                                                    ? indicator
+                                                                    : null)))))),
                                 Text(trace,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,

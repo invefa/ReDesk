@@ -204,6 +204,14 @@ Future<String?> _chooseAction(BuildContext context,
                                         if (!keyboard &&
                                             (category == 0 || category == 3))
                                           Wrap(spacing: 6, children: [
+                                            if (programOnly)
+                                              for (final action
+                                                  in stateActions.entries)
+                                                if (matches(action.value))
+                                                  ActionChip(
+                                                      label: Text(action.value),
+                                                      onPressed: () =>
+                                                          pick(action.key)),
                                             if (!programOnly)
                                               for (final e
                                                   in layoutCommands.entries)

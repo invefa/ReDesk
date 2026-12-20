@@ -2,7 +2,11 @@ part of 'session_controls.dart';
 
 String _controlLabel(ControlLayout layout, String command) {
   final id = ControlLayout.target(command);
-  if (id == null) return layoutCommands[command] ?? _labels[command] ?? command;
+  if (id == null)
+    return stateActions[command] ??
+        layoutCommands[command] ??
+        _labels[command] ??
+        command;
   final verb = const {
     'show': '展开',
     'hide': '收起',
@@ -423,6 +427,20 @@ Future<void> _layoutEditor(
                                     '添加方向键',
                                     () => insert(pad.saveLayout(
                                         layout.copy()..addDirectionalPad()))),
+                                RdTile(Icons.content_paste_outlined,
+                                    '复制与粘贴 · 状态联动', () async {
+                                  final draft = _groupDraft(pad);
+                                  final id = draft.layout.nextId;
+                                  draft.layout.addClipboardPair();
+                                  await draft.setLocked(false);
+                                  if (!sheet.mounted) return;
+                                  await _layoutEditor(sheet, draft, null,
+                                      panelId: id, createInto: pad);
+                                  if (!repeat &&
+                                      sheet.mounted &&
+                                      pad.layout.panel(id) != null)
+                                    Navigator.pop(sheet);
+                                }),
                                 RdTile(
                                     Icons.layers_outlined,
                                     '添加堆叠编辑键',
@@ -546,6 +564,13 @@ Future<void> _layoutEditor(
                   };
                   return _ControlPreview(
                       height: height,
+                      trial: group.axis != 'stack' &&
+                              group.keys.any((k) => k.style['program'] != null)
+                          ? (trace) => Stack(children: [
+                                FloatingControlPad.preview(
+                                    settings: model, trace: trace)
+                              ])
+                          : null,
                       child: Stack(children: [
                         FloatingControlPad.preview(
                             settings: model,
@@ -2257,7 +2282,9 @@ Future<void> showAutoArrange(
 }
 
 class _ControlPreview extends StatefulWidget {
-  const _ControlPreview({required this.height, required this.child});
+  const _ControlPreview(
+      {required this.height, required this.child, this.trial});
+  final Widget Function(ValueChanged<String>)? trial;
   final double height;
   final Widget child;
   @override
@@ -2266,12 +2293,23 @@ class _ControlPreview extends StatefulWidget {
 
 class _ControlPreviewState extends State<_ControlPreview> {
   bool collapsed = false;
+  bool testing = false;
+  String trace = '';
   double? height;
   @override
   Widget build(BuildContext context) {
     final maxHeight =
         (MediaQuery.sizeOf(context).height * .32).clamp(64.0, 320.0);
     final current = (height ?? widget.height).clamp(60.0, maxHeight);
+    final trial = widget.trial;
+    final active = testing && trial != null;
+    final content = active
+        ? KeyedSubtree(
+            key: const ValueKey('trial'),
+            child: trial((result) {
+              if (mounted) setState(() => trace = result);
+            }))
+        : widget.child;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       const Divider(height: 1),
       GestureDetector(
@@ -2284,8 +2322,20 @@ class _ControlPreviewState extends State<_ControlPreview> {
           child: SizedBox(
               height: 34,
               child: Row(children: [
-                Text('预览', style: Theme.of(context).textTheme.labelMedium),
-                const Spacer(),
+                Expanded(
+                    child: Text(
+                        active ? (trace.isEmpty ? '仅记录动作' : trace) : '预览',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium)),
+                if (trial != null)
+                  TextButton(
+                      onPressed: () => setState(() {
+                            testing = !active;
+                            collapsed = false;
+                            trace = '';
+                          }),
+                      child: Text(active ? '结束试用' : '试用联动')),
                 IconButton(
                     tooltip: '全屏预览',
                     padding: EdgeInsets.zero,
@@ -2299,8 +2349,7 @@ class _ControlPreviewState extends State<_ControlPreview> {
                                   alignment: Alignment.centerRight,
                                   child: CloseButton(
                                       onPressed: () => Navigator.pop(ctx))),
-                              Expanded(
-                                  child: SizedBox.expand(child: widget.child))
+                              Expanded(child: SizedBox.expand(child: content))
                             ]))))),
                 Icon(collapsed ? Icons.expand_less : Icons.expand_more,
                     size: 18)
@@ -2310,9 +2359,7 @@ class _ControlPreviewState extends State<_ControlPreview> {
             padding: const EdgeInsets.only(bottom: 8),
             child: RdPreviewFrame(
                 child: SizedBox(
-                    width: double.infinity,
-                    height: current,
-                    child: widget.child)))
+                    width: double.infinity, height: current, child: content)))
     ]);
   }
 }

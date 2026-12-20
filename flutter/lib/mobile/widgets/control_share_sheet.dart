@@ -69,6 +69,9 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                               const Divider(),
                               Text(_controlLabel(share.layout, key.command)),
                               if (key.style['program'] != null) ...[
+                                if (key.style['program']['variable'] != null)
+                                  Text('共享变量 · ' +
+                                      key.style['program']['variable']),
                                 for (final step in key.style['program']
                                     ['steps'])
                                   Text('· ' +

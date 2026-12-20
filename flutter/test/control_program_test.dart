@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/floating_control_pad.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/models/control_share.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
@@ -29,6 +30,40 @@ void main() {
       expect(ControlShare.decode(source).encode(), source);
     }
   });
+  test('a shared variable survives export, but its live value does not', () {
+    final program = {
+      'variable': '编辑',
+      'indicator': {'value': 1, 'icon': '粘贴', 'color': 0xff255743},
+      'steps': [
+        {'command': 'state:toggle', 'event': 'tap', 'delay': 0}
+      ]
+    };
+    final layout = ControlLayout(keys: [
+      ControlKey(0, 'Enter', style: {'program': program})
+    ]);
+    final encoded = ControlShare('编辑', layout, component: true).encode();
+    final copy = ControlShare.decode(encoded).layout.key(0).style['program'];
+    final frame = ControlFrame.evaluate(copy, 'tap', 0);
+    expect(frame.actions, isEmpty);
+    expect(frame.state, 1);
+    expect(ControlFrame.evaluate(copy, 'tap', 1).state, 0);
+    expect(copy, program);
+    for (final invalid in [
+      {'variable': ' '},
+      {'variable': 5},
+      {
+        'indicator': {'value': 10}
+      },
+      {
+        'indicator': {'value': 1, 'hide': 'yes'}
+      }
+    ]) {
+      expect(
+          validProgram(
+              {...program, ...invalid}, ControlPadSettings.validCommand),
+          isFalse);
+    }
+  });
   test('conditional actions use ordered state', () {
     expect(ControlFrame.evaluate({'steps': steps}, 'tap', 0).actions, [0, 1]);
     expect(validProgram({'steps': steps}, (s) => s == 'left'), isFalse);
@@ -45,6 +80,72 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 200));
     expect(log, ['left']);
+  });
+  testWidgets('configure a shared variable and preview a local toggle',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()
+      ..layout = (ControlLayout()..addClipboardPair());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => editControlKey(ctx, pad, 1),
+                    child: const Text('edit'))))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('edit');
+    await tap('自定义行为');
+    await tap('状态联动');
+    await tester.enterText(find.byType(EditableText).last, '新模式');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ControlSurface));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('state = 1.0'), findsOneWidget);
+    await tap('完成');
+    await tap('保存');
+    expect(pad.layout.copy().key(1).style['program']['variable'], '新模式');
+  });
+  testWidgets('clipboard preset trial can be discarded before creation',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings.instance;
+    final original = pad.layout;
+    addTearDown(() => pad.saveLayout(original, reset: true));
+    await pad.saveLayout(ControlLayout.standard(), reset: true);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => showSessionControls(ctx, null),
+                    child: const Text('open'))))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder.last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('open'));
+    await tap(find.byTooltip('添加组件'));
+    final preset = find.text('复制与粘贴 · 状态联动');
+    await tester.ensureVisible(preset);
+    await tester.pumpAndSettle();
+    await tap(preset);
+    await tap(find.text('试用联动'));
+    final preview = find.byType(FloatingControlPad);
+    await tap(find.descendant(of: preview, matching: find.text('切换')));
+    await tap(find.descendant(of: preview, matching: find.byIcon(Icons.paste)));
+    expect(find.textContaining('Ctrl+V · state = 1.0'), findsOneWidget);
+    await tap(find.text('结束试用'));
+    await tap(find.byTooltip('返回'));
+    expect(pad.layout.panels, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('editor previews Lua without dispatch and saves both layers',
       (tester) async {

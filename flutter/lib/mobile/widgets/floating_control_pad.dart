@@ -48,11 +48,15 @@ class FloatingControlPad extends StatefulWidget {
     this.collapse = false,
     this.toggle,
   })  : ffi = ffi,
+        trace = null,
+        previewIndicator = null,
         previewSlot = null;
   const FloatingControlPad.preview(
       {super.key,
       required ControlPadSettings settings,
       int? previewSlot,
+      this.trace,
+      this.previewIndicator,
       this.onEdit})
       : previewSlot = previewSlot,
         settings = settings,
@@ -64,6 +68,8 @@ class FloatingControlPad extends StatefulWidget {
         collapse = false,
         toggle = null;
   final int? previewSlot;
+  final Map? previewIndicator;
+  final ValueChanged<String>? trace;
   final bool Function(String)? available;
   final void Function(String, BuildContext)? onAction;
   final ValueChanged<int>? onEdit;
@@ -82,6 +88,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   ControlPadSettings get _settings =>
       widget.settings ?? ControlPadSettings.instance;
   InputModel get _input => widget.ffi!.inputModel;
+
+  final _variables = <String, ValueNotifier<double>>{};
+  final _visibilityVariables = <String>{};
+  void _refreshVisibility() {
+    if (mounted) setState(() {});
+  }
+
+  void _clearVariables() {
+    _visibilityVariables.clear();
+    for (final variable in _variables.values) {
+      variable.dispose();
+    }
+    _variables.clear();
+  }
 
   final _positions = <int, Offset>{};
   int? _wheelPointer;
@@ -393,6 +413,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     super.didUpdateWidget(oldWidget);
     final previous = oldWidget.settings ?? ControlPadSettings.instance;
     if (previous != _settings) {
+      _clearVariables();
       previous.removeListener(_onSettingsChanged);
       _settings.addListener(_onSettingsChanged);
       _generation = _settings.generation;
@@ -470,6 +491,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _settings.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
     _releaseAll();
+    _clearVariables();
     _wheelOffset.dispose();
     _clearBlockedRects();
     super.dispose();
@@ -478,6 +500,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   void _onSettingsChanged() {
     if (_generation != _settings.generation) {
       _generation = _settings.generation;
+      _clearVariables();
       _pages.clear();
       _visibility.clear();
       _anchors.clear();
@@ -522,10 +545,23 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _blockedRects = next;
   }
 
+  ValueNotifier<double> _variable(String name) =>
+      _variables.putIfAbsent(name, () => ValueNotifier<double>(0));
   bool _slotVisible(int slot) {
     final command = _settings.commandAt(slot);
     if (!_settings.locked) return true;
     if (!(widget.available?.call(command) ?? true)) return false;
+    final program = _settings.layout.key(slot).style['program'];
+    final indicator = program?['indicator'];
+    if (widget.ffi != null &&
+        indicator?['hide'] == true &&
+        program['variable'] != null) {
+      final name = 'shared:' + program['variable'];
+      final variable = _variable(name);
+      if (_visibilityVariables.add(name))
+        variable.addListener(_refreshVisibility);
+      if (variable.value != indicator['value']) return false;
+    }
     final target = ControlLayout.target(command);
     return target == null ||
         !_settings.flag(slot, 'replace', false) ||
@@ -858,7 +894,8 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   opacity: _settings.opacityFor(slot) / 100,
                   child: _isWheel(slot)
                       ? _wheel(slot)
-                      : _buildButton(slot, context, grouped: grouped))));
+                      : _buttonFace(slot, context, grouped,
+                          indicator: widget.previewIndicator))));
     }
     return Positioned.fill(
         child: LayoutBuilder(builder: (context, constraints) {
@@ -2069,6 +2106,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _buildButton(int slot, BuildContext ctx, {bool grouped = false}) {
+    final program = _settings.layout.key(slot).style['program'];
+    if (program == null ||
+        !_settings.locked ||
+        (widget.ffi == null && widget.trace == null)) {
+      return _buttonFace(slot, ctx, grouped);
+    }
+    final String? name = program['variable'];
+    final variable = _variable(name == null ? 'key:$slot' : 'shared:$name');
+    return ValueListenableBuilder<double>(
+        valueListenable: variable,
+        builder: (_, value, __) {
+          final Map? indicator = program['indicator'];
+          final active = indicator?['value'] == value;
+          return _buttonFace(slot, ctx, grouped,
+              variable: variable, indicator: active ? indicator : null);
+        });
+  }
+
+  Widget _buttonFace(int slot, BuildContext ctx, bool grouped,
+      {ValueNotifier<double>? variable, Map? indicator}) {
     final command = _settings.commandAt(slot);
     final action = _actionFor(command, ctx, slot);
     final pressed = _pressed.containsValue(slot);
@@ -2076,7 +2133,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _sustained.any((id) => _pressed[id] == slot);
     final active = pressed || (action.command == 'dragLock' && _dragLocked);
     final style = _settings.styleFor(slot);
-    final icon = padIcons[style['icon']];
+    final icon = padIcons[indicator?['icon'] ?? style['icon']];
     final label = style['label'];
     final content = Container(
       width: _width(slot),
@@ -2087,9 +2144,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
             ? const Color(0xff95571c)
             : active
                 ? const Color(0xff525e6c)
-                : grouped
-                    ? Colors.transparent
-                    : Color(style['color'] ?? _padColor.value),
+                : indicator?['color'] != null
+                    ? Color(indicator!['color'])
+                    : grouped
+                        ? Colors.transparent
+                        : Color(style['color'] ?? _padColor.value),
         borderRadius:
             BorderRadius.circular(ControlGeometry(style).radius(_size(slot))),
         border: Border.all(
@@ -2134,9 +2193,24 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                         ),
     );
     if (widget.ffi == null) {
+      if (widget.trace != null && style['program'] != null) {
+        return ControlSurface(
+            key: ValueKey(slot),
+            program: style['program'],
+            variable: variable,
+            delay: _settings.holdDelay,
+            trace: widget.trace,
+            child: content);
+      }
       return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onEdit?.call(slot),
+          onTap: () {
+            if (widget.trace != null) {
+              widget.trace!(command);
+            } else {
+              widget.onEdit?.call(slot);
+            }
+          },
           child: content);
     }
     Widget child = content;
@@ -2149,6 +2223,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       child = ControlSurface(
           key: ValueKey(slot),
           program: style['program'],
+          variable: variable,
           delay: _settings.holdDelay,
           dispatch: (value) {
             if (ctx.mounted && (widget.available?.call(value) ?? true))

@@ -97,6 +97,103 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('group trial traces shared state without remote input',
+      (tester) async {
+    final settings = ControlPadSettings()
+      ..layout = (ControlLayout()..addClipboardPair());
+    final log = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(children: [
+      FloatingControlPad.preview(settings: settings, trace: log.add)
+    ])));
+    await tester.tap(find.text('切换'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.paste));
+    await tester.pumpAndSettle();
+    expect(log.last, contains('Ctrl+V'));
+  });
+
+  testWidgets('clipboard pairs switch independently inside groups',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    await settings.saveLayout(ControlLayout()
+      ..addClipboardPair()
+      ..addClipboardPair());
+    await tester.pumpWidget(MaterialApp(
+        home: Stack(
+            children: [FloatingControlPad(ffi: ffi, settings: settings)])));
+    await tester.tap(find.text('切换').first);
+    await tester.pumpAndSettle();
+    expect(ffi.input.keys, isEmpty);
+    await tester.tap(find.byIcon(Icons.paste));
+    await tester.tap(find.byIcon(Icons.copy));
+    await tester.pumpAndSettle();
+    expect(ffi.input.keys, ['Ctrl+V', 'Ctrl+C']);
+  });
+
+  testWidgets(
+      'linked controls switch icons, visibility and actions only in their session',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    Map step(String command, [int? when]) => {
+          'event': 'tap',
+          'command': command,
+          'delay': 0,
+          if (when != null) 'when': when
+        };
+    final layout = ControlLayout(keys: [
+      ControlKey(0, 'Enter', style: {
+        'program': {
+          'variable': '编辑',
+          'steps': [step('state:toggle')]
+        }
+      }),
+      ControlKey(1, 'Ctrl+C', style: {
+        'icon': '复制',
+        'program': {
+          'variable': '编辑',
+          'steps': [step('Ctrl+C', 0), step('Ctrl+V', 1)],
+          'indicator': {'value': 1, 'icon': '粘贴', 'color': 0xff255743}
+        }
+      }),
+      ControlKey(2, 'Esc', style: {
+        'program': {
+          'variable': '编辑',
+          'steps': [step('Esc')],
+          'indicator': {'value': 1, 'hide': true}
+        }
+      })
+    ]);
+    await settings.saveLayout(layout);
+    Widget pad(int session) => MaterialApp(
+            home: Stack(children: [
+          FloatingControlPad(
+              key: ValueKey('session-$session'), ffi: ffi, settings: settings)
+        ]));
+    await tester.pumpWidget(pad(1));
+    Future<void> press(int id) async {
+      await tester.tap(find.byKey(ValueKey(id)).last);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.byKey(const ValueKey(2)), findsNothing);
+    await press(1);
+    await press(0);
+    expect(ffi.input.keys, ['Ctrl+C']);
+    expect(find.byIcon(Icons.paste), findsOneWidget);
+    await press(1);
+    await press(2);
+    expect(ffi.input.keys, ['Ctrl+C', 'Ctrl+V', 'Esc']);
+    await press(0);
+    expect(find.byKey(const ValueKey(2)), findsNothing);
+    await press(0);
+    await tester.pumpWidget(pad(2));
+    expect(find.byIcon(Icons.copy), findsOneWidget);
+    expect(find.byKey(const ValueKey(2)), findsNothing);
+  });
+
   test('allowed directions and layered quarter circles preserve target spacing',
       () {
     expect(expansionDirection(const Offset(1, 1), 255), 225);
