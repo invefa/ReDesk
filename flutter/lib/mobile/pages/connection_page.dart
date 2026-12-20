@@ -234,7 +234,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                 ].firstWhere((v) => v.isNotEmpty,
                                     orElse: () => '');
                                 return ListTile(
-                                    contentPadding: EdgeInsets.zero,
+                                    contentPadding: const EdgeInsetsDirectional.only(start: 14, end: 4),
                                     leading: Icon(
                                         Icons.desktop_windows_outlined,
                                         size: 20,

@@ -1080,6 +1080,25 @@ class ControlPadSettings extends ChangeNotifier {
 
   Map<String, String> _components = {};
   Iterable<String> get componentPresets => _components.keys;
+
+  final _presetSnapshots = Expando<String>();
+  String presetSnapshot({required bool component}) {
+    final data = component ? _components : _presets;
+    return _presetSnapshots[data] ??= jsonEncode(data);
+  }
+
+  Future<void> restorePresets(String snapshot, {required bool component}) {
+    final checked = decodePresets(snapshot);
+    return _apply(
+        component ? 'control-components' : 'control-presets', snapshot, () {
+      if (component) {
+        _components = checked;
+      } else {
+        _presets = checked;
+      }
+    });
+  }
+
   Future<void> saveComponent(String name, ControlLayout? component) {
     final key = name.trim();
     if (key.isEmpty) throw const FormatException();

@@ -45,85 +45,106 @@ mixin class MonitorOptions {
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
-  void settings(BuildContext context, {Widget? defaults}) {
+  void settings(BuildContext context,
+      {bool Function()? readDefault,
+      Future<void> Function(bool)? writeDefault}) {
+    final show = ValueNotifier(readDefault?.call() ?? false);
+    Future<void> changeDefault(bool value) async {
+      await writeDefault!(value);
+      show.value = readDefault!();
+    }
+
     rdSheet<void>(
         context: context,
         builder: (ctx) => SafeArea(
             top: false,
             child: ListenableBuilder(
-                listenable: pad,
-                builder: (context, _) => ListView(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: 12),
-                        children: [
-                          Padding(
-                              padding:
-                                  const EdgeInsets.only(left: 18, right: 8),
-                              child: Row(children: [
-                                const Expanded(
-                                    child: Text('连接监测',
-                                        style: RdStyle.panelTitle)),
-                                RdRecovery('连接监测', {
-                                  '监测窗口与指标':
-                                      RdSettingValue.style(pad, 'monitor'),
-                                  '窗口边框': RdSettingValue.effect('quality')
-                                }, sources: [
-                                  pad,
-                                  rdEffects
-                                ]),
-                                CloseButton()
-                              ])),
-                          RdSection('', [
-                            if (defaults != null) defaults,
-                            ListTile(
-                                title: const Text('窗口边框'),
-                                trailing: RdFrameChoice('quality')),
-                            RdSwitchTile(
-                                title: const Text('紧凑模式'),
-                                value: compact,
-                                onChanged: (v) => change('compact', v)),
-                            RdSwitchTile(
-                                title: const Text('锁定位置'),
-                                value: locked,
-                                onChanged: (v) => change('lock', v)),
-                            Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: RdStyle.contentInset,
-                                    vertical: 6),
-                                child: RdSlider(
-                                    title: '背景不透明度',
-                                    stacked: true,
-                                    min: 30,
-                                    max: 100,
-                                    unit: '%',
-                                    value: alpha,
-                                    onChanged: (v) =>
-                                        change('alpha', v.round()))),
-                          ]),
-                          RdSection(
-                              '显示指标',
-                              [
-                                Wrap(spacing: 8, children: [
-                                  for (int i = 0; i < labels.length; i++)
-                                    FilterChip(
-                                        label: Text(labels[i]),
-                                        selected: mask & (1 << i) != 0,
-                                        onSelected: (v) {
-                                          final next = mask ^ (1 << i);
-                                          if (next != 0) change('mask', next);
-                                        })
-                                ]),
-                              ],
-                              inset: 12),
-                          TextButton(
-                              onPressed: () => change(
-                                  MediaQuery.orientationOf(ctx) ==
-                                          Orientation.landscape
-                                      ? 'wide'
-                                      : 'tall',
-                                  null),
-                              child: const Text('重置当前方向的位置'))
-                        ]))));
+                listenable: Listenable.merge([pad, show]),
+                builder: (context, _) =>
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Padding(
+                          padding: const EdgeInsets.only(left: 18, right: 8),
+                          child: Row(children: [
+                            const Expanded(
+                                child: Text('连接监测', style: RdStyle.panelTitle)),
+                            RdRecovery(readDefault == null ? '会话监测' : '连接监测', {
+                              if (writeDefault != null)
+                                '新连接默认显示': RdSettingValue(
+                                    () => show.value, (v) => changeDefault(v),
+                                    initial: false),
+                              '监测窗口与指标': RdSettingValue.style(pad, 'monitor'),
+                              '窗口边框': RdSettingValue.effect('quality')
+                            }, sources: [
+                              pad,
+                              rdEffects,
+                              show
+                            ]),
+                            CloseButton()
+                          ])),
+                      Flexible(
+                          child: ListView(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.only(bottom: 12),
+                              children: [
+                            RdSection('', [
+                              if (readDefault != null)
+                                RdSwitchTile(
+                                    title: const Text('新连接默认显示'),
+                                    value: show.value,
+                                    onChanged: writeDefault == null
+                                        ? null
+                                        : changeDefault),
+                              ListTile(
+                                  title: const Text('窗口边框'),
+                                  trailing: RdFrameChoice('quality')),
+                              RdSwitchTile(
+                                  title: const Text('紧凑模式'),
+                                  value: compact,
+                                  onChanged: (v) => change('compact', v)),
+                              RdSwitchTile(
+                                  title: const Text('锁定位置'),
+                                  value: locked,
+                                  onChanged: (v) => change('lock', v)),
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: RdStyle.contentInset,
+                                      vertical: 6),
+                                  child: RdSlider(
+                                      title: '背景不透明度',
+                                      onReset: () => change('alpha', 80),
+                                      stacked: true,
+                                      min: 30,
+                                      max: 100,
+                                      unit: '%',
+                                      value: alpha,
+                                      onChanged: (v) =>
+                                          change('alpha', v.round()))),
+                            ]),
+                            RdSection(
+                                '显示指标',
+                                [
+                                  Wrap(spacing: 8, children: [
+                                    for (int i = 0; i < labels.length; i++)
+                                      FilterChip(
+                                          label: Text(labels[i]),
+                                          selected: mask & (1 << i) != 0,
+                                          onSelected: (v) {
+                                            final next = mask ^ (1 << i);
+                                            if (next != 0) change('mask', next);
+                                          })
+                                  ]),
+                                ],
+                                inset: 12),
+                            TextButton(
+                                onPressed: () => change(
+                                    MediaQuery.orientationOf(ctx) ==
+                                            Orientation.landscape
+                                        ? 'wide'
+                                        : 'tall',
+                                    null),
+                                child: const Text('重置当前方向的位置'))
+                          ]))
+                    ]))));
   }
 }
 

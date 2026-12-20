@@ -235,19 +235,33 @@ class RdSegments extends StatelessWidget {
   }
 }
 
-class RdSearchField extends StatelessWidget {
+class RdSearchField extends StatefulWidget {
   const RdSearchField(
       {super.key,
-      required this.controller,
+      this.controller,
       required this.hint,
       required this.onChanged,
       this.focusNode});
-  final TextEditingController controller;
+  final TextEditingController? controller;
   final String hint;
   final ValueChanged<String> onChanged;
   final FocusNode? focusNode;
   @override
+  State<RdSearchField> createState() => _RdSearchFieldState();
+}
+
+class _RdSearchFieldState extends State<RdSearchField> {
+  final local = TextEditingController();
+  @override
+  void dispose() {
+    local.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller ?? local;
+    final RdSearchField(:focusNode, :hint, :onChanged) = widget;
     final colors = Theme.of(context).colorScheme;
     return TextField(
         controller: controller,

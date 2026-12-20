@@ -10,6 +10,20 @@ class _Store {
 }
 
 void main() {
+  test('restoring a deleted preset persists only the selected library',
+      () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write);
+    await pad.storePreset('桌面', ControlLayout.standard());
+    final before = pad.presetSnapshot(component: false);
+    await pad.storePreset('桌面', null);
+    await pad.saveComponent('鼠标', ControlLayout()..addMouse());
+    await pad.restorePresets(before, component: false);
+    pad.load();
+    expect(pad.layoutPresets, ['桌面']);
+    expect(pad.componentPresets, ['鼠标']);
+  });
   test('nested components clone, export and delete their own descendants', () {
     final layout = ControlLayout(panels: [ControlPanel(0, 'root')]);
     final child = layout.addChild(0, 'grid', 'one');

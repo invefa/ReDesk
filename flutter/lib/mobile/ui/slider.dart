@@ -11,9 +11,11 @@ class RdSlider extends StatefulWidget {
       required this.min,
       required this.max,
       required this.onChanged,
+      this.onReset,
       this.stacked = false,
       this.unit = '',
       this.digits = 0});
+  final VoidCallback? onReset;
   final bool stacked;
   final String title, unit;
   final double value, min, max;
@@ -49,6 +51,7 @@ class _RdSliderState extends State<RdSlider> {
             drag, () => onChanged(double.parse(v.toStringAsFixed(digits)))));
     final number = RdNumberButton(
         title: title,
+        onReset: widget.onReset,
         value: value,
         min: min,
         max: max,
@@ -70,8 +73,10 @@ class _RdSliderState extends State<RdSlider> {
 }
 
 class RdNumberButton extends StatelessWidget {
+  final VoidCallback? onReset;
   const RdNumberButton(
       {super.key,
+      this.onReset,
       required this.title,
       required this.value,
       required this.min,
@@ -97,6 +102,7 @@ class RdNumberButton extends StatelessWidget {
               Theme.of(context).colorScheme.surfaceContainerHighest,
           shape:
               const RoundedRectangleBorder(borderRadius: RdStyle.fieldRadius)),
+      onLongPress: onReset,
       onPressed: () async {
         final result = await showDialog<double>(
             context: context, builder: (_) => _NumberDialog(this));
@@ -198,7 +204,14 @@ class _NumberDialogState extends State<_NumberDialog> {
               onSubmitted: (_) => submit())),
       step(1)
     ]);
-    final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+    final actions = Wrap(alignment: WrapAlignment.end, children: [
+      if (field.onReset != null)
+        TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              field.onReset!();
+            },
+            child: const Text('恢复默认')),
       TextButton(
           onPressed: () => Navigator.pop(context), child: const Text('取消')),
       FilledButton(onPressed: valid ? submit : null, child: const Text('确定'))
@@ -231,7 +244,8 @@ class _NumberDialogState extends State<_NumberDialog> {
                           ]),
                       SizedBox(height: compact ? 3 : 12),
                       if (compact &&
-                          media.size.width > 440 &&
+                          media.size.width >
+                              (field.onReset == null ? 440 : 540) &&
                           media.textScaler.scale(14) < 18)
                         Row(children: [Expanded(child: editor), actions])
                       else ...[

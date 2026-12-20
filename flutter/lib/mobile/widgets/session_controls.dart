@@ -102,10 +102,8 @@ Future<String?> _chooseAction(BuildContext context,
                                       onPressed: () => Navigator.pop(context),
                                       child: const Text('完成'))
                                 ]),
-                              TextField(
-                                  decoration: const InputDecoration(
-                                      hintText: '搜索动作或按键',
-                                      prefixIcon: Icon(Icons.search, size: 20)),
+                              RdSearchField(
+                                  hint: '搜索动作或按键',
                                   onChanged: (v) => refresh(
                                       () => query = v.trim().toLowerCase())),
                               RdSegments(
@@ -309,20 +307,9 @@ Future<String?> _chooseAction(BuildContext context,
                                                           matches(e.value.id)));
                                               if (actions.isEmpty)
                                                 return const SizedBox.shrink();
-                                              return Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(
-                                                                top: 12,
-                                                                bottom: 4),
-                                                        child: Text(group,
-                                                            style: Theme.of(ctx)
-                                                                .textTheme
-                                                                .labelSmall)),
+                                              return RdSection(
+                                                  group,
+                                                  [
                                                     Wrap(spacing: 6, children: [
                                                       for (final e in actions)
                                                         ActionChip(
@@ -334,49 +321,61 @@ Future<String?> _chooseAction(BuildContext context,
                                                             onPressed: () =>
                                                                 pick(e.key))
                                                     ])
-                                                  ]);
+                                                  ],
+                                                  inset: 8);
                                             }),
-                                        if (category == 0 || category == 2) ...[
-                                          const ListTile(
-                                              title: Text('组合键'),
-                                              subtitle: Text('可先选择修饰键，再点按目标键')),
-                                          Wrap(spacing: 6, children: [
-                                            for (final key in [
-                                              'Ctrl',
-                                              'Alt',
-                                              'Shift',
-                                              'Win'
-                                            ])
-                                              FilterChip(
-                                                  label: Text(key),
-                                                  selected:
-                                                      modifiers.contains(key),
-                                                  onSelected: (v) =>
-                                                      refresh(() {
-                                                        if (v) {
-                                                          modifiers.add(key);
-                                                        } else {
-                                                          modifiers.remove(key);
-                                                        }
-                                                      }))
-                                          ]),
-                                          const Divider(),
-                                          Wrap(spacing: 6, children: [
-                                            for (final key in keys)
-                                              if (matches(key) ||
-                                                  matches([...modifiers, key]
-                                                      .join('+')))
-                                                ActionChip(
-                                                    label: Text(key),
-                                                    onPressed: () => pick([
+                                        if (category == 0 || category == 2)
+                                          RdSection(
+                                              '',
+                                              [
+                                                const ListTile(
+                                                    title: Text('组合键'),
+                                                    subtitle:
+                                                        Text('可先选择修饰键，再点按目标键')),
+                                                Wrap(spacing: 6, children: [
+                                                  for (final key in [
+                                                    'Ctrl',
+                                                    'Alt',
+                                                    'Shift',
+                                                    'Win'
+                                                  ])
+                                                    FilterChip(
+                                                        label: Text(key),
+                                                        selected: modifiers
+                                                            .contains(key),
+                                                        onSelected: (v) =>
+                                                            refresh(() {
+                                                              if (v) {
+                                                                modifiers
+                                                                    .add(key);
+                                                              } else {
+                                                                modifiers
+                                                                    .remove(
+                                                                        key);
+                                                              }
+                                                            }))
+                                                ]),
+                                                const SizedBox(height: 8),
+                                                Wrap(spacing: 6, children: [
+                                                  for (final key in keys)
+                                                    if (matches(key) ||
+                                                        matches([
                                                           ...modifiers,
                                                           key
                                                         ].join('+')))
-                                          ])
-                                        ]
+                                                      ActionChip(
+                                                          label: Text(key),
+                                                          onPressed: () => pick(
+                                                                  [
+                                                                ...modifiers,
+                                                                key
+                                                              ].join('+')))
+                                                ])
+                                              ],
+                                              inset: 8)
                                       ]))),
                               if (onAdd != null && inset == 0) ...[
-                                const Divider(height: 1, thickness: 0),
+                                const SizedBox(height: 4),
                                 Row(children: [
                                   FilterChip(
                                       side: BorderSide.none,
@@ -807,21 +806,26 @@ Future<void> editControlKey(
                                         filter = '';
                                       }))),
                           if (mode == 2)
-                            RdFormField(
-                                label: '按钮文字',
-                                child: RdInput(
-                                    key: ValueKey(textRevision),
-                                    initialValue: label,
-                                    maxLength: 12,
-                                    onChanged: (v) =>
-                                        refresh(() => label = v))),
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: RdFormField(
+                                    label: '按钮文字',
+                                    child: RdInput(
+                                        key: ValueKey(textRevision),
+                                        initialValue: label,
+                                        maxLength: 12,
+                                        onChanged: (v) =>
+                                            refresh(() => label = v)))),
                           if (mode == 1) ...[
-                            TextField(
-                                decoration: const InputDecoration(
-                                    hintText: '搜索图标',
-                                    prefixIcon: Icon(Icons.search)),
-                                onChanged: (v) =>
-                                    refresh(() => filter = v.trim())),
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: RdSearchField(
+                                    key: ValueKey(textRevision),
+                                    hint: '搜索图标',
+                                    onChanged: (v) =>
+                                        update(() => filter = v.trim()))),
                             SizedBox(
                                 height: 144,
                                 child: SingleChildScrollView(

@@ -5,6 +5,43 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/rd_ui.dart';
 
 void main() {
+  testWidgets('settings history survives reopening and ignores stale values',
+      (tester) async {
+    final test = ValueNotifier<int>(24);
+    Widget page() => MaterialApp(
+            home: Scaffold(
+                body: RdRecovery('reopen', {
+          '宽度': RdSettingValue(() => test.value, (v) async {
+            test.value = v;
+          }, initial: 20)
+        }, sources: [
+          test
+        ])));
+    await tester.pumpWidget(page());
+    test.value = 38;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(page());
+    await tester.tap(find.byTooltip('撤销与恢复'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('本页设置历史'));
+    await tester.pumpAndSettle();
+    test.value = 52;
+    await tester.tap(find.text('宽度'));
+    await tester.pumpAndSettle();
+    expect(test.value, 52);
+  });
+  testWidgets('preview supports large type at narrow width in both themes',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: RdPreview()));
+    for (final label in ['窄屏预览', '放大文字', '深色', '浅色']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('recovery groups slider changes and restores only owned settings',
       (tester) async {
     final size = ValueNotifier<int>(38);

@@ -344,21 +344,16 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         Icons.monitor_heart_outlined,
                         '连接监测',
                         () => MonitorOptions().settings(context,
-                            defaults: StatefulBuilder(
-                                builder: (ctx, update) => RdSwitchTile(
-                                    title: const Text('新连接默认显示'),
-                                    value: getOtherDefaultSettingOption(
-                                            kOptionShowQualityMonitor) ==
-                                        'Y',
-                                    onChanged: isOtherDefaultSettingReadOnly(
-                                            kOptionShowQualityMonitor)
-                                        ? null
-                                        : (v) async {
-                                            await setOtherDefaultSettingOption(
-                                                kOptionShowQualityMonitor,
-                                                v ? 'Y' : defaultOptionNo);
-                                            if (ctx.mounted) update(() {});
-                                          })))),
+                            readDefault: () => getOtherDefaultSettingOption(
+                                kOptionShowQualityMonitor) == 'Y',
+                            writeDefault: isOtherDefaultSettingReadOnly(
+                                    kOptionShowQualityMonitor)
+                                ? null
+                                : (v) async {
+                                    await setOtherDefaultSettingOption(
+                                        kOptionShowQualityMonitor,
+                                        v ? 'Y' : defaultOptionNo);
+                                  })),
                   if (isAndroid)
                     RdTile(Icons.video_settings, '会话录制', () => open('会话录制'))
                 ]),

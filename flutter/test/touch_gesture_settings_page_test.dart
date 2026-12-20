@@ -126,6 +126,9 @@ void main() {
     await tester.ensureVisible(find.text('Restore defaults'));
     await tester.tap(find.text('Restore defaults'));
     await tester.pumpAndSettle();
+    expect(settings.tapAction, GestureTapAction.right);
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
     expect(settings.scrollFingerCount, 2);
     expect(settings.scrollAxis, ScrollAxis.vertical);
     expect(settings.scrollInverted, isFalse);

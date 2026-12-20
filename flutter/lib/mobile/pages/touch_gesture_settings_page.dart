@@ -238,6 +238,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   title: const Text('键盘避让余量'),
                   trailing: RdSlider(
                       title: '键盘避让余量',
+                      onReset: () async {
+                        await controlPad.setKeyboardMargin(12);
+                        if (mounted) setState(() {});
+                      },
                       unit: 'dp',
                       min: 0,
                       max: 80,
@@ -419,6 +423,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                       'Move the view when the pointer crosses this inset from any edge. The pointer keeps an additional 8 dp margin.')),
                   trailing: RdSlider(
                     title: translateGesture('Pointer edge inset'),
+                    onReset: () async {
+                      await pointerFollow.restoreDefaults();
+                      if (mounted) setState(() {});
+                    },
                     unit: 'dp',
                     min: 0,
                     max: kMaxPointerFollowInset.toDouble(),
@@ -484,6 +492,10 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                   title: Text(translateGesture('Restore defaults')),
                   leading: const Icon(Icons.restore),
                   onPressed: (_) async {
+                    if (!await rdConfirm(context, '恢复远控默认值？',
+                        '将重置当前控制布局、组件外观、画面跟随和手势设置。已保存的布局和组件预设会保留。',
+                        confirm: '恢复', danger: true)) return;
+                    if (!mounted) return;
                     await settings.restoreDefaults();
                     await controlPad.restoreDefaults();
                     await pointerFollow.restoreDefaults();

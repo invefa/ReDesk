@@ -202,6 +202,17 @@ Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
     {int? panelId, ControlPadSettings? createInto, int initialTab = 0}) async {
   final existing = panelId != null && createInto?.layout.panel(panelId) != null;
+  // A slider can notify on every frame. Reuse the encoded layout until it changes.
+  ControlLayout? cachedLayout;
+  String? encodedLayout;
+  String snapshot() {
+    if (!identical(cachedLayout, pad.layout)) {
+      cachedLayout = pad.layout;
+      encodedLayout = jsonEncode(pad.layout);
+    }
+    return encodedLayout!;
+  }
+
   var tab = initialTab;
   await rdSheet<void>(
       context: context,
@@ -481,12 +492,14 @@ Future<void> _layoutEditor(
                 }
 
                 Widget slider(String title, double min, double max, num value,
-                        ValueChanged<int> write, {String unit = 'dp'}) =>
+                        ValueChanged<int> write,
+                        {String unit = 'dp', VoidCallback? onReset}) =>
                     Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 4),
                         child: RdSlider(
                             stacked: true,
+                            onReset: onReset,
                             title: title,
                             min: min,
                             max: max,
@@ -594,8 +607,21 @@ Future<void> _layoutEditor(
                                     style: RdStyle.panelTitle)),
                             if (panel == null)
                               RdRecovery('控制布局', {
+                                for (final component in [false, true])
+                                  (component ? '组件预设' : '布局预设'): RdSettingValue(
+                                      () => pad.presetSnapshot(
+                                          component: component),
+                                      (v) => pad.restorePresets(v,
+                                          component: component),
+                                      hasDefault: false),
+                                '外观预设': RdSettingValue(
+                                    () => jsonEncode(
+                                        pad.appearance['appearancePresets']),
+                                    (v) => pad.updateStyle(
+                                        'appearancePresets', jsonDecode(v)),
+                                    hasDefault: false),
                                 '组件与位置': RdSettingValue(
-                                    () => jsonEncode(pad.layout),
+                                    snapshot,
                                     (v) => pad.saveLayout(
                                         ControlLayout.decode(v),
                                         reset: true),
@@ -908,9 +934,13 @@ Future<void> _layoutEditor(
                               if (tab == 1 && panel == null) ...[
                                 RdSection('组件默认值', [
                                   slider('大小', 32, 64, pad.buttonSize,
-                                      pad.setButtonSize),
+                                      pad.setButtonSize,
+                                      onReset: () => pad.setButtonSize(
+                                          ControlPadSettings
+                                              .defaultButtonSize)),
                                   slider('不透明度', 10, 100, pad.defaultOpacity,
                                       pad.setDefaultOpacity,
+                                      onReset: () => pad.setDefaultOpacity(100),
                                       unit: '%'),
                                   const ListTile(
                                       title: Text('边框'),
@@ -935,9 +965,13 @@ Future<void> _layoutEditor(
                                         100,
                                         pad.fadeOpacity * 100,
                                         (v) => pad.updateStyle('alpha', v),
+                                        onReset: () =>
+                                            pad.updateStyle('alpha', null),
                                         unit: '%'),
                                     slider('感应距离', 0, 64, pad.fadeRadius,
-                                        (v) => pad.updateStyle('fadeRadius', v))
+                                        (v) => pad.updateStyle('fadeRadius', v),
+                                        onReset: () =>
+                                            pad.updateStyle('fadeRadius', null))
                                   ]
                                 ])
                               ],
@@ -1609,7 +1643,7 @@ Future<void> _layoutOptions(
                             onChanged: (v) => update(key, v.round())));
                 return SafeArea(
                     top: false,
-                    child: ListView(shrinkWrap: true, children: [
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
                       ListTile(
                           title: Text(feedback ? '操作反馈' : '对齐与吸附',
                               style: RdStyle.panelTitle),
@@ -1641,126 +1675,132 @@ Future<void> _layoutOptions(
                             ]),
                             const CloseButton()
                           ])),
-                      if (feedback)
-                        RdSection('', [
-                          Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: RdSlider(
-                                  title: '长按触发时长',
-                                  stacked: true,
-                                  min: 150,
-                                  max: 1200,
-                                  unit: ' ms',
-                                  value:
-                                      pad.holdDelay.inMilliseconds.toDouble(),
-                                  onChanged: (v) =>
-                                      pad.updateStyle('holdMs', v.round()))),
-                          toggle('pressFeedback', '按下反馈', true),
-                          toggle('holdFeedback', '长按状态反馈', true),
-                          toggle('holdLabels', '长按显示名称', false)
-                        ])
-                      else ...[
-                        Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            child: RdSegments(
-                                options: const ['日常操作', '布局编辑'],
-                                index: edit ? 1 : 0,
-                                select: (v) => refresh(() => edit = v == 1))),
-                        RdSection('辅助与吸附', [
-                          toggle('guides', '显示对齐辅助线', edit),
-                          toggle('dragHaptics', '拖动触觉反馈', false),
-                          toggle('magnet', '自动吸附', true),
-                          toggle('speedSnap', '快速拖动时减弱吸附', true),
-                          toggle('equalSpacing', '等间距对齐', true),
-                          toggle('showGaps', '显示间距数值', true),
-                          toggle('edges', '屏幕边缘吸附', true),
-                          distance('snapDistance', '吸附距离', 6),
-                          distance('spacing', '最小组件间距', 4)
-                        ]),
-                        RdSection('拖动提示', [
-                          ListTile(
-                              title: Text('拖动边框'),
-                              trailing: RdSelect(
-                                  value: style['dragOutline'] ??
-                                      (edit ? 'always' : 'contact'),
-                                  options: const {
-                                    'off': '关闭',
-                                    'contact': '仅碰撞时',
-                                    'snap': '吸附及碰撞时',
-                                    'always': '始终显示'
-                                  },
-                                  onChanged: (v) => update('dragOutline', v))),
-                          ListTile(
-                              title: Text('落点预览'),
-                              trailing: RdSelect(
-                                  value: style['landing'] ??
-                                      (edit ? 'shift' : 'off'),
-                                  options: const {
-                                    'off': '关闭',
-                                    'shift': '位置偏移时',
-                                    'blocked': '碰撞避让时',
-                                    'always': '始终显示'
-                                  },
-                                  onChanged: (v) => update('landing', v))),
-                          RdTile(Icons.line_style_rounded, '碰撞高亮',
-                              () => _outlineStyle(ctx, pad, edit: edit)),
-                          RdTile(
-                              Icons.layers_outlined,
-                              '落点样式',
-                              () => _outlineStyle(ctx, pad,
-                                  edit: edit, landing: true)),
-                        ]),
-                        if (edit)
-                          RdSection('编辑栏', [
-                            for (final field in const {
-                              'barAvoid': '编辑栏自动避让',
-                              'barFade': '拖动组件时淡化编辑栏',
-                              'barDock': '编辑栏自动贴边',
-                              'barFold': '允许折叠编辑栏',
-                              'barRemember': '记忆编辑栏位置'
-                            }.entries)
-                              RdSwitchTile(
-                                  title: Text(field.value),
-                                  value: pad.appearance[field.key] != false,
-                                  onChanged: (v) =>
-                                      pad.updateStyle(field.key, v)),
-                            RdTile(
-                                Icons.restore,
-                                '重置编辑栏位置',
-                                () =>
-                                    pad.updateStyle('editBarPositions', null)),
+                      Flexible(
+                          child: ListView(shrinkWrap: true, children: [
+                        if (feedback)
+                          RdSection('', [
                             Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 16),
                                 child: RdSlider(
-                                    title: '画面压暗程度',
+                                    title: '长按触发时长',
+                                    onReset: () =>
+                                        pad.updateStyle('holdMs', null),
                                     stacked: true,
-                                    min: 0,
-                                    max: 60,
-                                    unit: '%',
-                                    value: (pad.appearance['editShade'] ?? 15)
-                                        .toDouble(),
+                                    min: 150,
+                                    max: 1200,
+                                    unit: ' ms',
+                                    value:
+                                        pad.holdDelay.inMilliseconds.toDouble(),
                                     onChanged: (v) =>
-                                        pad.updateStyle('editShade', v)))
+                                        pad.updateStyle('holdMs', v.round()))),
+                            toggle('pressFeedback', '按下反馈', true),
+                            toggle('holdFeedback', '长按状态反馈', true),
+                            toggle('holdLabels', '长按显示名称', false)
+                          ])
+                        else ...[
+                          Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              child: RdSegments(
+                                  options: const ['日常操作', '布局编辑'],
+                                  index: edit ? 1 : 0,
+                                  select: (v) => refresh(() => edit = v == 1))),
+                          RdSection('辅助与吸附', [
+                            toggle('guides', '显示对齐辅助线', edit),
+                            toggle('dragHaptics', '拖动触觉反馈', false),
+                            toggle('magnet', '自动吸附', true),
+                            toggle('speedSnap', '快速拖动时减弱吸附', true),
+                            toggle('equalSpacing', '等间距对齐', true),
+                            toggle('showGaps', '显示间距数值', true),
+                            toggle('edges', '屏幕边缘吸附', true),
+                            distance('snapDistance', '吸附距离', 6),
+                            distance('spacing', '最小组件间距', 4)
                           ]),
-                        RdSection('', [
-                          RdTile(
-                              Icons.copy_outlined, edit ? '从日常操作复制' : '从布局编辑复制',
-                              () async {
-                            if (await _confirmLayout(
-                                ctx, '复制辅助设置？', '将覆盖当前模式的辅助设置。'))
-                              await pad.saveDrag(edit, pad.dragOptions(!edit));
-                          }),
-                          RdTile(Icons.restore, '恢复当前模式默认值', () async {
-                            if (await _confirmLayout(
-                                ctx, '恢复辅助设置？', '仅恢复当前模式。'))
-                              await pad.saveDrag(
-                                  edit, pad.dragOptions(edit, defaults: true));
-                          })
-                        ])
-                      ]
+                          RdSection('拖动提示', [
+                            ListTile(
+                                title: Text('拖动边框'),
+                                trailing: RdSelect(
+                                    value: style['dragOutline'] ??
+                                        (edit ? 'always' : 'contact'),
+                                    options: const {
+                                      'off': '关闭',
+                                      'contact': '仅碰撞时',
+                                      'snap': '吸附及碰撞时',
+                                      'always': '始终显示'
+                                    },
+                                    onChanged: (v) =>
+                                        update('dragOutline', v))),
+                            ListTile(
+                                title: Text('落点预览'),
+                                trailing: RdSelect(
+                                    value: style['landing'] ??
+                                        (edit ? 'shift' : 'off'),
+                                    options: const {
+                                      'off': '关闭',
+                                      'shift': '位置偏移时',
+                                      'blocked': '碰撞避让时',
+                                      'always': '始终显示'
+                                    },
+                                    onChanged: (v) => update('landing', v))),
+                            RdTile(Icons.line_style_rounded, '碰撞高亮',
+                                () => _outlineStyle(ctx, pad, edit: edit)),
+                            RdTile(
+                                Icons.layers_outlined,
+                                '落点样式',
+                                () => _outlineStyle(ctx, pad,
+                                    edit: edit, landing: true)),
+                          ]),
+                          if (edit)
+                            RdSection('编辑栏', [
+                              for (final field in const {
+                                'barAvoid': '编辑栏自动避让',
+                                'barFade': '拖动组件时淡化编辑栏',
+                                'barDock': '编辑栏自动贴边',
+                                'barFold': '允许折叠编辑栏',
+                                'barRemember': '记忆编辑栏位置'
+                              }.entries)
+                                RdSwitchTile(
+                                    title: Text(field.value),
+                                    value: pad.appearance[field.key] != false,
+                                    onChanged: (v) =>
+                                        pad.updateStyle(field.key, v)),
+                              RdTile(
+                                  Icons.restore,
+                                  '重置编辑栏位置',
+                                  () => pad.updateStyle(
+                                      'editBarPositions', null)),
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  child: RdSlider(
+                                      title: '画面压暗程度',
+                                      stacked: true,
+                                      min: 0,
+                                      max: 60,
+                                      unit: '%',
+                                      value: (pad.appearance['editShade'] ?? 15)
+                                          .toDouble(),
+                                      onChanged: (v) =>
+                                          pad.updateStyle('editShade', v)))
+                            ]),
+                          RdSection('', [
+                            RdTile(Icons.copy_outlined,
+                                edit ? '从日常操作复制' : '从布局编辑复制', () async {
+                              if (await _confirmLayout(
+                                  ctx, '复制辅助设置？', '将覆盖当前模式的辅助设置。'))
+                                await pad.saveDrag(
+                                    edit, pad.dragOptions(!edit));
+                            }),
+                            RdTile(Icons.restore, '恢复当前模式默认值', () async {
+                              if (await _confirmLayout(
+                                  ctx, '恢复辅助设置？', '仅恢复当前模式。'))
+                                await pad.saveDrag(edit,
+                                    pad.dragOptions(edit, defaults: true));
+                            })
+                          ])
+                        ]
+                      ]))
                     ]));
               })));
 }
@@ -1778,86 +1818,101 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
                 top: false,
                 child: ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.only(bottom: 12),
                     children: [
                       ListTile(
                           title: Text(landing ? '落点样式' : '碰撞高亮',
                               style: RdStyle.panelTitle),
                           trailing: const CloseButton()),
-                      ListTile(
-                          title: const Text('实时预览'),
-                          subtitle: const Text('拖动圆形按钮试试')),
-                      _DragPreview(style, landing),
-                      if (landing)
-                        RdSwitchTile(
-                            title: const Text('虚线'),
-                            value: style['dashed'] != false,
-                            onChanged: (v) => pad.changeDrag(edit, 'dashed', v))
-                      else ...[
-                        ListTile(
-                            title: const Text('高亮样式'),
-                            trailing: RdSelect(
-                                value: style['highlightShape'] ?? 'follow',
-                                options: const {
-                                  'follow': '跟随碰撞',
-                                  'fixed': '固定方向',
-                                  'full': '完整轮廓'
-                                },
+                      RdSection(
+                          '',
+                          [
+                            ListTile(
+                                title: const Text('实时预览'),
+                                subtitle: const Text('拖动圆形按钮试试')),
+                            _DragPreview(style, landing)
+                          ],
+                          inset: 8),
+                      RdSection(
+                          '外观',
+                          [
+                            if (landing)
+                              RdSwitchTile(
+                                  title: const Text('虚线'),
+                                  value: style['dashed'] != false,
+                                  onChanged: (v) =>
+                                      pad.changeDrag(edit, 'dashed', v))
+                            else ...[
+                              ListTile(
+                                  title: const Text('高亮样式'),
+                                  trailing: RdSelect(
+                                      value:
+                                          style['highlightShape'] ?? 'follow',
+                                      options: const {
+                                        'follow': '跟随碰撞',
+                                        'fixed': '固定方向',
+                                        'full': '完整轮廓'
+                                      },
+                                      onChanged: (v) => pad.changeDrag(
+                                          edit, 'highlightShape', v))),
+                              if ((style['highlightShape'] ?? 'follow') ==
+                                  'follow') ...[
+                                RdSlider(
+                                    title: '高亮长度',
+                                    stacked: true,
+                                    min: 10,
+                                    max: 70,
+                                    value:
+                                        (style['arcLength'] ?? 35).toDouble(),
+                                    unit: '%',
+                                    onChanged: (v) =>
+                                        pad.changeDrag(edit, 'arcLength', v)),
+                                RdSwitchTile(
+                                    title: const Text('两端渐隐'),
+                                    value: style['gradient'] != false,
+                                    onChanged: (v) =>
+                                        pad.changeDrag(edit, 'gradient', v))
+                              ]
+                            ],
+                            ListTile(
+                                title: const Text('颜色'),
+                                trailing: RdSelect(
+                                    value:
+                                        style[prefix + 'Color']?.toString() ??
+                                            'auto',
+                                    options: const {
+                                      'auto': '自动',
+                                      '4294228319': '琥珀',
+                                      '4285577727': '浅蓝',
+                                      '4285127866': '薄荷',
+                                      '4294967295': '白色'
+                                    },
+                                    onChanged: (v) => pad.changeDrag(edit,
+                                        prefix + 'Color', int.tryParse(v)))),
+                            RdSlider(
+                                stacked: true,
+                                title: '不透明度',
+                                min: 5,
+                                max: 100,
+                                unit: '%',
+                                value: (style[prefix + 'Alpha'] ??
+                                        (landing ? 55 : 65))
+                                    .toDouble(),
                                 onChanged: (v) =>
-                                    pad.changeDrag(edit, 'highlightShape', v))),
-                        if ((style['highlightShape'] ?? 'follow') ==
-                            'follow') ...[
-                          RdSlider(
-                              title: '高亮长度',
-                              stacked: true,
-                              min: 10,
-                              max: 70,
-                              value: (style['arcLength'] ?? 35).toDouble(),
-                              unit: '%',
-                              onChanged: (v) =>
-                                  pad.changeDrag(edit, 'arcLength', v)),
-                          RdSwitchTile(
-                              title: const Text('两端渐隐'),
-                              value: style['gradient'] != false,
-                              onChanged: (v) =>
-                                  pad.changeDrag(edit, 'gradient', v))
-                        ]
-                      ],
-                      ListTile(
-                          title: const Text('颜色'),
-                          trailing: RdSelect(
-                              value:
-                                  style[prefix + 'Color']?.toString() ?? 'auto',
-                              options: const {
-                                'auto': '自动',
-                                '4294228319': '琥珀',
-                                '4285577727': '浅蓝',
-                                '4285127866': '薄荷',
-                                '4294967295': '白色'
-                              },
-                              onChanged: (v) => pad.changeDrag(
-                                  edit, prefix + 'Color', int.tryParse(v)))),
-                      RdSlider(
-                          stacked: true,
-                          title: '不透明度',
-                          min: 5,
-                          max: 100,
-                          unit: '%',
-                          value:
-                              (style[prefix + 'Alpha'] ?? (landing ? 55 : 65))
-                                  .toDouble(),
-                          onChanged: (v) =>
-                              pad.changeDrag(edit, prefix + 'Alpha', v)),
-                      RdSlider(
-                          stacked: true,
-                          title: '宽度',
-                          min: .5,
-                          max: 4,
-                          digits: 1,
-                          unit: 'dp',
-                          value: (style[prefix + 'Width'] ?? 1.5).toDouble(),
-                          onChanged: (v) =>
-                              pad.changeDrag(edit, prefix + 'Width', v)),
+                                    pad.changeDrag(edit, prefix + 'Alpha', v)),
+                            RdSlider(
+                                stacked: true,
+                                title: '宽度',
+                                min: .5,
+                                max: 4,
+                                digits: 1,
+                                unit: 'dp',
+                                value:
+                                    (style[prefix + 'Width'] ?? 1.5).toDouble(),
+                                onChanged: (v) =>
+                                    pad.changeDrag(edit, prefix + 'Width', v)),
+                          ],
+                          inset: 12)
                     ]));
           }));
 }
@@ -2001,151 +2056,174 @@ Future<void> showBatchControls(
             return SafeArea(
                 child: ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.only(bottom: 12),
                     children: [
-                  Row(children: [
-                    const Expanded(
-                        child: Text('批量编辑', style: RdStyle.panelTitle)),
-                    TextButton(
-                        onPressed: () => refresh(() {
-                              if (ids.length == names.length) {
-                                ids.clear();
-                              } else {
-                                ids.addAll(names.keys);
-                              }
-                            }),
-                        child:
-                            Text(ids.length == names.length ? '取消全选' : '全选')),
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('完成'))
-                  ]),
-                  Wrap(spacing: 6, children: [
-                    for (final item in names.entries)
-                      FilterChip(
-                          label: Text(item.value),
-                          selected: ids.contains(item.key),
-                          onSelected: (v) => refresh(() {
-                                if (v) {
-                                  ids.add(item.key);
-                                } else {
-                                  ids.remove(item.key);
-                                }
-                              }))
-                  ]),
-                  if (ids.isNotEmpty) ...[
-                    ListTile(
-                        title: const Text('移动与对齐'),
-                        trailing: const Icon(Icons.open_with),
-                        onTap: () => _arrange(ctx, layout, ids, wide, pad)),
-                    RdSlider(
-                        title: '大小',
-                        min: 32,
-                        max: 64,
-                        value: (first['size'] ?? pad.buttonSize).toDouble(),
-                        unit: 'dp',
-                        onChanged: (v) => change('size', v.round())),
-                    RdSlider(
-                        title: '不透明度',
-                        min: 10,
-                        max: 100,
-                        value:
-                            (first['opacity'] ?? pad.defaultOpacity).toDouble(),
-                        unit: '%',
-                        onChanged: (v) => change('opacity', v.round())),
-                    for (final key in ['color', 'ink'])
-                      ListTile(
-                          title: Text(key == 'color' ? '底色' : '图标颜色'),
-                          trailing: RdSelect(
-                              value: (first[key] ??
-                                      (key == 'color'
-                                          ? 0xff20262e
-                                          : 0xffffffff))
-                                  .toString(),
-                              options: {
-                                for (final color in [
-                                  0xff20262e,
-                                  0xffffffff,
-                                  0xff77bafa,
-                                  0xff255743,
-                                  0xfff4b95f
-                                ])
-                                  color.toString(): const {
-                                    0xff20262e: '深灰',
-                                    0xffffffff: '白色',
-                                    0xff77bafa: '浅蓝',
-                                    0xff255743: '松绿',
-                                    0xfff4b95f: '琥珀'
-                                  }[color]!,
-                                if (first[key] != null)
-                                  first[key].toString(): '当前颜色'
-                              },
-                              onChanged: (v) => change(key, int.parse(v)))),
-                    for (final key in ['border', 'fade'])
-                      RdSwitchTile(
-                          title: Text(key == 'border' ? '边框' : '指针经过时淡化'),
-                          value: first[key] ?? true,
-                          onChanged: (v) => change(key, v)),
-                    RdTile(Icons.bookmark_add_outlined, '保存首个选中项的外观', () async {
-                      var name = '';
-                      final result = await showDialog<String>(
-                          context: ctx,
-                          builder: (dialog) => AlertDialog(
-                                  scrollable: true,
-                                  title: const Text('保存外观预设'),
-                                  content: TextField(
-                                      autofocus: true,
-                                      maxLength: 32,
-                                      onChanged: (v) => name = v.trim()),
-                                  actions: [
-                                    TextButton(
-                                        onPressed: () => Navigator.pop(dialog),
-                                        child: const Text('取消')),
-                                    TextButton(
-                                        onPressed: () {
-                                          if (name.isNotEmpty)
-                                            Navigator.pop(dialog, name);
-                                        },
-                                        child: const Text('保存'))
-                                  ]));
-                      if (result == null || !ctx.mounted) return;
-                      if (presets.containsKey(result) &&
-                          !await _confirmLayout(ctx, '覆盖外观预设？', result)) return;
-                      if (ctx.mounted)
-                        refresh(() {
-                          presets[result] = {
-                            'size': pad.buttonSize,
-                            'opacity': pad.defaultOpacity,
-                            'border': rdEffects.frame('pad'),
-                            'fade': pad.overlayBehavior == 'fade',
-                            'color': 0xff20262e,
-                            'ink': 0xffffffff,
-                            for (final k in [
-                              'size',
-                              'opacity',
-                              'border',
-                              'fade',
-                              'color',
-                              'ink'
-                            ])
-                              if (first.containsKey(k)) k: first[k]
-                          };
-                        });
-                    }),
-                  ],
-                  for (final name in presets.keys.toList())
-                    ListTile(
-                        title: Text(name),
-                        leading: TextButton(
-                            onPressed: ids.isEmpty
-                                ? null
-                                : () => refresh(() => apply(
-                                    Map<String, dynamic>.from(presets[name]))),
-                            child: const Text('应用')),
-                        trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () =>
-                                refresh(() => presets.remove(name)))),
+                  Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(children: [
+                        const Expanded(
+                            child: Text('批量编辑', style: RdStyle.panelTitle)),
+                        TextButton(
+                            onPressed: () => refresh(() {
+                                  if (ids.length == names.length) {
+                                    ids.clear();
+                                  } else {
+                                    ids.addAll(names.keys);
+                                  }
+                                }),
+                            child: Text(
+                                ids.length == names.length ? '取消全选' : '全选')),
+                        TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('完成'))
+                      ])),
+                  RdSection(
+                      '',
+                      [
+                        Wrap(spacing: 6, children: [
+                          for (final item in names.entries)
+                            FilterChip(
+                                label: Text(item.value),
+                                selected: ids.contains(item.key),
+                                onSelected: (v) => refresh(() {
+                                      if (v) {
+                                        ids.add(item.key);
+                                      } else {
+                                        ids.remove(item.key);
+                                      }
+                                    }))
+                        ])
+                      ],
+                      inset: 12),
+                  if (ids.isNotEmpty)
+                    RdSection(
+                        '外观与位置',
+                        [
+                          ListTile(
+                              title: const Text('移动与对齐'),
+                              trailing: const Icon(Icons.open_with),
+                              onTap: () =>
+                                  _arrange(ctx, layout, ids, wide, pad)),
+                          RdSlider(
+                              stacked: true,
+                              title: '大小',
+                              min: 32,
+                              max: 64,
+                              value:
+                                  (first['size'] ?? pad.buttonSize).toDouble(),
+                              unit: 'dp',
+                              onChanged: (v) => change('size', v.round())),
+                          RdSlider(
+                              stacked: true,
+                              title: '不透明度',
+                              min: 10,
+                              max: 100,
+                              value: (first['opacity'] ?? pad.defaultOpacity)
+                                  .toDouble(),
+                              unit: '%',
+                              onChanged: (v) => change('opacity', v.round())),
+                          for (final key in ['color', 'ink'])
+                            ListTile(
+                                title: Text(key == 'color' ? '底色' : '图标颜色'),
+                                trailing: RdSelect(
+                                    value: (first[key] ??
+                                            (key == 'color'
+                                                ? 0xff20262e
+                                                : 0xffffffff))
+                                        .toString(),
+                                    options: {
+                                      for (final color in [
+                                        0xff20262e,
+                                        0xffffffff,
+                                        0xff77bafa,
+                                        0xff255743,
+                                        0xfff4b95f
+                                      ])
+                                        color.toString(): const {
+                                          0xff20262e: '深灰',
+                                          0xffffffff: '白色',
+                                          0xff77bafa: '浅蓝',
+                                          0xff255743: '松绿',
+                                          0xfff4b95f: '琥珀'
+                                        }[color]!,
+                                      if (first[key] != null)
+                                        first[key].toString(): '当前颜色'
+                                    },
+                                    onChanged: (v) =>
+                                        change(key, int.parse(v)))),
+                          for (final key in ['border', 'fade'])
+                            RdSwitchTile(
+                                title: Text(key == 'border' ? '边框' : '指针经过时淡化'),
+                                value: first[key] ?? true,
+                                onChanged: (v) => change(key, v)),
+                          RdTile(Icons.bookmark_add_outlined, '保存首个选中项的外观',
+                              () async {
+                            var name = '';
+                            final result = await showDialog<String>(
+                                context: ctx,
+                                builder: (dialog) => AlertDialog(
+                                        scrollable: true,
+                                        title: const Text('保存外观预设'),
+                                        content: TextField(
+                                            autofocus: true,
+                                            maxLength: 32,
+                                            onChanged: (v) => name = v.trim()),
+                                        actions: [
+                                          TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(dialog),
+                                              child: const Text('取消')),
+                                          TextButton(
+                                              onPressed: () {
+                                                if (name.isNotEmpty)
+                                                  Navigator.pop(dialog, name);
+                                              },
+                                              child: const Text('保存'))
+                                        ]));
+                            if (result == null || !ctx.mounted) return;
+                            if (presets.containsKey(result) &&
+                                !await _confirmLayout(ctx, '覆盖外观预设？', result))
+                              return;
+                            if (ctx.mounted)
+                              refresh(() {
+                                presets[result] = {
+                                  'size': pad.buttonSize,
+                                  'opacity': pad.defaultOpacity,
+                                  'border': rdEffects.frame('pad'),
+                                  'fade': pad.overlayBehavior == 'fade',
+                                  'color': 0xff20262e,
+                                  'ink': 0xffffffff,
+                                  for (final k in [
+                                    'size',
+                                    'opacity',
+                                    'border',
+                                    'fade',
+                                    'color',
+                                    'ink'
+                                  ])
+                                    if (first.containsKey(k)) k: first[k]
+                                };
+                              });
+                          }),
+                        ],
+                        inset: 12),
+                  if (presets.isNotEmpty)
+                    RdSection('外观预设', [
+                      for (final name in presets.keys.toList())
+                        ListTile(
+                            title: Text(name),
+                            leading: TextButton(
+                                onPressed: ids.isEmpty
+                                    ? null
+                                    : () => refresh(() => apply(
+                                        Map<String, dynamic>.from(
+                                            presets[name]))),
+                                child: const Text('应用')),
+                            trailing: IconButton(
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () =>
+                                    refresh(() => presets.remove(name))))
+                    ]),
                 ]));
           }));
   if (accepted == true) {
@@ -2369,10 +2447,10 @@ Future<void> showAutoArrange(
           builder: (ctx, refresh) => SafeArea(
                   child: ListView(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.only(bottom: 12),
                       children: [
                     ListTile(
-                        title: const Text('自动排列'),
+                        title: const Text('自动排列', style: RdStyle.panelTitle),
                         trailing: TextButton(
                             onPressed: fits(mode)
                                 ? () => Navigator.pop(ctx, true)
@@ -2382,29 +2460,38 @@ Future<void> showAutoArrange(
                       const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 16),
                           child: Text('当前组件无法按此方式完整排入屏幕，请调整组件尺寸或选择其他排列方式。')),
-                    for (final item in const {
-                      'right': '右侧单列',
-                      'left': '左侧单列',
-                      'split': '左右分布',
-                      'top': '顶部横排',
-                      'bottom': '底部横排'
-                    }.entries)
-                      RdChoice<String>(Text(item.value), item.key, mode,
-                          (v) => refresh(() => mode = v!)),
-                    RdSlider(
-                        title: '排列间距',
-                        min: 0,
-                        max: 20,
-                        value: gap,
-                        unit: ' dp',
-                        onChanged: (v) => refresh(() => gap = v)),
-                    RdSlider(
-                        title: '整体位置',
-                        min: 0,
-                        max: 100,
-                        value: center,
-                        unit: '%',
-                        onChanged: (v) => refresh(() => center = v)),
+                    RdSection('', [
+                      for (final item in const {
+                        'right': '右侧单列',
+                        'left': '左侧单列',
+                        'split': '左右分布',
+                        'top': '顶部横排',
+                        'bottom': '底部横排'
+                      }.entries)
+                        RdChoice<String>(Text(item.value), item.key, mode,
+                            (v) => refresh(() => mode = v!))
+                    ]),
+                    RdSection(
+                        '',
+                        [
+                          RdSlider(
+                              stacked: true,
+                              title: '排列间距',
+                              min: 0,
+                              max: 20,
+                              value: gap,
+                              unit: ' dp',
+                              onChanged: (v) => refresh(() => gap = v)),
+                          RdSlider(
+                              stacked: true,
+                              title: '整体位置',
+                              min: 0,
+                              max: 100,
+                              value: center,
+                              unit: '%',
+                              onChanged: (v) => refresh(() => center = v))
+                        ],
+                        inset: 16),
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('取消'))

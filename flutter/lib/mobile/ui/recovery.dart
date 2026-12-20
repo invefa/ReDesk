@@ -170,6 +170,17 @@ class _RdRecoveryState extends State<RdRecovery> {
     }
   }
 
+  String description(_Change item, BuildContext context) {
+    final time = TimeOfDay.fromDateTime(item.time).format(context);
+    if (item.before.length != 1) return time;
+    final key = item.before.keys.single;
+    final old = item.before[key], next = item.after[key];
+    if (old is bool && next is bool)
+      return time + (old ? '  开启 → 关闭' : '  关闭 → 开启');
+    if (old is num && next is num && key != '主题色') return '$time  $old → $next';
+    return time;
+  }
+
   Future<void> select(String action) async {
     if (action == 'undo' && past.isNotEmpty)
       return apply(past.last.before, change: past.last);
@@ -185,8 +196,7 @@ class _RdRecoveryState extends State<RdRecovery> {
                 for (final item in entries)
                   ListTile(
                       title: Text(item.before.keys.join('、')),
-                      subtitle:
-                          Text(TimeOfDay.fromDateTime(item.time).format(ctx)),
+                      subtitle: Text(description(item, ctx)),
                       trailing: const Icon(Icons.undo, size: 18),
                       enabled: matches(item.after),
                       onTap: () => Navigator.pop(ctx, item)),
