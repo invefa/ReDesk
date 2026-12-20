@@ -19,7 +19,7 @@ class _RdSwitchState extends State<RdSwitch> {
   Widget build(BuildContext context) {
     final value = widget.value;
     final onChanged = widget.onChanged;
-    final theme = rdSwitchTheme(Theme.of(context));
+    final theme = Theme.of(context).switchTheme;
     final states = <WidgetState>{if (value) WidgetState.selected};
     final duration = RdStyle.motion;
     return Opacity(
@@ -41,7 +41,10 @@ class _RdSwitchState extends State<RdSwitch> {
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(13),
-                          color: theme.trackColor!.resolve(states),
+                          color: theme.trackColor?.resolve(states) ??
+                              (value
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.grey),
                           boxShadow: focused
                               ? [
                                   BoxShadow(
@@ -64,7 +67,8 @@ class _RdSwitchState extends State<RdSwitch> {
                               height: 20,
                               decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(10),
-                                  color: theme.thumbColor!.resolve(states))))),
+                                  color: theme.thumbColor?.resolve(states) ??
+                                      Colors.white)))),
                   // Delegate touch, keyboard and accessibility actions to the native switch.
                   SizedBox(
                       width: 50,
@@ -181,7 +185,7 @@ class RdSegments extends StatelessWidget {
                                 widthFactor: 1 / options.length,
                                 heightFactor: 1,
                                 child: Material(
-                                    color: colors.onSurface.withOpacity(.085),
+                                    color: colors.primary.withOpacity(.14),
                                     borderRadius: RdStyle.controlRadius)))),
                     Row(children: [
                       for (var i = 0; i < options.length; i++)
@@ -191,7 +195,7 @@ class RdSegments extends StatelessWidget {
                                 child: TextButton(
                                     style: TextButton.styleFrom(
                                         foregroundColor: i == index
-                                            ? colors.onSurface
+                                            ? colors.primary
                                             : colors.onSurfaceVariant,
                                         textStyle: TextStyle(
                                             fontSize: 14,

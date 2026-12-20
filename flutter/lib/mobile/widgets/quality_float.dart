@@ -54,43 +54,59 @@ mixin class MonitorOptions {
                 listenable: pad,
                 builder: (context, _) => ListView(
                         shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        padding: const EdgeInsets.only(bottom: 12),
                         children: [
-                          Row(children: [
-                            const Expanded(
-                                child: Text('连接监测', style: RdStyle.panelTitle)),
-                            CloseButton()
+                          Padding(
+                              padding:
+                                  const EdgeInsets.only(left: 18, right: 8),
+                              child: Row(children: [
+                                const Expanded(
+                                    child: Text('连接监测',
+                                        style: RdStyle.panelTitle)),
+                                CloseButton()
+                              ])),
+                          RdSection('', [
+                            if (defaults != null) defaults,
+                            ListTile(
+                                title: const Text('窗口边框'),
+                                trailing: RdFrameChoice('quality')),
+                            RdSwitchTile(
+                                title: const Text('紧凑模式'),
+                                value: compact,
+                                onChanged: (v) => change('compact', v)),
+                            RdSwitchTile(
+                                title: const Text('锁定位置'),
+                                value: locked,
+                                onChanged: (v) => change('lock', v)),
+                            Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: RdStyle.contentInset,
+                                    vertical: 6),
+                                child: RdSlider(
+                                    title: '背景不透明度',
+                                    stacked: true,
+                                    min: 30,
+                                    max: 100,
+                                    unit: '%',
+                                    value: alpha,
+                                    onChanged: (v) =>
+                                        change('alpha', v.round()))),
                           ]),
-                          if (defaults != null) defaults,
-                          ListTile(
-                              title: const Text('窗口边框'),
-                              trailing: RdFrameChoice('quality')),
-                          RdSwitchTile(
-                              title: const Text('紧凑模式'),
-                              value: compact,
-                              onChanged: (v) => change('compact', v)),
-                          RdSwitchTile(
-                              title: const Text('锁定位置'),
-                              value: locked,
-                              onChanged: (v) => change('lock', v)),
-                          RdSlider(
-                              title: '背景不透明度',
-                              stacked: true,
-                              min: 30,
-                              max: 100,
-                              unit: '%',
-                              value: alpha,
-                              onChanged: (v) => change('alpha', v.round())),
-                          Wrap(spacing: 8, children: [
-                            for (int i = 0; i < labels.length; i++)
-                              FilterChip(
-                                  label: Text(labels[i]),
-                                  selected: mask & (1 << i) != 0,
-                                  onSelected: (v) {
-                                    final next = mask ^ (1 << i);
-                                    if (next != 0) change('mask', next);
-                                  })
-                          ]),
+                          RdSection(
+                              '显示指标',
+                              [
+                                Wrap(spacing: 8, children: [
+                                  for (int i = 0; i < labels.length; i++)
+                                    FilterChip(
+                                        label: Text(labels[i]),
+                                        selected: mask & (1 << i) != 0,
+                                        onSelected: (v) {
+                                          final next = mask ^ (1 << i);
+                                          if (next != 0) change('mask', next);
+                                        })
+                                ]),
+                              ],
+                              inset: 12),
                           TextButton(
                               onPressed: () => change(
                                   MediaQuery.orientationOf(ctx) ==

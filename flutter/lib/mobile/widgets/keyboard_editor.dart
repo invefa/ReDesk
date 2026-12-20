@@ -311,22 +311,24 @@ Future<void> showKeyboardEditor(
                                   shrinkWrap: true,
                                   padding: const EdgeInsets.only(bottom: 10),
                                   children: [
-                                ListTile(
-                                    title: const Text('输入方式'),
-                                    trailing: RdSelect(
-                                        value: mode,
-                                        options: const {
-                                          'both': '组合输入',
-                                          'ime': '仅系统键盘',
-                                          'panel': '仅扩展键盘'
-                                        },
-                                        onChanged: (v) =>
-                                            refresh(() => mode = v))),
-                                RdSwitchTile(
-                                    title: const Text('横竖屏共用布局'),
-                                    value: data['shared'],
-                                    onChanged: (v) =>
-                                        refresh(() => data['shared'] = v)),
+                                RdSection('', [
+                                  ListTile(
+                                      title: const Text('输入方式'),
+                                      trailing: RdSelect(
+                                          value: mode,
+                                          options: const {
+                                            'both': '组合输入',
+                                            'ime': '仅系统键盘',
+                                            'panel': '仅扩展键盘'
+                                          },
+                                          onChanged: (v) =>
+                                              refresh(() => mode = v))),
+                                  RdSwitchTile(
+                                      title: const Text('横竖屏共用布局'),
+                                      value: data['shared'],
+                                      onChanged: (v) =>
+                                          refresh(() => data['shared'] = v)),
+                                ]),
                                 if (!data['shared'])
                                   RdSegments(
                                       options: const ['竖屏', '横屏'],
@@ -646,59 +648,52 @@ Future<void> showKeyboardEditor(
                                         profile: profile,
                                         edit: edit,
                                         refresh: refresh)),
-                                const Divider(
-                                    indent: 16,
-                                    endIndent: 16,
-                                    thickness: 0,
-                                    height: 24),
-                                const Padding(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: 16, vertical: 8),
-                                    child: Text('面板外观',
-                                        style: TextStyle(fontSize: 13))),
-                                ListTile(
-                                    title: const Text('面板边框'),
-                                    trailing: const RdFrameChoice('keyboard')),
-                                ListTile(
-                                    title: const Text('停靠位置'),
-                                    trailing: RdSelect(
-                                        value: profile['dock'],
-                                        options: docks,
-                                        onChanged: (v) => refresh(
-                                            () => profile['dock'] = v))),
-                                for (final e in const {
-                                  'size': ('按键大小', 28.0, 56.0),
-                                  'gap': ('间距', 0.0, 12.0),
-                                  'opacity': ('不透明度', 30.0, 100.0)
-                                }.entries)
-                                  Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 16, vertical: 3),
-                                      child: Row(children: [
-                                        SizedBox(
-                                            width: 68,
-                                            child: Text(e.value.$1,
-                                                style: const TextStyle(
-                                                    fontSize: 14))),
-                                        Expanded(
-                                            child: RdSlider(
-                                                stacked: false,
-                                                title: e.value.$1,
-                                                min: e.value.$2,
-                                                max: e.value.$3,
-                                                unit: e.key == 'opacity'
-                                                    ? '%'
-                                                    : 'dp',
-                                                value: profile[e.key] *
-                                                    (e.key == 'opacity'
-                                                        ? 100.0
-                                                        : 1.0),
-                                                onChanged: (v) => refresh(() =>
-                                                    profile[e.key] =
-                                                        e.key == 'opacity'
-                                                            ? v / 100
-                                                            : v)))
-                                      ]))
+                                RdSection('面板外观', [
+                                  ListTile(
+                                      title: const Text('面板边框'),
+                                      trailing:
+                                          const RdFrameChoice('keyboard')),
+                                  ListTile(
+                                      title: const Text('停靠位置'),
+                                      trailing: RdSelect(
+                                          value: profile['dock'],
+                                          options: docks,
+                                          onChanged: (v) => refresh(
+                                              () => profile['dock'] = v))),
+                                  for (final e in const {
+                                    'size': ('按键大小', 28.0, 56.0),
+                                    'gap': ('间距', 0.0, 12.0),
+                                    'opacity': ('不透明度', 30.0, 100.0)
+                                  }.entries)
+                                    Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 16, vertical: 3),
+                                        child: Row(children: [
+                                          SizedBox(
+                                              width: 68,
+                                              child: Text(e.value.$1,
+                                                  style: const TextStyle(
+                                                      fontSize: 14))),
+                                          Expanded(
+                                              child: RdSlider(
+                                                  stacked: false,
+                                                  title: e.value.$1,
+                                                  min: e.value.$2,
+                                                  max: e.value.$3,
+                                                  unit: e.key == 'opacity'
+                                                      ? '%'
+                                                      : 'dp',
+                                                  value: profile[e.key] *
+                                                      (e.key == 'opacity'
+                                                          ? 100.0
+                                                          : 1.0),
+                                                  onChanged: (v) => refresh(
+                                                      () => profile[e.key] =
+                                                          e.key == 'opacity'
+                                                              ? v / 100
+                                                              : v)))
+                                        ]))
+                                ])
                               ]))
                         ]))));
           }));

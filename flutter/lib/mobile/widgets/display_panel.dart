@@ -20,10 +20,10 @@ class _DisplayGroupState extends State<RdDisplayGroup> {
     final active =
         widget.items.where((item) => item.value == selected).firstOrNull;
     return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: RdStyle.pageInset, vertical: 4),
         child: Material(
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: RdStyle.controlRadius,
+            borderRadius: RdStyle.groupRadius,
             clipBehavior: Clip.antiAlias,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ListTile(

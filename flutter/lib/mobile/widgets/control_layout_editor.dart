@@ -1367,7 +1367,7 @@ Future<void> _layoutEditor(
                                     () => showBatchControls(ctx, pad)),
                               ]),
                             if (tab == 2 && panel == null)
-                              RdSection('替换完整布局', [
+                              RdSection('内置布局', [
                                 for (final preset in LayoutPreset.values)
                                   ListTile(
                                       title: Text(preset.title),
@@ -1389,14 +1389,22 @@ Future<void> _layoutEditor(
                                           await pad.saveLayout(preset.create(),
                                               reset: true);
                                       }),
+                              ]),
+                            if (tab == 2 && panel == null)
+                              RdSection('重置布局', [
                                 RdTile(Icons.restore, '恢复默认布局',
                                     () => restoreControlLayout(ctx, pad)),
-                                RdTile(Icons.clear_all, '清空布局', () async {
-                                  if (await _confirmLayout(
-                                      ctx, '清空布局？', '双击系统返回键后，仍可编辑或恢复布局。'))
-                                    await pad.saveLayout(ControlLayout(),
-                                        reset: true);
-                                })
+                                ListTile(
+                                    leading: const Icon(Icons.clear_all),
+                                    title: const Text('清空布局'),
+                                    textColor: Theme.of(ctx).colorScheme.error,
+                                    iconColor: Theme.of(ctx).colorScheme.error,
+                                    onTap: () async {
+                                      if (await _confirmLayout(
+                                          ctx, '清空布局？', '双击系统返回键后，仍可编辑或恢复布局。'))
+                                        await pad.saveLayout(ControlLayout(),
+                                            reset: true);
+                                    })
                               ]),
                             if (tab == 2 && panel != null)
                               RdSection('组合外观', [

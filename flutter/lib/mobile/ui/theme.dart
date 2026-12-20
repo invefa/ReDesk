@@ -71,7 +71,7 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent),
-    switchTheme: rdSwitchTheme(theme, accent),
+    switchTheme: rdSwitchTheme(theme, seed),
     iconTheme: theme.iconTheme.copyWith(color: ink),
     primaryColor: accent,
     dividerTheme: DividerThemeData(color: border, space: 12, thickness: .6),
@@ -168,10 +168,13 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   );
 }
 
-SwitchThemeData rdSwitchTheme(ThemeData theme, [Color? primary]) {
+SwitchThemeData rdSwitchTheme(ThemeData theme, int? seed) {
   final dark = theme.brightness == Brightness.dark;
-  final inactive = dark ? const Color(0xff505155) : const Color(0xffbfc1c7);
-  final accent = primary ?? theme.colorScheme.primary;
+  final inactive = dark ? const Color(0xff565960) : const Color(0xffaeb2bb);
+  // Text accents in dark mode are too pale behind a white thumb.
+  final accent = seed == null
+      ? (dark ? const Color(0xff2979f5) : const Color(0xff1768e8))
+      : Color.lerp(Color(seed), Colors.white, dark ? .14 : 0)!;
   return SwitchThemeData(
     trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     trackOutlineWidth: const WidgetStatePropertyAll(0),

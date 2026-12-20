@@ -337,7 +337,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         value: '${pad.layout.componentIds.length} 个组件'),
                     RdTile(Icons.display_settings, '新连接默认设置',
                         () => open('新连接默认设置'))
-                  ], framed: true),
+                  ]),
                 RdSection('会话', [
                   if (!incomingOnly)
                     RdTile(
@@ -361,7 +361,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                                           })))),
                   if (isAndroid)
                     RdTile(Icons.video_settings, '会话录制', () => open('会话录制'))
-                ], framed: true),
+                ]),
                 RdSection('应用', [
                   RdTile(
                       Icons.animation,
@@ -382,7 +382,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                             context,
                             MaterialPageRoute(
                                 builder: (_) => const RdPreview())))
-                ], framed: true),
+                ]),
                 RdSection('连接与服务', [
                   if (!bind.isDisableSettings() && !_hideNetwork)
                     RdTile(Icons.dns_outlined, '网络与服务器', () => open('网络与服务器')),
@@ -395,7 +395,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   if (!bind.isDisableAccount())
                     RdTile(
                         Icons.extension_outlined, '第三方服务', () => open('第三方服务'))
-                ], framed: true),
+                ]),
                 RdSection('操作偏好', [
                   RdTile(Icons.content_copy_outlined, '复制操作配置', () async {
                     await Clipboard.setData(ClipboardData(
@@ -430,7 +430,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       showToast('导入失败，请检查配置内容');
                     }
                   })
-                ], framed: true),
+                ]),
                 RdSection('其他', [
                   if (!incomingOnly)
                     RdTile(Icons.restore, '恢复远控默认值', () => remote('恢复默认')),
@@ -442,7 +442,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                           MaterialPageRoute(
                               builder: (_) => const ReDeskAbout())),
                       value: version)
-                ], framed: true),
+                ]),
               ], shortcuts: [
                 if (!incomingOnly) ...[
                   RdTile(Icons.tune, '进阶手势', () => remote('进阶手势')),

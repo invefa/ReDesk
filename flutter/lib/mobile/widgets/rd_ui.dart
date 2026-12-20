@@ -13,21 +13,17 @@ export '../ui/theme.dart';
 
 class RdSection extends StatelessWidget {
   const RdSection(this.title, this.children,
-      {super.key, this.inset = 0, this.actions, this.framed});
+      {super.key, this.inset = 0, this.actions});
   final String title;
   final List<Widget> children;
-  final bool? framed;
   final double inset;
   final Widget? actions;
   @override
   Widget build(BuildContext context) {
-    final framed = this.framed ??
-        (ModalRoute.of(context) is PageRoute &&
-            context.findAncestorWidgetOfExactType<BottomSheet>() == null);
     final colors = Theme.of(context).colorScheme;
     return Padding(
-        padding: EdgeInsets.symmetric(
-            horizontal: framed ? RdStyle.pageInset : 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(
+            horizontal: RdStyle.pageInset, vertical: 6),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title.isNotEmpty)
@@ -43,19 +39,16 @@ class RdSection extends StatelessWidget {
                               color: colors.onSurfaceVariant))),
                   if (actions != null) actions!
                 ])),
-          Container(
-              decoration: framed
-                  ? BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: RdStyle.groupRadius,
-                    )
-                  : null,
-              clipBehavior: framed ? Clip.antiAlias : Clip.none,
-              padding:
-                  EdgeInsets.symmetric(horizontal: inset, vertical: inset + 2),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children))
+          Material(
+              color: colors.surface,
+              borderRadius: RdStyle.groupRadius,
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: inset, vertical: inset + 2),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children)))
         ]));
   }
 }
@@ -239,7 +232,7 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
         return words.any((word) => word.toLowerCase().contains(term));
       }).toList();
       if (items.isNotEmpty)
-        results.add(RdSection(group.title, items, framed: true));
+        results.add(RdSection(group.title, items));
     }
     return ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -400,7 +393,7 @@ Future<T?> rdSheet<T>(
         isScrollControlled: isScrollControlled,
         showDragHandle: false,
         clipBehavior: Clip.antiAlias,
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         shape: const RoundedRectangleBorder(borderRadius: RdStyle.sheetRadius),
         builder: (ctx) => Theme(
             data: Theme.of(ctx).copyWith(
