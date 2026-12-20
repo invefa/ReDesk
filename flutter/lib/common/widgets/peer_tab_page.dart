@@ -71,7 +71,17 @@ class _PeerTabPageState extends State<PeerTabPage>
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
     ),
   ];
-  RelativeRect? mobileTabContextMenuPos;
+  final _tabBarKey = GlobalKey();
+
+  List<int> _primaryTabs(PeerTabModel model) {
+    final tabs = model.visibleEnabledOrderedIndexs;
+    if (tabs.contains(model.currentTab) &&
+        model.currentTab > PeerTabIndex.lan.index) {
+      return [model.currentTab];
+    }
+    final primary = tabs.where((t) => t <= PeerTabIndex.lan.index).toList();
+    return primary.isEmpty ? tabs : primary;
+  }
 
   final isOptVisiableFixed = isOptionFixed(kOptionPeerTabVisible);
 
@@ -158,6 +168,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
+              key: _tabBarKey,
               height: isMobile ? 46 : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
@@ -208,19 +219,18 @@ class _PeerTabPageState extends State<PeerTabPage>
                               model.setMultiSelectionMode(true);
                             } else if (v == 'tabs') {
                               mobileShowTabVisibilityMenu();
+                            } else {
+                              await _selectMobile(int.parse(v));
                             }
                           },
                           itemBuilder: (_) => [
-                                PopupMenuItem(
-                                    value: 'select',
-                                    enabled:
-                                        model.currentTabCachedPeers.isNotEmpty,
-                                    height: 40,
-                                    child: const Text('多选设备')),
-                                const PopupMenuItem(
-                                    value: 'tabs',
-                                    height: 40,
-                                    child: Text('管理标签页')),
+                                RdMenu.option(context, 'select', '多选设备',
+                                    enabled: model.currentTabCachedPeers.isNotEmpty),
+                                for (final t in model.visibleEnabledOrderedIndexs)
+                                  if (!_primaryTabs(model).contains(t))
+                                    RdMenu.option(context, '$t', model.tabTooltip(t),
+                                        enabled: !isOptionFixed(kOptionPeerTabIndex)),
+                                RdMenu.option(context, 'tabs', '管理标签页'),
                               ])
                     ] else if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
@@ -239,8 +249,16 @@ class _PeerTabPageState extends State<PeerTabPage>
     final model = Provider.of<PeerTabModel>(context);
     if (isMobile) {
       final colors = Theme.of(context).colorScheme;
+      final firstLocal = model.visibleEnabledOrderedIndexs
+          .firstWhere((t) => t <= PeerTabIndex.lan.index, orElse: () => -1);
       return ListView(scrollDirection: Axis.horizontal, children: [
-        for (final t in model.visibleEnabledOrderedIndexs)
+        if (model.currentTab > PeerTabIndex.lan.index &&
+            firstLocal >= 0 && !isOptionFixed(kOptionPeerTabIndex))
+          IconButton(
+              tooltip: model.tabTooltip(firstLocal),
+              icon: const Icon(Icons.arrow_back_rounded, size: 19),
+              onPressed: () => _selectMobile(firstLocal)),
+        for (final t in _primaryTabs(model))
           Padding(
               padding: const EdgeInsetsDirectional.only(end: 2, top: 5, bottom: 5),
               child: Semantics(
@@ -253,7 +271,6 @@ class _PeerTabPageState extends State<PeerTabPage>
                       borderRadius: RdStyle.controlRadius,
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                          onLongPress: mobileShowTabVisibilityMenu,
                           onTap: isOptionFixed(kOptionPeerTabIndex)
                               ? null
                               : () => _selectMobile(t),
@@ -337,7 +354,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       }
     }
     if (isMobile) {
-      final tabs = model.visibleEnabledOrderedIndexs;
+      final tabs = _primaryTabs(model);
       child = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onHorizontalDragEnd: (details) {
@@ -431,44 +448,37 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   void mobileShowTabVisibilityMenu() {
     final model = gFFI.peerTabModel;
-    final items = List<PopupMenuItem>.empty(growable: true);
-    for (int i = 0; i < PeerTabModel.maxTabCount; i++) {
-      if (!model.isEnabled[i]) continue;
-      items.add(PopupMenuItem(
-        height: kMinInteractiveDimension * 0.8,
-        onTap: isOptVisiableFixed
-            ? null
-            : () => model.setTabVisible(i, !model.isVisibleEnabled[i]),
-        enabled: !isOptVisiableFixed,
-        child: Row(
-          children: [
-            Expanded(child: Text(model.tabTooltip(i))),
-            if (model.isVisibleEnabled[i])
-              Icon(Icons.check_rounded,
-                  size: 18, color: Theme.of(context).colorScheme.primary),
-          ],
-        ),
-      ));
-    }
-    if (mobileTabContextMenuPos != null) {
-      showMenu(
-          context: context, position: mobileTabContextMenuPos!, items: items);
-    }
+    final bar = _tabBarKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    if (bar == null || !bar.hasSize) return;
+    final bottom = bar.localToGlobal(bar.size.bottomRight(Offset.zero),
+        ancestor: overlay);
+    final visible = model.visibleEnabledOrderedIndexs;
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(bottom & Size.zero, overlay.size),
+      shape: RdMenu.shape(context),
+      constraints: RdMenu.bounds,
+      popUpAnimationStyle: rdEffects.animation,
+      items: [
+        for (final t in model.orders)
+          if (model.isEnabled[t])
+            RdMenu.option(context, '$t', model.tabTooltip(t),
+                checked: visible.contains(t),
+                enabled: !isOptVisiableFixed &&
+                    !(visible.length == 1 && visible.contains(t))),
+      ],
+    ).then((value) {
+      if (!mounted || value == null) return;
+      final index = int.parse(value);
+      model.setTabVisible(index, !model.isVisibleEnabled[index]);
+    });
   }
 
   Widget visibleContextMenuListener(Widget child) {
     if (!(isDesktop || isWebDesktop)) {
       return GestureDetector(
-        onLongPressDown: (e) {
-          final x = e.globalPosition.dx;
-          final y = e.globalPosition.dy;
-          mobileTabContextMenuPos = RelativeRect.fromLTRB(x, y, x, y);
-        },
-        onLongPressUp: () {
-          mobileShowTabVisibilityMenu();
-        },
-        child: child,
-      );
+          onLongPress: mobileShowTabVisibilityMenu, child: child);
     } else {
       return Listener(
           onPointerDown: (e) {
