@@ -1,3 +1,5 @@
+import '../ui/menu.dart';
+import '../ui/effects.dart';
 import '../widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:io';
@@ -332,12 +334,17 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ),
           actions: [
             PopupMenuButton<String>(
+                popUpAnimationStyle: rdEffects.animation,
+                position: PopupMenuPosition.under,
+                constraints: RdMenu.bounds,
                 tooltip: "",
                 icon: Icon(Icons.more_vert),
                 itemBuilder: (context) {
                   return [
                     if (isAndroid && showLocal) ...[
                       PopupMenuItem(
+                        height: RdStyle.menuHeight,
+                        padding: RdStyle.menuPadding,
                         value: 'workspace',
                         child: Row(
                           children: [
@@ -349,6 +356,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                         ),
                       ),
                       PopupMenuItem(
+                        height: RdStyle.menuHeight,
+                        padding: RdStyle.menuPadding,
                         value: 'choose_folder',
                         child: Row(
                           children: [
@@ -362,6 +371,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       const PopupMenuDivider(),
                     ],
                     PopupMenuItem(
+                      height: RdStyle.menuHeight,
+                      padding: RdStyle.menuPadding,
                       child: Row(
                         children: [
                           Icon(Icons.refresh,
@@ -374,6 +385,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     ),
                     if (isAndroid && !AndroidDocuments.isPath(currentDir.path))
                       PopupMenuItem(
+                        height: RdStyle.menuHeight,
+                        padding: RdStyle.menuPadding,
                         enabled: showLocal && currentDir.path.isNotEmpty,
                         value: "import",
                         child: Row(
@@ -387,6 +400,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       ),
                     if (isAndroid && !AndroidDocuments.isPath(currentDir.path))
                       PopupMenuItem(
+                        height: RdStyle.menuHeight,
+                        padding: RdStyle.menuPadding,
                         enabled: showLocal && currentDir.path.isNotEmpty,
                         value: "import_folder",
                         child: Row(
@@ -400,6 +415,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       ),
                     if (isAndroid)
                       PopupMenuItem(
+                        height: RdStyle.menuHeight,
+                        padding: RdStyle.menuPadding,
                         enabled: showLocal && currentDir.path.isNotEmpty,
                         value: "export_logs",
                         child: Row(
@@ -412,6 +429,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                         ),
                       ),
                     PopupMenuItem(
+                      height: RdStyle.menuHeight,
+                      padding: RdStyle.menuPadding,
                       enabled: currentDir.path != "/",
                       child: Row(
                         children: [
@@ -424,6 +443,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       value: "select",
                     ),
                     PopupMenuItem(
+                      height: RdStyle.menuHeight,
+                      padding: RdStyle.menuPadding,
                       enabled: currentDir.path != "/",
                       child: Row(
                         children: [
@@ -436,6 +457,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       value: "folder",
                     ),
                     PopupMenuItem(
+                      height: RdStyle.menuHeight,
+                      padding: RdStyle.menuPadding,
                       enabled: currentDir.path != "/",
                       child: Row(
                         children: [
@@ -790,19 +813,28 @@ class _FileManagerViewState extends State<FileManagerView> {
                               setState(() {});
                             })
                         : PopupMenuButton<String>(
+                            popUpAnimationStyle: rdEffects.animation,
+                            position: PopupMenuPosition.under,
+                            constraints: RdMenu.bounds,
                             tooltip: "",
                             icon: Icon(Icons.more_vert),
                             itemBuilder: (context) {
                               return [
                                 PopupMenuItem(
+                                  height: RdStyle.menuHeight,
+                                  padding: RdStyle.menuPadding,
                                   child: Text(translate("Delete")),
                                   value: "delete",
                                 ),
                                 PopupMenuItem(
+                                  height: RdStyle.menuHeight,
+                                  padding: RdStyle.menuPadding,
                                   child: Text(translate("Multi Select")),
                                   value: "multi_select",
                                 ),
                                 PopupMenuItem(
+                                  height: RdStyle.menuHeight,
+                                  padding: RdStyle.menuPadding,
                                   child: Text(translate("Properties")),
                                   value: "properties",
                                   enabled: false,
@@ -812,6 +844,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                                             "1.3.0") >=
                                         0)
                                   PopupMenuItem(
+                                    height: RdStyle.menuHeight,
+                                    padding: RdStyle.menuPadding,
                                     child: Text(translate("Rename")),
                                     value: "rename",
                                   )
@@ -914,11 +948,16 @@ class _FileManagerViewState extends State<FileManagerView> {
                 onPressed: controller.goToParentDirectory,
               ),
               PopupMenuButton<SortBy>(
+                  popUpAnimationStyle: rdEffects.animation,
+                  position: PopupMenuPosition.under,
+                  constraints: RdMenu.bounds,
                   tooltip: "",
                   icon: Icon(Icons.sort),
                   itemBuilder: (context) {
                     return SortBy.values
                         .map((e) => PopupMenuItem(
+                              height: RdStyle.menuHeight,
+                              padding: RdStyle.menuPadding,
                               child: Text(translate(e.toString())),
                               value: e,
                             ))

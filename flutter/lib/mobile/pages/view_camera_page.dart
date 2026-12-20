@@ -1,3 +1,5 @@
+import '../ui/menu.dart';
+import '../ui/effects.dart';
 import '../widgets/display_panel.dart';
 import '../widgets/rd_ui.dart';
 import 'dart:async';
@@ -474,23 +476,27 @@ class _ViewCameraPageState extends State<ViewCameraPage>
           .asMap()
           .entries
           .map((e) =>
-              PopupMenuItem<int>(child: e.value.getChild(), value: e.key))
+              PopupMenuItem<int>(height: RdStyle.menuHeight, padding: RdStyle.menuPadding, child: e.value.getChild(), value: e.key))
           .toList(),
       if (mobileActionMenus.isNotEmpty) PopupMenuDivider(),
       ...menus
           .asMap()
           .entries
-          .map((e) => PopupMenuItem<int>(
+          .map((e) => PopupMenuItem<int>(height: RdStyle.menuHeight, padding: RdStyle.menuPadding,
               child: e.value.getChild(),
               value: e.key + mobileActionMenus.length))
           .toList(),
     ];
     () async {
       var index = await showMenu(
+        popUpAnimationStyle: rdEffects.animation,
+        shape: RdMenu.shape(context),
+        constraints: RdMenu.bounds,
+        surfaceTintColor: Colors.transparent,
         context: context,
         position: RelativeRect.fromLTRB(x, y, x, y),
         items: more,
-        elevation: 8,
+        elevation: 4,
       );
       if (index != null) {
         if (index < mobileActionMenus.length) {
@@ -564,17 +570,21 @@ class _ViewCameraPageState extends State<ViewCameraPage>
     final menuItems = menus
         .asMap()
         .entries
-        .map((e) => PopupMenuItem<int>(child: e.value.getChild(), value: e.key))
+        .map((e) => PopupMenuItem<int>(height: RdStyle.menuHeight, padding: RdStyle.menuPadding, child: e.value.getChild(), value: e.key))
         .toList();
     Future.delayed(Duration.zero, () async {
       final size = MediaQuery.of(context).size;
       final x = 120.0;
       final y = size.height;
       var index = await showMenu(
+        popUpAnimationStyle: rdEffects.animation,
+        shape: RdMenu.shape(context),
+        constraints: RdMenu.bounds,
+        surfaceTintColor: Colors.transparent,
         context: context,
         position: RelativeRect.fromLTRB(x, y, x, y),
         items: menuItems,
-        elevation: 8,
+        elevation: 4,
       );
       if (index != null && index < menus.length) {
         menus[index].onPressed?.call();

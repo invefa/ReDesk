@@ -1,4 +1,4 @@
-import '../../mobile/widgets/rd_ui.dart' show rdSheet;
+import '../../mobile/widgets/rd_ui.dart' show rdSheet, RdStyle, RdSection;
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/gestures.dart';
@@ -67,23 +67,25 @@ class _PeerCardState extends State<_PeerCard>
   Widget gestureDetector({required Widget child}) {
     final PeerTabModel peerTabModel = Provider.of(context);
     final peer = super.widget.peer;
+    if (isMobile) {
+      return InkWell(
+          onLongPress: () => peerTabModel.select(peer),
+          onTap: () {
+            if (peerTabModel.multiSelectionMode) {
+              peerTabModel.select(peer);
+            } else {
+              widget.connect(context, peer.id);
+            }
+          },
+          child: child);
+    }
     return GestureDetector(
         // Web card actions have their own semantics; preserve pointer double-clicks.
         excludeFromSemantics: isWebDesktop,
-        onDoubleTap: isMobile || peerTabModel.multiSelectionMode
+        onDoubleTap: peerTabModel.multiSelectionMode
             ? null
             : () => widget.connect(context, peer.id),
-        onTap: () {
-          if (peerTabModel.multiSelectionMode) {
-            peerTabModel.select(peer);
-          } else {
-            if (isMobile) {
-              widget.connect(context, peer.id);
-            } else {
-              peerTabModel.select(peer);
-            }
-          }
-        },
+        onTap: () => peerTabModel.select(peer),
         onLongPress: () => peerTabModel.select(peer),
         child: child);
   }
@@ -96,8 +98,8 @@ class _PeerCardState extends State<_PeerCard>
         : peer.hostname.isNotEmpty
             ? peer.hostname
             : formatID(peer.id);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? const Color(0xffa4afbf) : const Color(0xff626f83);
+    final colors = Theme.of(context).colorScheme;
+    final muted = colors.onSurfaceVariant;
     final info = [
       peer.platform,
       if (name != formatID(peer.id)) formatID(peer.id)
@@ -110,7 +112,7 @@ class _PeerCardState extends State<_PeerCard>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  RdStyle.rowTitle.copyWith(fontWeight: FontWeight.w500)),
           const SizedBox(height: 4),
           if (info.isNotEmpty)
             Text(info,
@@ -137,18 +139,13 @@ class _PeerCardState extends State<_PeerCard>
         size: grid ? const Size(100, 76) : const Size(58, 46),
         painter: _DevicePainter(peer.platform, peer.online));
     final menu = checkBoxOrActionMorePortrait(peer);
-    return gestureDetector(
-        child: Container(
-            padding: EdgeInsets.fromLTRB(grid ? 12 : 6, 10, grid ? 10 : 0, 10),
-            decoration: BoxDecoration(
-                color: grid
-                    ? (dark ? const Color(0xff232832) : Colors.white)
-                    : Colors.transparent,
-                borderRadius: grid ? BorderRadius.circular(10) : null,
-                border: grid
-                    ? Border.all(color: muted.withOpacity(.2))
-                    : Border(
-                        bottom: BorderSide(color: muted.withOpacity(.16)))),
+    return Material(
+        color: colors.surface,
+        borderRadius: RdStyle.groupRadius,
+        clipBehavior: Clip.antiAlias,
+        child: gestureDetector(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 12, grid ? 12 : 4, 12),
             child: grid
                 ? Stack(children: [
                     Column(
@@ -168,7 +165,7 @@ class _PeerCardState extends State<_PeerCard>
                     const SizedBox(width: 14),
                     Expanded(child: details),
                     menu
-                  ])));
+                  ]))));
   }
 
   Widget _buildPortrait() {
@@ -700,9 +697,9 @@ abstract class BasePeerCard extends StatelessWidget {
                     top: false,
                     child: ListView(
                         shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                        padding: const EdgeInsets.only(bottom: 16),
                         children: [
-                          Row(children: [
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
                             CustomPaint(
                                 size: const Size(54, 44),
                                 painter:
@@ -718,9 +715,9 @@ abstract class BasePeerCard extends StatelessWidget {
                                     style:
                                         Theme.of(sheet).textTheme.titleMedium)),
                             CloseButton()
-                          ]),
+                          ])),
+                          RdSection('', [
                           ListTile(
-                              contentPadding: EdgeInsets.zero,
                               title: const Text('设备 ID'),
                               subtitle: SelectableText(formatID(peer.id)),
                               trailing: IconButton(
@@ -744,16 +741,15 @@ abstract class BasePeerCard extends StatelessWidget {
                           ])
                             if (field.$2.isNotEmpty)
                               ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  title: Text(field.$1),
+                                      title: Text(field.$1),
                                   subtitle: SelectableText(field.$2)),
-                          FilledButton(
+                          ]),
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: FilledButton(
                               onPressed: () {
                                 Navigator.pop(sheet);
                                 connectInPeerTab(context, peer, tab);
                               },
-                              child: const Text('连接设备'))
+                              child: const Text('连接设备')))
                         ])))),
       _connectAction(context),
       _transferFileAction(context),

@@ -374,7 +374,7 @@ class _PeersViewState extends State<_PeersView>
             final Widget child = Obx(() => isMobile &&
                     peerCardUiType.value == PeerUiType.grid
                 ? GridView.builder(
-                    padding: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
                             maxCrossAxisExtent: 240,
@@ -388,7 +388,7 @@ class _PeersViewState extends State<_PeersView>
                         itemCount: peers.length,
                         itemBuilder: (BuildContext context, int index) {
                           return buildOnePeer(peers[index], true).marginOnly(
-                              top: index == 0 ? 0 : space / 2,
+                              top: index == 0 ? (isMobile ? 6 : 0) : space / 2,
                               bottom: space / 2);
                         },
                       )

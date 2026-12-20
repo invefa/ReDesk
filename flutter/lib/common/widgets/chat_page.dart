@@ -1,3 +1,6 @@
+import '../../mobile/ui/theme.dart';
+import '../../mobile/ui/menu.dart';
+import '../../mobile/ui/effects.dart';
 import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
@@ -29,6 +32,9 @@ class ChatPage extends StatelessWidget implements PageShape {
   @override
   final appBarActions = [
     PopupMenuButton<MessageKey>(
+        popUpAnimationStyle: rdEffects.animation,
+        position: PopupMenuPosition.under,
+        constraints: RdMenu.bounds,
         tooltip: "",
         icon: unreadTopRightBuilder(gFFI.chatModel.mobileUnreadSum,
             icon: Icon(Icons.group)),
@@ -43,6 +49,8 @@ class ChatPage extends StatelessWidget implements PageShape {
             final connected =
                 gFFI.serverModel.clients.any((e) => e.id == key.connId);
             return PopupMenuItem<MessageKey>(
+              height: RdStyle.menuHeight,
+              padding: RdStyle.menuPadding,
               child: Row(
                 children: [
                   Icon(
@@ -51,7 +59,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                               : Icons.call_received_rounded,
                           color: Theme.of(context).colorScheme.primary)
                       .marginOnly(right: 6),
-                  Text("${user.firstName}   ${user.id}"),
+                  Expanded(child: Text("${user.firstName}   ${user.id}", overflow: TextOverflow.ellipsis)),
                   if (connected)
                     Container(
                       width: 10,

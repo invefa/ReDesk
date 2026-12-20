@@ -136,7 +136,8 @@ class HomePageState extends State<HomePage> {
                 : BottomNavigationBar(
                     key: navigationBarKey,
                     backgroundColor: bg,
-                    elevation: 1,
+                    elevation: 0,
+                    selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
                     selectedFontSize: 12,
                     unselectedFontSize: 12,
                     selectedItemColor: theme.colorScheme.primary,
@@ -146,6 +147,16 @@ class HomePageState extends State<HomePage> {
                     items: [
                       for (final p in tabs)
                         BottomNavigationBarItem(
+                            activeIcon: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                                decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withOpacity(.14),
+                                    borderRadius: RdStyle.controlRadius),
+                                child: Icon(p is ConnectionPage
+                                    ? Icons.desktop_windows_rounded
+                                    : p is ServerPage
+                                        ? Icons.smartphone_rounded
+                                        : Icons.settings_rounded, size: 20)),
                             icon: Icon(p is ConnectionPage
                                 ? Icons.desktop_windows_outlined
                                 : p is ServerPage

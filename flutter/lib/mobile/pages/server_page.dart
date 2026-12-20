@@ -456,10 +456,9 @@ class ServerInfo extends StatelessWidget {
     const Color colorNegative = Colors.red;
     const double iconMarginRight = 15;
     const double iconSize = 24;
-    const TextStyle textStyleHeading = TextStyle(
-        fontSize: 16.0, fontWeight: FontWeight.bold, color: Colors.grey);
-    const TextStyle textStyleValue =
-        TextStyle(fontSize: 25.0, fontWeight: FontWeight.bold);
+    final textStyleHeading = RdStyle.rowTitle.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant);
+    const textStyleValue = TextStyle(fontSize: 24, fontWeight: FontWeight.w500);
 
     void copyToClipboard(String value) {
       Clipboard.setData(ClipboardData(text: value));
@@ -653,7 +652,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
                   Expanded(
                       child: Text(
                     translate("android_version_audio_tip"),
-                    style: const TextStyle(color: MyTheme.darkGray),
+                    style: RdStyle.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ))
                 ]),
           PermissionRow(
@@ -866,9 +865,9 @@ class ClientInfo extends StatelessWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(client.name, style: const TextStyle(fontSize: 18)),
+                    Text(client.name, style: RdStyle.rowTitle),
                     const SizedBox(width: 8),
-                    Text(client.peerId, style: const TextStyle(fontSize: 10))
+                    Text(client.peerId, style: RdStyle.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))
                   ]))
             ],
           ),

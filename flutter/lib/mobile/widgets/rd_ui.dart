@@ -312,22 +312,11 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
           Padding(
               padding: const EdgeInsets.symmetric(
                   horizontal: RdStyle.pageInset, vertical: 4),
-              child: TextField(
+              child: RdSearchField(
                   controller: query,
                   focusNode: searchFocus,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (_) => setState(() {}),
-                  onTapOutside: (_) => searchFocus.unfocus(),
-                  decoration: InputDecoration(
-                      hintText: '搜索设置',
-                      fillColor: Theme.of(context).colorScheme.surface,
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: query.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清除搜索',
-                              onPressed: () => setState(query.clear),
-                              icon: const Icon(Icons.close, size: 18))))),
+                  hint: '搜索设置',
+                  onChanged: (_) => setState(() {}))),
           ...results,
           if (results.isEmpty)
             const Padding(

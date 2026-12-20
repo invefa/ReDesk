@@ -234,3 +234,51 @@ class RdSegments extends StatelessWidget {
         ]));
   }
 }
+
+class RdSearchField extends StatelessWidget {
+  const RdSearchField(
+      {super.key,
+      required this.controller,
+      required this.hint,
+      required this.onChanged,
+      this.focusNode});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final FocusNode? focusNode;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return TextField(
+        controller: controller,
+        focusNode: focusNode,
+        onTapOutside: (_) =>
+            (focusNode ?? FocusManager.instance.primaryFocus)?.unfocus(),
+        textInputAction: TextInputAction.search,
+        onChanged: onChanged,
+        style: const TextStyle(fontSize: 15),
+        decoration: InputDecoration(
+            hintText: hint,
+            fillColor: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.focused)
+                    ? Color.alphaBlend(
+                        colors.primary.withOpacity(.08), colors.surface)
+                    : colors.surface),
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIconConstraints: const BoxConstraints(minWidth: 42),
+            suffixIconConstraints:
+                const BoxConstraints(maxHeight: 44, maxWidth: 44),
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, value, __) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: '清除搜索',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          controller.clear();
+                          onChanged('');
+                        }))));
+  }
+}

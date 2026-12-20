@@ -35,7 +35,7 @@ class _ScanPageState extends State<ScanPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan QR'),
+        title: const Text('扫描二维码'),
         actions: [
           _buildImagePickerButton(),
           _buildFlashToggleButton(),
@@ -56,9 +56,9 @@ class _ScanPageState extends State<ScanPage> {
       onQRViewCreated: _onQRViewCreated,
       overlay: QrScannerOverlayShape(
         borderColor: Theme.of(context).colorScheme.primary,
-        borderRadius: 10,
+        borderRadius: 12,
         borderLength: 30,
-        borderWidth: 10,
+        borderWidth: 4,
         cutOutSize: scanArea,
       ),
       onPermissionSet: (ctrl, p) => _onPermissionSet(context, ctrl, p),

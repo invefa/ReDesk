@@ -1,3 +1,4 @@
+import '../ui/theme.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -679,6 +680,8 @@ class _TerminalPageState extends State<TerminalPage>
         onPressed: _toggleRow3Expanded,
         child: Text(_row3Expanded ? '∧' : '∨'),
         style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: const RoundedRectangleBorder(borderRadius: RdStyle.keyRadius),
           minimumSize: const Size(terminalKeyboardKeyWidth, 32),
           padding: EdgeInsets.zero,
           textStyle: const TextStyle(fontSize: 12),
@@ -718,6 +721,8 @@ class _TerminalPageState extends State<TerminalPage>
         onPressed: onPressed,
         child: Text(text),
         style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: const RoundedRectangleBorder(borderRadius: RdStyle.keyRadius),
           minimumSize: const Size(terminalKeyboardKeyWidth, 32),
           padding: EdgeInsets.zero,
           textStyle: const TextStyle(fontSize: 12),
@@ -742,6 +747,8 @@ class _TerminalPageState extends State<TerminalPage>
       },
       child: Text(label),
       style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: const RoundedRectangleBorder(borderRadius: RdStyle.keyRadius),
         minimumSize: const Size(terminalKeyboardKeyWidth, 32),
         padding: EdgeInsets.zero,
         textStyle: const TextStyle(fontSize: 12),

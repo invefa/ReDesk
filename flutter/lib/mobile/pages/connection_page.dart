@@ -98,56 +98,23 @@ class _ConnectionPageState extends State<ConnectionPage> {
             delegate: SliverChildListDelegate([
           if (isMobile)
             Padding(
-                padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Row(children: [
-                  Expanded(
-                      child: TextField(
-                          controller: peerSearchTextController,
-                          onChanged: (v) => peerSearchText.value = v.trim(),
-                          textInputAction: TextInputAction.search,
-                          style: const TextStyle(fontSize: 15),
-                          decoration: InputDecoration(
-                              hintText: '搜索设备名称或 ID',
-                              isDense: true,
-                              filled: true,
-                              fillColor: WidgetStateColor.resolveWith(
-                                  (states) => states
-                                          .contains(WidgetState.focused)
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .primary
-                                          .withOpacity(.09)
-                                      : Theme.of(context).colorScheme.surface),
-                              contentPadding:
-                                  const EdgeInsets.symmetric(vertical: 12),
-                              prefixIcon: const Icon(Icons.search, size: 20),
-                              prefixIconConstraints:
-                                  const BoxConstraints(minWidth: 40),
-                              border: const OutlineInputBorder(
-                                  borderRadius: RdStyle.controlRadius,
-                                  borderSide: BorderSide.none),
-                              suffixIcon: Obx(() => peerSearchText.value.isEmpty
-                                  ? const SizedBox.shrink()
-                                  : IconButton(
-                                      icon: const Icon(Icons.close, size: 18),
-                                      onPressed: () {
-                                        peerSearchTextController.clear();
-                                        peerSearchText.value = '';
-                                      })),
-                              suffixIconConstraints: const BoxConstraints(
-                                  maxHeight: 44, maxWidth: 44)))),
+                  Expanded(child: RdSearchField(
+                      controller: peerSearchTextController,
+                      hint: '搜索设备名称或 ID',
+                      onChanged: (v) => peerSearchText.value = v.trim())),
                   const SizedBox(width: 8),
-                  IconButton.filled(
+                  IconButton(
                       tooltip: '添加设备',
                       onPressed: _addDevice,
                       style: IconButton.styleFrom(
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primary,
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onPrimary,
+                          minimumSize: const Size.square(44),
+                          backgroundColor: Theme.of(context).colorScheme.surface,
+                          foregroundColor: Theme.of(context).colorScheme.primary,
                           shape: const RoundedRectangleBorder(
-                              borderRadius: RdStyle.controlRadius)),
-                      icon: const Icon(Icons.add))
+                              borderRadius: RdStyle.fieldRadius)),
+                      icon: const Icon(Icons.add_rounded, size: 24))
                 ]))
           else
             _buildRemoteIDTextField(),
@@ -157,7 +124,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
           child: PeerTabPage(),
         )
       ],
-    ).marginOnly(top: 2, left: 10, right: 10);
+    ).marginSymmetric(horizontal: RdStyle.pageInset);
   }
 
   final _peerRevision = ValueNotifier(0);
@@ -311,7 +278,11 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                       child: ConstrainedBox(
                                           constraints: const BoxConstraints(
                                               maxHeight: 245),
-                                          child: list))
+                                          child: Material(
+                                              borderRadius: RdStyle.groupRadius,
+                                              clipBehavior: Clip.antiAlias,
+                                              color: theme.colorScheme.surface,
+                                              child: list)))
                                 ],
                                 if (!compact) ...[
                                   const SizedBox(height: 12),

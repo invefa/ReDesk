@@ -1,3 +1,4 @@
+import '../../mobile/ui/theme.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../mobile/ui/menu.dart';
 import 'dart:ui' as ui;
@@ -236,60 +237,38 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
-    if (isMobile)
+    if (isMobile) {
+      final colors = Theme.of(context).colorScheme;
       return ListView(scrollDirection: Axis.horizontal, children: [
         for (final t in model.visibleEnabledOrderedIndexs)
           Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
-              child: Material(
-                  color: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(borderRadius: BorderRadius.circular(8),
-                      splashFactory: NoSplash.splashFactory,
-                      highlightColor: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withOpacity(.09),
-                      onLongPress: mobileShowTabVisibilityMenu,
-                      onTap: isOptionFixed(kOptionPeerTabIndex)
-                          ? null
-                          : () => _selectMobile(t),
-                      child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 7),
-                          child: Stack(alignment: Alignment.center, children: [
-                            Text(
-                                model
-                                    .tabTooltip(t)
-                                    .replaceFirst('最近访问过', '最近访问'),
-                                style: TextStyle(
-                                    fontWeight: model.currentTab == t
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    fontSize: 14,
-                                    color: model.currentTab == t
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context).hintColor)),
-                            Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 2,
-                                child: AnimatedFractionallySizedBox(
-                                    duration: rdEffects.time(160),
-                                    curve: Curves.easeOut,
-                                    widthFactor:
-                                        model.currentTab == t ? 0.7 : 0,
-                                    child: Container(
-                                        height: 2.5,
-                                        decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
-                                            borderRadius:
-                                                BorderRadius.circular(3)))))
-                          ])))))
+              padding: const EdgeInsetsDirectional.only(end: 2, top: 5, bottom: 5),
+              child: Semantics(
+                  selected: model.currentTab == t,
+                  child: Material(
+                      color: model.currentTab == t
+                          ? colors.primary.withOpacity(.14)
+                          : Colors.transparent,
+                      animationDuration: RdStyle.motion,
+                      borderRadius: RdStyle.controlRadius,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                          onLongPress: mobileShowTabVisibilityMenu,
+                          onTap: isOptionFixed(kOptionPeerTabIndex)
+                              ? null
+                              : () => _selectMobile(t),
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Center(child: Text(
+                                  model.tabTooltip(t).replaceFirst('最近访问过', '最近访问'),
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: model.currentTab == t
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant))))))))
       ]);
+    }
     var counter = -1;
     return ReorderableListView(
         buildDefaultDragHandles: false,
