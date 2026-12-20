@@ -37,6 +37,12 @@ bool isTrack(String command) => command == 'wheel' || command == 'slider';
 bool standaloneControl(String command) =>
     isTrack(command) || command == 'touchArea';
 
+const moveControl = 'moveControl';
+const holdCompanions = ['drag', 'secondDrag', 'release'];
+
+bool movesOnHold(Map<String, dynamic> style) =>
+    style['hold'] == moveControl && style['program'] == null;
+
 String? movementConflict(String action, Map<String, dynamic> style) {
   if (style.containsKey('program')) return '自定义行为';
   if (const ['hold', 'drag', 'secondDrag'].any(style.containsKey))
@@ -490,6 +496,9 @@ class ControlLayout {
         for (final e in values.entries) {
           final valid = switch (e.key) {
             'program' => validProgram(e.value, ControlPadSettings.validCommand),
+            'hold' when e.value == moveControl => item['command'] is String &&
+                !standaloneControl(item['command']) &&
+                !holdCompanions.any(values.containsKey),
             'startAction' ||
             'endAction' ||
             'negativeAction' ||
@@ -626,7 +635,8 @@ class ControlLayout {
                 .contains(p.dock) ||
             p.gap < 0 ||
             p.gap > 16 ||
-            p.keys.any((k) => standaloneControl(k.command)))
+            p.keys.any((k) =>
+                standaloneControl(k.command) || k.style['hold'] == moveControl))
           throw const FormatException();
         if (!item.containsKey('foldable')) {
           final handle = result.keys
@@ -877,7 +887,8 @@ class ControlPadSettings extends ChangeNotifier {
     return value is bool ? value : fallback;
   }
 
-  bool movable(int id) => flag(id, 'movable', defaultMovable);
+  bool movable(int id) =>
+      movesOnHold(styleFor(id)) || flag(id, 'movable', defaultMovable);
   int opacityFor(int id) {
     final value = styleFor(id)['opacity'];
     return value is int ? value.clamp(10, 100) : defaultOpacity;

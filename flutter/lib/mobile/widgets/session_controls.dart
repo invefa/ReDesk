@@ -52,6 +52,7 @@ Future<String?> _chooseAction(BuildContext context,
     bool grouped = false,
     bool allowTargets = true,
     ControlLayout? layout,
+    bool allowMove = false,
     bool programOnly = false,
     ValueChanged<String>? onAdd}) {
   final source = layout ?? ControlPadSettings.instance.layout;
@@ -183,6 +184,13 @@ Future<String?> _chooseAction(BuildContext context,
                                         ],
                                         if (category == 0)
                                           Wrap(children: [
+                                            if (allowMove && matches('移动当前组件'))
+                                              TextButton.icon(
+                                                  onPressed: () =>
+                                                      pick(moveControl),
+                                                  icon: const Icon(
+                                                      Icons.open_with),
+                                                  label: const Text('移动当前组件')),
                                             for (final k in [
                                               'Ctrl+C',
                                               'Ctrl+V',
@@ -517,7 +525,9 @@ Future<void> editControlKey(
                         child: Text(
                             value == null
                                 ? (getWheel() ? '默认滚动' : '未设置')
-                                : _controlLabel(next, value),
+                                : value == moveControl
+                                    ? '移动当前组件'
+                                    : _controlLabel(next, value),
                             overflow: TextOverflow.ellipsis)),
                     if (value != null)
                       IconButton(
@@ -529,9 +539,37 @@ Future<void> editControlKey(
                   ]),
                   onTap: () async {
                     final picked = await _chooseAction(ctx,
-                        keyboard: false, grouped: true, allowTargets: false);
+                        keyboard: false,
+                        grouped: true,
+                        allowTargets: false,
+                        allowMove: event == 'hold' && owner == null);
+                    if (picked == moveControl &&
+                        holdCompanions.any(style.containsKey)) {
+                      if (!ctx.mounted) return;
+                      final replace = await showDialog<bool>(
+                          context: ctx,
+                          builder: (dialog) => AlertDialog(
+                                  title: const Text('改为长按移动？'),
+                                  content:
+                                      const Text('这会清除已绑定的长按拖动、另一指拖动和松开动作。'),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () => Navigator.pop(dialog),
+                                        child: const Text('取消')),
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialog, true),
+                                        child: const Text('更改'))
+                                  ]));
+                      if (replace != true) return;
+                    }
                     if (ctx.mounted && picked != null)
                       refresh(() {
+                        if (picked == moveControl) {
+                          for (final field in holdCompanions) {
+                            style.remove(field);
+                          }
+                        }
                         style[event] = picked;
                         style.remove('movable');
                       });
@@ -560,8 +598,10 @@ Future<void> editControlKey(
                                 if (selected != command &&
                                     movementConflict(selected, style) != null)
                                   style.remove('movable');
-                                if (standaloneControl(selected))
+                                if (standaloneControl(selected)) {
                                   style.remove('program');
+                                  if (movesOnHold(style)) style.remove('hold');
+                                }
                                 if (command != selected) {
                                   if (isTrack(command)) {
                                     for (final field in [
@@ -613,7 +653,9 @@ Future<void> editControlKey(
                                 'secondDrag': '长按后另一指拖动',
                                 'release': '长按松开'
                               }.entries)
-                                binding(item.key, item.value),
+                                if (!movesOnHold(style) ||
+                                    !holdCompanions.contains(item.key))
+                                  binding(item.key, item.value),
                               const Padding(
                                   padding: EdgeInsets.symmetric(
                                       horizontal: 16, vertical: 6),
@@ -804,10 +846,11 @@ Future<void> editControlKey(
                           'repeat': '长按连发',
                         'border': '显示边框',
                         'fade': '指针经过时淡化',
-                        'movable': '自由移动',
-                        if (style['movable'] ??
-                            (movementConflict(command, style) == null &&
-                                pad.defaultMovable))
+                        if (!movesOnHold(style)) 'movable': '自由移动',
+                        if (movesOnHold(style) ||
+                            (style['movable'] ??
+                                (movementConflict(command, style) == null &&
+                                    pad.defaultMovable)))
                           'snap': '自动靠边',
                         'replace': '展开后隐藏此键'
                       }.entries)

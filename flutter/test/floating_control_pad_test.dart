@@ -940,6 +940,47 @@ void main() {
     expect(find.byIcon(Icons.paste), findsNothing);
   });
 
+  testWidgets('hold to move commits only on release and keeps short taps',
+      (tester) async {
+    final settings = ControlPadSettings();
+    final ffi = _Ffi();
+    final layout = ControlLayout(keys: [
+      ControlKey(1, 'Ctrl+C',
+          style: {'hold': moveControl}, landscape: const Offset(.5, .5))
+    ]);
+    await settings.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Stack(children: [
+      FloatingControlPad(ffi: ffi, settings: settings)
+    ]))));
+    await tester.pumpAndSettle();
+    final key = find.byKey(const ValueKey(1));
+    final origin = tester.getCenter(key);
+    await tester.tap(key);
+    await tester.pumpAndSettle();
+    await tester.drag(key, const Offset(85, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(key), origin);
+    for (final cancel in [true, false]) {
+      final press = await tester.startGesture(origin);
+      await tester.pump(const Duration(milliseconds: 400));
+      await press.moveBy(const Offset(85, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(key).dx, greaterThan(origin.dx + 60));
+      if (cancel) {
+        await press.cancel();
+      } else {
+        await press.up();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(key) == origin, cancel);
+      expect(settings.layout.key(1).landscape == const Offset(.5, .5), cancel);
+    }
+    expect(ffi.input.keys, ['Ctrl+C']);
+    expect(ffi.input.mouseEvents, isEmpty);
+  });
+
   testWidgets(
       'custom control gestures release mouse holds and isolate the second finger',
       (tester) async {

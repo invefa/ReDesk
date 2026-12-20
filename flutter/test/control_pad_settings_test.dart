@@ -262,6 +262,29 @@ void main() {
     pad.load();
     expect(pad.layout.panels.single.name, '工具栏');
   });
+  test('move is exclusive to standalone button holds', () async {
+    final store = _Store();
+    final pad = ControlPadSettings()
+      ..configureStorage(reader: store.read, writer: store.write)
+      ..load();
+    final button = ControlKey(1, 'Ctrl+C', style: {'hold': moveControl});
+    final layout = ControlLayout(keys: [button]);
+    await pad.saveLayout(layout);
+    pad.load();
+    expect(movesOnHold(pad.layout.key(1).style), isTrue);
+    for (final event in holdCompanions) {
+      button.style = {'hold': moveControl, event: 'left'};
+      await expectLater(pad.saveLayout(layout), throwsFormatException);
+    }
+    button.style = {'doubleTap': moveControl};
+    await expectLater(pad.saveLayout(layout), throwsFormatException);
+    button.style = {'hold': moveControl};
+    await expectLater(
+        pad.saveLayout(ControlLayout(panels: [
+          ControlPanel(2, '组', keys: [button])
+        ])),
+        throwsFormatException);
+  });
   test('invalid targets are rejected before saving', () async {
     final pad = ControlPadSettings();
     final next = ControlLayout(keys: [ControlKey(0, 'show:4')]);

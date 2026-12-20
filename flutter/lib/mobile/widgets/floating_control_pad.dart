@@ -902,7 +902,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
           style['movable'] ?? (conflict == null && _settings.defaultMovable);
       final face =
           Opacity(opacity: _settings.opacityFor(slot) / 100, child: child);
-      if (!movable) return face;
+      if (movesOnHold(style) || !movable) return face;
       if (conflict == null) {
         return GestureDetector(
             onPanUpdate: (d) => _move(slot, viewport, d),
@@ -1104,6 +1104,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final panel = _settings.layout.panel(id);
     final style = panel?.style ?? _settings.styleFor(id);
     final action = panel?.axis ?? _settings.commandAt(id);
+    if (panel == null && movesOnHold(style)) return false;
     return (panel != null && panel.dock != 'free') ||
         !(style['movable'] ??
             (movementConflict(action, style) == null &&
@@ -2066,7 +2067,7 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       final button = _mouseButtons[command];
       if (button != null) {
         _down(pointer, button, slot);
-      } else if (command != null) {
+      } else if (command != null && command != moveControl) {
         _dispatch(command, ctx, slot);
       }
       if (mounted)
@@ -2088,7 +2089,20 @@ class _FloatingControlPadState extends State<FloatingControlPad>
       }
       return;
     }
-    final command = _settings.styleFor(slot)[extra ? 'secondDrag' : 'drag'];
+    final style = _settings.styleFor(slot);
+    if (movesOnHold(style)) {
+      if (!extra && _viewport != null) {
+        _move(
+            slot,
+            _viewport!,
+            DragUpdateDetails(
+                sourceTimeStamp: event.timeStamp,
+                globalPosition: event.position,
+                delta: event.delta));
+      }
+      return;
+    }
+    final command = style[extra ? 'secondDrag' : 'drag'];
     if (command == null) return;
     final button = _mouseButtons[command];
     if (button != null) {
@@ -2130,6 +2144,16 @@ class _FloatingControlPadState extends State<FloatingControlPad>
         _pressed.remove(pointer);
         _sustained.remove(pointer);
       });
+      if (movesOnHold(style)) {
+        if (_moving == slot) {
+          if (event is PointerUpEvent) {
+            _finishButtonDrag(slot, _viewport!);
+          } else {
+            _cancelMove();
+          }
+        }
+        return;
+      }
       if (event is PointerUpEvent && style['release'] != null)
         _dispatch(style['release'], ctx, slot);
       return;
