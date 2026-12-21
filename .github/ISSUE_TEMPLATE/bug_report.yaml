@@ -4,10 +4,11 @@ body:
   - type: markdown
     attributes:
       value: 请裁掉状态栏和私人内容，隐藏设备ID、网络地址及凭据。Remove identifiers and private content from attachments.
-  - type: input
+  - type: textarea
     id: version
     attributes:
       label: ReDesk版本 / ReDesk version
+      description: 新版可在「关于 ReDesk」长按版本号复制构建信息。In newer builds, hold the version in About ReDesk to copy build details.
     validations:
       required: true
   - type: textarea

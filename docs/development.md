@@ -2,6 +2,10 @@
 
 [Android构建](ANDROID.md) · [贡献指南](../CONTRIBUTING.md) · [控制组件开发记录](control-components-roadmap.md)
 
+## 开发包与公开版本
+
+准备好原生库、依赖和签名后，在 Windows 仓库根目录运行 `./redesk.ps1 build`，或用 `./redesk.ps1 install` 构建并安装。日常提交保持公开版本号，更新内容记入[未发布](../CHANGELOG.md)。编号、试装与发布步骤见[版本与发布](versioning.md)。
+
 ## 从界面找到代码
 
 | 调整目标 | 入口与职责 |
@@ -43,12 +47,6 @@ Windows下将`REDESK_CONTROL_LIB`设为主机编译出的DLL绝对路径。手�
 
 ## 文档素材
 
-在已准备好 Android 构建环境的 `flutter/` 目录运行以下命令，生成可与日常版并装的「ReDesk 展示」。
-
-```sh
-flutter build apk --release -t lib/showcase.dart --split-per-abi --target-platform android-arm64
-```
-
-将 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` 另存为 `ReDesk-Showcase-arm64.apk`，后续构建会复用同一输出路径。展示版使用独立包名 `me.invefa.redesk.showcase` 和本地样例，已移除联网权限。右上角切换明暗主题，在首页滑动或长按快捷键即可演示堆叠。在「Lua 脚本 → 试用 → 模拟」中点「执行一次」，再点「沿用本次状态」后重新执行，可观察复制与粘贴交替触发。
+Windows 下在仓库根目录执行 `./redesk.ps1 build -Showcase`。脚本会在 `build/` 单独保存带版本号的展示包。展示版使用独立包名 `me.invefa.redesk.showcase` 和本地样例，已移除联网权限。右上角切换明暗主题，在首页滑动或长按快捷键即可演示堆叠。在「Lua 脚本 → 试用 → 模拟」中点「执行一次」，再点「沿用本次状态」后重新执行，可观察复制与粘贴交替触发。
 
 首页使用应用自带的[图标](../flutter/assets/redesk_mark.png)和[界面局部](assets/)。保持界面原有色彩，裁掉系统栏、输入法、任务切换界面和设备标识，清除图片元数据。演示脚本只使用示例动作，录制堆叠时可用`FloatingControlPad.preview`，避免向真实电脑发送输入。

@@ -1,6 +1,8 @@
 # 构建 ReDesk Android
 
-从对应发布标签开始，使用 Linux x86_64、Flutter 3.24.5、JDK 21、Android SDK 36 和 NDK r28c（28.2.13676358）。安装 Rust、Clang、CMake 3.22.1、Ninja、pkg-config 和 Protobuf，配置 ANDROID_HOME、ANDROID_NDK_HOME、ANDROID_NDK_ROOT 和 VCPKG_ROOT。使用 vcpkg 提交 9e593bb18ea69cc5095e012465dcd675a822ed0d。原生依赖补丁和工具环境可对照[上游 Android 构建步骤](../.github/upstream-workflows/flutter-build.yml)。
+复现公开版本时，从对应发布标签开始，使用 Linux x86_64、Flutter 3.24.5、JDK 21、Android SDK 36 和 NDK r28c（28.2.13676358）。安装 Rust、Clang、CMake 3.22.1、Ninja、pkg-config 和 Protobuf，配置 ANDROID_HOME、ANDROID_NDK_HOME、ANDROID_NDK_ROOT 和 VCPKG_ROOT。使用 vcpkg 提交 9e593bb18ea69cc5095e012465dcd675a822ed0d。原生依赖补丁和工具环境可对照[上游 Android 构建步骤](../.github/upstream-workflows/flutter-build.yml)。
+
+Windows 日常试装和发布准备请使用[版本与发布](versioning.md)中的脚本。下面的原始 Flutter 命令直接读取检出版本的版本号，适合复现标签。
 
 ## 获取源码和生成桥接代码
 

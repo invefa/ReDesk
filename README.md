@@ -26,7 +26,9 @@ ReDesk是一款基于[RustDesk](https://github.com/rustdesk/rustdesk)独立开�
 2. 在电脑上打开RustDesk。如果使用自建服务，在手机「设置 → 网络与服务器 → ID/中继服务器」填入对应地址和公钥。
 3. 在手机「设备」页点加号，输入电脑的设备ID。由电脑端接受请求，或输入连接密码。
 
-[安装与校验](docs/getting-started.md) · [更新记录](CHANGELOG.md) · [连接问题](docs/troubleshooting.md)
+主分支包含开发中的功能。公开安装包以发布页为准。新版支持在「设置 → 关于 ReDesk」轻点版本号查看构建信息，长按复制。
+
+[版本与发布](docs/versioning.md) · [安装与校验](docs/getting-started.md) · [更新记录](CHANGELOG.md) · [连接问题](docs/troubleshooting.md)
 
 ## 把四个快捷键放进一枚按键
 

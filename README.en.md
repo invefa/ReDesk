@@ -26,7 +26,9 @@ ReDesk is an independently maintained Android remote desktop client based on [Ru
 2. Start RustDesk on your computer. If you self-host, configure the same ID server, relay and public key under Settings → Network and servers on your phone.
 3. Tap the plus sign on the Devices page, enter the computer's ID and request a connection. Accept on the computer or enter the connection password.
 
-[Installation](docs/getting-started.md) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
+The main branch includes unreleased features. Use GitHub Releases for public builds. In newer builds, tap the version in Settings → About ReDesk for build details or hold to copy them. Preview updates include Beta, RC and stable releases. Turn previews off to receive stable releases only.
+
+[Versioning and releases](docs/versioning.md) · [Installation](docs/getting-started.md) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ## Four shortcuts in one spot
 
