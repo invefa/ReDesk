@@ -34,7 +34,9 @@ extension _CodeTools on _CodeState {
 
     final event =
         RegExp(r'''\bevent\s*[=~]=\s*(["'])(\w*)$''').firstMatch(line);
-    if (event != null) {
+    final code = luaCodeOnly(before);
+    if (event != null &&
+        code.startsWith('event', before.length - line.length + event.start)) {
       final prefix = event[2]!;
       for (final key in {...widget.events, ...controlEvents.keys}) {
         if (key.startsWith(prefix))
@@ -45,9 +47,19 @@ extension _CodeTools on _CodeState {
       }
       return items;
     }
-    final code = luaCodeOnly(before);
     if (code.isNotEmpty && code.endsWith(' ') && !before.endsWith(' '))
       return [];
+    final mathPrefix = RegExp(r'\bmath\.(\w*)$').firstMatch(code)?[1];
+    if (mathPrefix != null) {
+      for (final name in luaMath.where((s) => s.startsWith(mathPrefix))) {
+        final fn =
+            !const {'pi', 'huge', 'maxinteger', 'mininteger'}.contains(name) &&
+                !rest.startsWith('(');
+        offer('math.' + name, name + (fn ? '()' : ''), mathPrefix.length,
+            cursor: name.length + (fn ? 1 : 0));
+      }
+      return items;
+    }
     final direct = RegExp(r'\baction\s*\(\s*(\d+)\s*\)')
         .firstMatch(luaCodeOnly(doc.text.split('\n')[doc.line - 1]));
     final slot = int.tryParse(direct?[1] ?? '');
@@ -70,8 +82,15 @@ extension _CodeTools on _CodeState {
             child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(entry.signature, style: RdStyle.caption))));
+      final hints = luaParameterHints[call[1]];
+      if (hints != null && args.length <= hints.length) {
+        items.add(Center(
+            child: Text(hints[args.length - 1],
+                style: RdStyle.caption
+                    .copyWith(color: Theme.of(context).colorScheme.primary))));
+      }
       final typed = args.last.trimLeft();
-      if (RegExp(r'^\d*$').hasMatch(typed)) {
+      if (RegExp(r'^\d*$').hasMatch(typed + suffix)) {
         if (call[1] == 'action' && args.length == 1) {
           for (int i = 0; i < widget.actions.length; i++)
             offer((i + 1).toString() + ' · ' + widget.actions[i],
@@ -85,6 +104,30 @@ extension _CodeTools on _CodeState {
     }
     final prefix = RegExp(r'[a-zA-Z_]\w*$').firstMatch(code)?[0];
     if (prefix != null) {
+      final names = <String, bool>{};
+      for (final m in RegExp(r'\b(local|function)\s+([a-zA-Z_]\w*)')
+          .allMatches(code.substring(0, code.length - prefix.length))) {
+        names[m[2]!] = m[1] == 'function';
+      }
+      for (final name
+          in names.keys.where((n) => n.startsWith(prefix) && n != prefix)) {
+        final fn = names[name]! && !rest.startsWith('(');
+        offer(name + (fn ? '()' : ''), name + (fn ? '()' : ''), prefix.length,
+            cursor: name.length + (fn ? 1 : 0));
+      }
+      if (prefix == 'if' || prefix == 'for' || prefix == 'function') {
+        final spaces = RegExp(r'^\s*').firstMatch(line)![0]!;
+        final head = {
+          'if': 'if  then',
+          'for': 'for i = 1,  do',
+          'function': 'function ()'
+        }[prefix]!;
+        offer(
+            prefix + ' … end',
+            head + '\n' + spaces + doc.indent + '\n' + spaces + 'end',
+            prefix.length,
+            cursor: prefix == 'for' ? 11 : prefix.length + 1);
+      }
       for (final e in luaReference
           .where((e) => e.section != '事件' && e.name.startsWith(prefix))) {
         final fn = e.signature.contains('(') && !rest.startsWith('(');
@@ -96,6 +139,82 @@ extension _CodeTools on _CodeState {
         offer(keyword, keyword, prefix.length);
     }
     return items;
+  }
+
+  List<String> get defaultSymbols => [
+        ...LuaTyping.brackets.keys,
+        '=',
+        '==',
+        '~=',
+        '--',
+        ',',
+        '+',
+        '-',
+        '*',
+        '/',
+        '<',
+        '>'
+      ];
+  List<String> get symbols =>
+      (rdEffects.option('codeSymbols') as List?)
+          ?.whereType<String>()
+          .where(defaultSymbols.contains)
+          .toList() ??
+      defaultSymbols;
+  Future<void> editSymbols() async {
+    final order = symbols;
+    final remaining = defaultSymbols.where((s) => !order.contains(s)).toList();
+    await rdSheet<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+            builder: (_, update) => SafeArea(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    const SizedBox(width: 16),
+                    const Expanded(child: Text('快捷符号 · 长按排序')),
+                    TextButton(
+                        onPressed: () {
+                          rdEffects.set('codeSymbols', null);
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('重置')),
+                    TextButton(
+                        onPressed: () {
+                          rdEffects.set('codeSymbols', order);
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('完成'))
+                  ]),
+                  if (remaining.isNotEmpty)
+                    Wrap(children: [
+                      for (final s in remaining)
+                        TextButton(
+                            onPressed: () => update(() {
+                                  order.add(s);
+                                  remaining.remove(s);
+                                }),
+                            child: Text('+ ' + s))
+                    ]),
+                  Flexible(
+                      child: ReorderableListView.builder(
+                          shrinkWrap: true,
+                          itemCount: order.length,
+                          onReorder: (a, b) => update(() {
+                                order.insert(
+                                    a < b ? b - 1 : b, order.removeAt(a));
+                              }),
+                          itemBuilder: (_, i) => ListTile(
+                              key: ValueKey(order[i]),
+                              dense: true,
+                              leading: const Icon(Icons.drag_indicator),
+                              title: Text(order[i] +
+                                  (LuaTyping.brackets[order[i]] ?? '')),
+                              trailing: IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  onPressed: () => update(() =>
+                                      remaining.add(order.removeAt(i)))))))
+                ]))));
+    refresh();
   }
 
   List<Widget> tools() {
@@ -130,20 +249,7 @@ extension _CodeTools on _CodeState {
                 insert('0x' + value.value.toRadixString(16).padLeft(8, '0'),
                     start: start + match.start, end: start + match.end);
             }),
-      for (final s in [
-        ...LuaTyping.brackets.keys,
-        '=',
-        '==',
-        '~=',
-        '--',
-        ',',
-        '+',
-        '-',
-        '*',
-        '/',
-        '<',
-        '>'
-      ])
+      for (final s in symbols)
         TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(38, 38)),
             onPressed: () => symbol(s),
@@ -161,6 +267,7 @@ extension _CodeTools on _CodeState {
                     child: Wrap(spacing: 8, runSpacing: 6, children: [
                       for (final title in [
                         '检查代码',
+                        '整理缩进',
                         '查找替换',
                         '跳转行',
                         '复制行',
@@ -178,6 +285,8 @@ extension _CodeTools on _CodeState {
                     ])))));
     if (!mounted || op == null) return;
     switch (op) {
+      case '整理缩进':
+        if (!doc.formatIndent()) message('整理后超过脚本长度限制');
       case '检查代码':
         validate(report: true);
       case '脚本接口':
@@ -218,7 +327,25 @@ extension _CodeTools on _CodeState {
                       max: 20,
                       value: font,
                       onChanged: (v) => rdEffects.set('codeFont', v.round())),
+                  ListTile(
+                      title: const Text('快捷符号'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: editSymbols),
+                  ListTile(
+                      title: const Text('缩进'),
+                      trailing: RdSelect(
+                          value: rdEffects.option('codeTab') as String? ?? '2',
+                          options: const {
+                            '2': '2 空格',
+                            '4': '4 空格',
+                            'tab': 'Tab'
+                          },
+                          onChanged: (v) {
+                            rdEffects.set('codeTab', v);
+                            doc.indent = v == 'tab' ? '\t' : ' ' * int.parse(v);
+                          })),
                   for (final e in const {
+                    'codeLines': '显示行号',
                     'codeWrap': '自动换行',
                     'codePairs': '括号与引号配对',
                     'codeIndent': '自动缩进',
@@ -427,6 +554,21 @@ extension _CodeTools on _CodeState {
                                                   fontFamily: 'monospace',
                                                   fontSize: 13))),
                                       Wrap(children: [
+                                        if (section == '绘制' || section == '动画')
+                                          TextButton(
+                                              onPressed: () async {
+                                                final source =
+                                                    await rdSheet<String>(
+                                                        context: ctx,
+                                                        kind:
+                                                            RdSheetKind.editor,
+                                                        builder: (_) =>
+                                                            _CodeParameters(e));
+                                                if (source != null &&
+                                                    ctx.mounted)
+                                                  Navigator.pop(ctx, source);
+                                              },
+                                              child: const Text('调整参数')),
                                         if (section == '收藏')
                                           TextButton(
                                               onPressed: () => update(() {

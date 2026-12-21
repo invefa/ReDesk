@@ -88,9 +88,14 @@ typedef _Run = Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double,
     Double, Pointer<Double>, Pointer<Uint8>);
 typedef _Invoke = int Function(Pointer<Utf8>, Pointer<Utf8>, double, double,
     double, Pointer<Double>, Pointer<Uint8>);
-final _invoke = DynamicLibrary.open(
-        Platform.environment['REDESK_CONTROL_LIB'] ?? 'libredesk_control.so')
-    .lookupFunction<_Run, _Invoke>('control_run');
+final _library = DynamicLibrary.open(
+    Platform.environment['REDESK_CONTROL_LIB'] ?? 'libredesk_control.so');
+final _invoke = _library.lookupFunction<_Run, _Invoke>('control_run');
+final _preview = _library.lookupFunction<
+    Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double, Double,
+        Pointer<Double>, Pointer<Uint8>, Pointer<Uint8>),
+    int Function(Pointer<Utf8>, Pointer<Utf8>, double, double, double,
+        Pointer<Double>, Pointer<Uint8>, Pointer<Uint8>)>('control_preview');
 
 class ControlFrame {
   ControlFrame(this.state);
@@ -101,7 +106,7 @@ class ControlFrame {
   int duration = 0, curve = 0;
 
   static ControlFrame evaluate(Map program, String event, double state,
-      {double x = 0.5, double y = 0.5}) {
+      {double x = 0.5, double y = 0.5, void Function(String)? log}) {
     final result = ControlFrame(state);
     final steps = program['steps'] as List;
     final String? code = program['lua'];
@@ -127,8 +132,19 @@ class ControlFrame {
     return using((arena) {
       final buffer = arena<Double>(64 * 7);
       final error = arena<Uint8>(512);
-      final count = _invoke(code.toNativeUtf8(allocator: arena),
-          event.toNativeUtf8(allocator: arena), x, y, state, buffer, error);
+      final script = code.toNativeUtf8(allocator: arena);
+      final name = event.toNativeUtf8(allocator: arena);
+      final int count;
+      if (log == null) {
+        count = _invoke(script, name, x, y, state, buffer, error);
+      } else {
+        final output = arena<Uint8>(2048);
+        count = _preview(script, name, x, y, state, buffer, error, output);
+        final text = utf8.decode(
+            output.asTypedList(2048).takeWhile((b) => b != 0).toList(),
+            allowMalformed: true);
+        if (text.isNotEmpty) log(text.trimRight());
+      }
       if (count < 0) {
         final message = utf8.decode(
             error.asTypedList(512).takeWhile((b) => b != 0).toList(),

@@ -86,6 +86,7 @@ class _ControlSurfaceState extends State<ControlSurface>
     try {
       final next = ControlFrame.evaluate(
           widget.program, event, widget.variable?.value ?? frame.state,
+          log: widget.trace,
           x: (point.dx / size.width).clamp(0.0, 1.0),
           y: (point.dy / size.height).clamp(0.0, 1.0));
       setState(() => frame = next);
@@ -120,10 +121,6 @@ class _ControlSurfaceState extends State<ControlSurface>
       : (widget.program['steps'] as List).any((step) => step['event'] == event);
   @override
   Widget build(BuildContext context) {
-    final target = Matrix4.identity()
-      ..translate(frame.dx * 24, frame.dy * 24)
-      ..rotateZ(frame.rotation)
-      ..scale(frame.scale);
     return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
@@ -192,19 +189,28 @@ class _ControlSurfaceState extends State<ControlSurface>
                 const Duration(milliseconds: 250), () => send('tap', point));
           }
         },
-        child: AnimatedContainer(
-            duration: rdEffects.time(frame.duration),
-            curve: [
-              Curves.linear,
-              Curves.easeOut,
-              Curves.easeInOut
-            ][frame.curve],
-            transform: target,
-            transformAlignment: Alignment.center,
-            child: ClipRect(
-                child: CustomPaint(
-                    foregroundPainter: _ScriptPaint(frame),
-                    child: widget.child))));
+        child: ControlFrameView(frame: frame, child: widget.child));
+  }
+}
+
+class ControlFrameView extends StatelessWidget {
+  const ControlFrameView({super.key, required this.frame, required this.child});
+  final ControlFrame frame;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final target = Matrix4.identity()
+      ..translate(frame.dx * 24, frame.dy * 24)
+      ..rotateZ(frame.rotation)
+      ..scale(frame.scale);
+    return AnimatedContainer(
+        duration: rdEffects.time(frame.duration),
+        curve: [Curves.linear, Curves.easeOut, Curves.easeInOut][frame.curve],
+        transform: target,
+        transformAlignment: Alignment.center,
+        child: ClipRect(
+            child: CustomPaint(
+                foregroundPainter: _ScriptPaint(frame), child: child)));
   }
 }
 

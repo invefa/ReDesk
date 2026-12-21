@@ -34,6 +34,37 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   var variableName = program['variable'] as String? ?? '';
   var nameRevision = 0;
   final document = LuaDocument(code);
+  final draftKey = jsonEncode([id, command, current]);
+  List<Map> drafts() =>
+      (rdEffects.option('luaDrafts') as List? ?? []).whereType<Map>().toList();
+  final stored =
+      drafts().where((item) => item['key'] == draftKey).firstOrNull?['program'];
+  bool offerDraft = stored is Map &&
+      stored['lua'] is String &&
+      validProgram(stored, ControlPadSettings.validCommand);
+  Timer? pendingDraft;
+  void storeDraft({bool clear = false}) {
+    pendingDraft?.cancel();
+    final entries = drafts();
+    final removed = entries.length;
+    entries.removeWhere((item) => item['key'] == draftKey);
+    if (!clear &&
+        program.containsKey('lua') &&
+        jsonEncode(program) != jsonEncode(current)) {
+      entries.insert(
+          0, {'key': draftKey, 'program': jsonDecode(jsonEncode(program))});
+    } else if (removed == entries.length) {
+      return;
+    }
+    rdEffects.set('luaDrafts', entries.take(5).toList());
+  }
+
+  void scheduleDraft() {
+    if (offerDraft || !program.containsKey('lua')) return;
+    pendingDraft?.cancel();
+    pendingDraft = Timer(const Duration(milliseconds: 600), storeDraft);
+  }
+
   final feedback = ValueNotifier<List<String>>([]);
   void record(String message) {
     final now = DateTime.now().toString().substring(11, 19);
@@ -44,6 +75,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
     if (code == document.text) return;
     code = document.text;
     if (program.containsKey('lua')) program['lua'] = code;
+    scheduleDraft();
   });
   final trial = ValueNotifier<double>(0);
   var revision = 0;
@@ -57,10 +89,21 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
             final lua = program.containsKey('lua');
             void change(VoidCallback edit) => update(() {
                   edit();
+                  scheduleDraft();
                   trial.value = 0;
                   revision++;
                   trace = '点击或拖动试用 · 仅记录动作';
                 });
+            document.readEvents = () => events.toSet();
+            document.restoreEvents = (restored) {
+              if (!ctx.mounted) return;
+              change(() {
+                events
+                  ..clear()
+                  ..addAll(restored);
+                program['events'] = events.toList();
+              });
+            };
             Future<void> pick([Map? step]) async {
               final action = await _chooseAction(ctx,
                   keyboard: false,
@@ -264,7 +307,10 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                         builder: (ctx, space) => Column(children: [
                               Row(children: [
                                 TextButton(
-                                    onPressed: () => Navigator.pop(ctx),
+                                    onPressed: () {
+                                      if (!offerDraft) storeDraft(clear: true);
+                                      Navigator.pop(ctx);
+                                    },
                                     child: const Text('取消')),
                                 const Expanded(
                                     child: Center(
@@ -424,6 +470,59 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                   ]
                                                 ],
                                               ),
+                                              if (offerDraft)
+                                                Wrap(
+                                                    crossAxisAlignment:
+                                                        WrapCrossAlignment
+                                                            .center,
+                                                    children: [
+                                                      const Text('有未保存的脚本'),
+                                                      TextButton(
+                                                          onPressed:
+                                                              () => change(() {
+                                                                    offerDraft =
+                                                                        false;
+                                                                    final restored =
+                                                                        jsonDecode(jsonEncode(stored))
+                                                                            as Map;
+                                                                    steps
+                                                                      ..clear()
+                                                                      ..addAll(
+                                                                          restored[
+                                                                              'steps']);
+                                                                    program
+                                                                      ..clear()
+                                                                      ..addAll(
+                                                                          restored);
+                                                                    program['steps'] =
+                                                                        steps;
+                                                                    events
+                                                                      ..clear()
+                                                                      ..addAll((restored['events'] as List?)?.cast<
+                                                                              String>() ??
+                                                                          controlEvents
+                                                                              .keys);
+                                                                    variableName =
+                                                                        restored['variable'] ??
+                                                                            '';
+                                                                    nameRevision++;
+                                                                    document.text =
+                                                                        restored[
+                                                                            'lua'];
+                                                                  }),
+                                                          child: const Text(
+                                                              '恢复草稿')),
+                                                      TextButton(
+                                                          onPressed: () {
+                                                            storeDraft(
+                                                                clear: true);
+                                                            update(() =>
+                                                                offerDraft =
+                                                                    false);
+                                                          },
+                                                          child:
+                                                              const Text('丢弃')),
+                                                    ]),
                                               RdSegments(
                                                   options: const [
                                                     '动作序列',
@@ -530,21 +629,10 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                               final item =
                                                                   samples[
                                                                       sample]!;
-                                                              change(() {
-                                                                events
-                                                                  ..clear()
-                                                                  ..addAll(
-                                                                      item.$2);
-                                                                program['events'] =
-                                                                    events
-                                                                        .toList();
-                                                                document.insert(
-                                                                    item.$3,
-                                                                    start: 0,
-                                                                    end: document
-                                                                        .text
-                                                                        .length);
-                                                              });
+                                                              document.replaceExample(
+                                                                  item.$3,
+                                                                  item.$2
+                                                                      .toSet());
                                                             })),
                                                 Wrap(
                                                     spacing: 6,
@@ -578,6 +666,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                     ]),
                                                 RdCodeEditor(
                                                     document: document,
+                                                    steps: steps,
+                                                    feedback: feedback,
                                                     events: events,
                                                     actions: [
                                                       for (final step in steps)
@@ -694,7 +784,15 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                       ]),
                                       child: trialButton()))
                             ]))));
-          })).whenComplete(() {
+          })).then((result) {
+    if (result != null) {
+      storeDraft(clear: true);
+    } else if (pendingDraft?.isActive == true) {
+      storeDraft();
+    }
+    return result;
+  }).whenComplete(() {
+    pendingDraft?.cancel();
     trial.dispose();
     document.dispose();
     feedback.dispose();

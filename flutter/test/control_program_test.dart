@@ -378,6 +378,14 @@ void main() {
     await tap('载入脚本示例');
     await tap('长按缩小，松开复原');
     final editor = find.byType(EditableText).last;
+    await tester.enterText(editor, 'print("draft")');
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap('自定义行为');
+    await tap('恢复草稿');
+    expect(
+        tester.widget<EditableText>(editor).controller.text, 'print("draft")');
     await tester.enterText(editor, 'if event == "hold" then action(9) end');
     await tester.pumpAndSettle();
     await tap('完成');
@@ -421,7 +429,7 @@ void main() {
 
     await tap('edit');
     await tap('自定义行为');
-    await tester.drag(find.text('载入脚本示例'), const Offset(0,-410));
+    await tester.drag(find.text('载入脚本示例'), const Offset(0, -410));
     await tester.pumpAndSettle();
     final title = find.text('1  左键');
     final firstTile =
@@ -466,5 +474,19 @@ void main() {
     ]) {
       expect(() => run(code), throwsFormatException, reason: code);
     }
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+  test('preview output is bounded and print is silent during normal actions',
+      () {
+    final logs = <String>[];
+    final program = {'steps': steps, 'lua': 'print(event, true, 42) action(1)'};
+    expect(
+        ControlFrame.evaluate(program, 'tap', 0, log: logs.add).actions, [0]);
+    expect(logs.single.trim(), 'tap true 42');
+    expect(ControlFrame.evaluate(program, 'tap', 0).actions, [0]);
+    ControlFrame.evaluate({
+      'steps': steps,
+      'lua': 'for i=1,500 do print("123456789") end'
+    }, 'tap', 0, log: logs.add);
+    expect(logs.last.length, 2047);
   }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
 }

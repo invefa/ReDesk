@@ -1,9 +1,78 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/ui/code_editor.dart';
 import 'package:flutter_hbb/mobile/ui/lua_language.dart';
 
 void main() {
+  test('formatting preserves long strings and undoes in one step', () {
+    const original =
+        'if x then\nlocal s = [[a\n  b\nend]]\nelse\nprint(1)\nend';
+    final doc = LuaDocument(original);
+    addTearDown(doc.dispose);
+    expect(doc.formatIndent(), isTrue);
+    expect(doc.text,
+        'if x then\n  local s = [[a\n  b\nend]]\nelse\n  print(1)\nend');
+    doc.undo();
+    expect(doc.text, original);
+    doc.text = 'if x then\nprint("a\\\n  b")\nend';
+    expect(doc.formatIndent(), isTrue);
+    expect(doc.text, 'if x then\n  print("a\\\n  b")\nend');
+  });
+  test('examples restore gestures and diagnostics skip quoted calls', () {
+    final doc = LuaDocument('action(1)');
+    addTearDown(doc.dispose);
+    var events = {'tap'};
+    doc.readEvents = () => events.toSet();
+    doc.restoreEvents = (next) => events = next;
+    doc.replaceExample('action(2)', {'hold'});
+    expect(events, {'hold'});
+    doc.undo();
+    expect((doc.text, events.single), ('action(1)', 'tap'));
+    doc.undo(redo: true);
+    expect((doc.text, events.single), ('action(2)', 'hold'));
+    expect(
+        luaIssues('-- action(8)\nlocal s="action(9)"\naction(2)\ncircle(0)', 1,
+                events)
+            .map((i) => i.$1),
+        [3, 4]);
+  });
+  testWidgets(
+      'simulate a local event and inspect its output with the keyboard open',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    final doc = LuaDocument('print(event, 42) action(1)');
+    addTearDown(doc.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: RdCodeEditor(
+            full: true,
+            document: doc,
+            actions: const ['复制'],
+            events: const {'tap'},
+            check: () => null,
+            preview: (_) => const Text('试用中'))));
+    await tester.tap(find.byTooltip('试用'));
+    await tester.pumpAndSettle();
+    for (final label in ['模拟', '执行一次', '输出']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(
+        tester
+            .widgetList<SelectableText>(find.byType(SelectableText))
+            .any((t) => t.data?.contains('tap 42') == true),
+        isTrue);
+    tester.view.physicalSize = const Size(760, 360);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 185);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('模拟'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+
   test(
       'action renumbering ignores strings, dynamic calls, comments and lookalikes',
       () {
@@ -99,9 +168,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('circle(x, y, r, color)'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('插入'));
+    final adjust = Platform.environment.containsKey('REDESK_CONTROL_LIB');
+    final button = find.text(adjust ? '调整参数' : '插入');
+    await tester.ensureVisible(button);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('插入'));
+    await tester.tap(button);
+    if (adjust) {
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('插入代码'));
+    }
     await tester.pumpAndSettle();
     expect(doc.text, contains('circle('));
     await tester.tap(find.byTooltip('脚本接口'));

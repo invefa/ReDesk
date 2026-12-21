@@ -21,6 +21,8 @@ typedef struct {
     const char *source;
     const char *event;
     double x, y, state;
+    char *log;
+    size_t written;
 } Invocation;
 
 static void *allocate(void *user, void *ptr, size_t old, size_t size) {
@@ -68,7 +70,32 @@ static int emit(lua_State *L) {
     return 0;
 }
 
+// Only the preview entry point supplies a log buffer. Keep tables and other
+// objects opaque: formatting them must not invoke user-defined callbacks.
+static int print_preview(lua_State *L) {
+    Invocation *inv = invocation(L);
+    if (!inv->log || inv->written >= 2047) return 0;
+    for (int i = 1; i <= lua_gettop(L) && inv->written < 2047; ++i) {
+        if (i > 1) inv->log[inv->written++] = ' ';
+        size_t length;
+        const char *value = lua_tolstring(L, i, &length);
+        if (!value) {
+            value = lua_isboolean(L, i) ? (lua_toboolean(L, i) ? "true" : "false")
+                                        : luaL_typename(L, i);
+            length = strlen(value);
+        }
+        if (length > 2047 - inv->written) length = 2047 - inv->written;
+        memcpy(inv->log + inv->written, value, length);
+        inv->written += length;
+    }
+    if (inv->written < 2047) inv->log[inv->written++] = '\n';
+    inv->log[inv->written] = 0;
+    return 0;
+}
+
 static int run(lua_State *L) {
+    lua_pushcfunction(L, print_preview);
+    lua_setglobal(L, "print");
     Invocation *inv = invocation(L);
     luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
     lua_pop(L, 1);
@@ -89,9 +116,10 @@ static int run(lua_State *L) {
     return 0;
 }
 
-API int control_run(const char *code, const char *event, double x, double y,
-                    double state, double *output, char *error) {
-    Invocation inv = {0, 100, 0, output, code, event, x, y, state};
+API int control_preview(const char *code, const char *event, double x, double y,
+                        double state, double *output, char *error, char *log) {
+    Invocation inv = {0, 100, 0, output, code, event, x, y, state, log, 0};
+    if (log) log[0] = 0;
     lua_State *L = lua_newstate(allocate, &inv);
     if (!L) return -1;
     lua_pushcfunction(L, run);
@@ -102,4 +130,9 @@ API int control_run(const char *code, const char *event, double x, double y,
     }
     lua_close(L);
     return status ? -1 : inv.count;
+}
+
+API int control_run(const char *code, const char *event, double x, double y,
+                    double state, double *output, char *error) {
+    return control_preview(code, event, x, y, state, output, error, NULL);
 }

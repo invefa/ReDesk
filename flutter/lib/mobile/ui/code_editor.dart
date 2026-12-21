@@ -8,7 +8,10 @@ import '../../models/control_program.dart';
 import 'effects.dart';
 import 'lua_language.dart';
 import '../widgets/rd_ui.dart';
+import '../widgets/control_surface.dart';
 part 'code_tools.dart';
+part 'code_lab.dart';
+part 'code_parameters.dart';
 
 class RdCodeEditor extends StatefulWidget {
   const RdCodeEditor(
@@ -18,7 +21,11 @@ class RdCodeEditor extends StatefulWidget {
       required this.actions,
       required this.check,
       required this.preview,
+      this.steps,
+      this.feedback,
       this.full = false});
+  final List? steps;
+  final ValueNotifier<List<String>>? feedback;
   final LuaDocument document;
   final List<String> actions;
   final Set<String> events;
@@ -36,7 +43,9 @@ class _CodeState extends State<RdCodeEditor> {
   LuaDocument get doc => widget.document;
   bool collapsed = false, showPreview = false;
   double previewWidth = 220;
-  Offset offset = const Offset(12, 12);
+  double previewHeight = 238;
+  final labKey = GlobalKey<_CodeLabState>();
+  final simulations = <String>[];
   double? dragging;
   String? error;
   Timer? debounce;
@@ -46,6 +55,12 @@ class _CodeState extends State<RdCodeEditor> {
   @override
   void initState() {
     super.initState();
+    final tab = rdEffects.option('codeTab');
+    doc.indent = tab == 'tab'
+        ? '\t'
+        : tab == '4'
+            ? '    '
+            : '  ';
     source = doc.text;
     doc.addListener(changed);
     focus.addListener(refresh);
@@ -75,14 +90,26 @@ class _CodeState extends State<RdCodeEditor> {
       error = result;
       doc.errorLine = line;
     });
-    if (line != null) doc.refreshHighlight();
+    doc.refreshHighlight();
     if (report) {
       if (line != null) {
         doc.jump(line);
         _revealCaret();
         focus.requestFocus();
       }
-      if (result == null) message('已通过当前触发手势检查');
+      if (result == null) {
+        final issues =
+            luaIssues(doc.text, widget.actions.length, widget.events);
+        if (issues.isEmpty) {
+          message('已通过当前触发手势检查');
+        } else {
+          doc.jump(issues.first.$1);
+          _revealCaret();
+          message(issues.first.$2);
+        }
+      } else if (line == null) {
+        message(result);
+      }
     }
   }
 
@@ -120,6 +147,8 @@ class _CodeState extends State<RdCodeEditor> {
             actions: widget.actions,
             check: widget.check,
             preview: widget.preview,
+            steps: widget.steps,
+            feedback: widget.feedback,
             full: true)));
     if (mounted) validate();
   }
@@ -154,14 +183,18 @@ class _CodeState extends State<RdCodeEditor> {
                       '试用',
                       showPreview
                           ? Icons.visibility_off_outlined
-                          : Icons.play_arrow_rounded,
-                      () => setState(() => showPreview = !showPreview)),
+                          : Icons.play_arrow_rounded, () {
+                    if (!showPreview) validate();
+                    setState(() => showPreview = !showPreview);
+                  }),
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('完成'))
                 ]),
               Expanded(child: body()),
             ]);
+            if (!showPreview || box.maxHeight < 145) return editor;
+            final lab = _CodeLab(this, key: labKey);
             if (split)
               return Row(children: [
                 Expanded(child: editor),
@@ -174,34 +207,22 @@ class _CodeState extends State<RdCodeEditor> {
                         height: double.infinity,
                         child: Center(
                             child: Icon(Icons.drag_indicator, size: 16)))),
-                SizedBox(width: w.toDouble(), child: widget.preview(ctx))
+                SizedBox(width: w.toDouble(), child: lab)
               ]);
-            return Stack(children: [
-              Positioned.fill(child: editor),
-              if (showPreview && box.maxHeight > 235)
-                Positioned(
-                    left:
-                        offset.dx.clamp(0.0, math.max(0.0, box.maxWidth - 150)),
-                    top: offset.dy.clamp(48.0, box.maxHeight - 150),
-                    child: Material(
-                        elevation: 5,
-                        borderRadius: RdStyle.controlRadius,
-                        color: Theme.of(ctx).colorScheme.surface,
-                        child: SizedBox(
-                            width: 150,
-                            height: 144,
-                            child: Column(children: [
-                              GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onPanUpdate: (d) =>
-                                      setState(() => offset += d.delta),
-                                  child: const SizedBox(
-                                      width: 150,
-                                      height: 30,
-                                      child:
-                                          Icon(Icons.drag_handle, size: 19))),
-                              Expanded(child: widget.preview(ctx))
-                            ]))))
+            if (box.maxHeight < 310) return editor;
+            final maxHeight = box.maxHeight - 190;
+            final h = previewHeight.clamp(116.0, maxHeight);
+            return Column(children: [
+              Expanded(child: editor),
+              GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: (d) => setState(() =>
+                      previewHeight = (h - d.delta.dy).clamp(116.0, maxHeight)),
+                  child: const SizedBox(
+                      height: 22,
+                      width: double.infinity,
+                      child: Icon(Icons.drag_handle, size: 18))),
+              SizedBox(height: h, child: lab)
             ]);
           })));
     return Column(children: [
@@ -305,7 +326,8 @@ class _CodeState extends State<RdCodeEditor> {
             height: 1.55,
             color: colors.onSurface);
         final scaler = MediaQuery.textScalerOf(ctx);
-        final gutter = scaler.scale(font) * 3.4;
+        final gutter =
+            rdEffects.enabled('codeLines') ? scaler.scale(font) * 3.4 : 8.0;
         final visible = math.max(1.0, box.maxWidth - gutter - 6);
         final measures = <String, Size>{};
         final painter = TextPainter(
@@ -350,6 +372,7 @@ class _CodeState extends State<RdCodeEditor> {
             scrollPadding: const EdgeInsets.only(bottom: 90, top: 8),
             inputFormatters: [
               LuaTyping(
+                  unit: doc.indent,
                   pairs: rdEffects.enabled('codePairs'),
                   indent: rdEffects.enabled('codeIndent')),
               TextInputFormatter.withFunction((old, next) =>
@@ -379,7 +402,8 @@ class _CodeState extends State<RdCodeEditor> {
                               child: ColoredBox(
                                   color: colors.primary.withOpacity(.075))),
                           for (int i = 0; i < stops.length; i++)
-                            if (stops[i] >= dy - 48 &&
+                            if (rdEffects.enabled('codeLines') &&
+                                stops[i] >= dy - 48 &&
                                 stops[i] < dy + box.maxHeight)
                               Positioned(
                                   left: 0,

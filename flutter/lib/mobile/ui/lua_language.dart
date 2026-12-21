@@ -15,6 +15,8 @@ final luaReference = [
   const LuaEntry('变量', 'state', '初值为 0，可通过状态联动与其他组件共享。', 'state'),
   for (final e in controlEvents.entries)
     LuaEntry('事件', e.key, e.value, 'if event == "' + e.key + '" then\n  \nend'),
+  const LuaEntry('调试', 'print(...)', '在本地试用和事件模拟中输出，单次上限 2047 字节。',
+      'print(event, x, y, state)'),
   const LuaEntry('动作', 'action(n)', '执行动作列表中的第 n 项，编号从 1 开始。', 'action(1)'),
   const LuaEntry(
       '动作', 'remember(value)', '将数值保存到 state。', 'remember(1 - state)'),
@@ -62,7 +64,7 @@ final _functions = {
     if (entry.signature.contains('(')) entry.name
 };
 final _token = RegExp(
-    r'''(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|0[xX][\da-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?|[a-zA-Z_]\w*|[(){}\[\]]''');
+    r'''(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\(?:\r\n|[\s\S])|[^"\\\n])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\n])*'?|0[xX][\da-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?|[a-zA-Z_]\w*|[(){}\[\]]''');
 
 /// Keep string and comment offsets intact for completion and reference edits.
 String luaCodeOnly(String text) => text.replaceAllMapped(_token, (m) {
@@ -74,6 +76,81 @@ String luaCodeOnly(String text) => text.replaceAllMapped(_token, (m) {
           ? ' ' * v.length
           : v;
     });
+
+const luaMath = [
+  'abs',
+  'acos',
+  'asin',
+  'atan',
+  'ceil',
+  'cos',
+  'deg',
+  'exp',
+  'floor',
+  'fmod',
+  'huge',
+  'log',
+  'max',
+  'maxinteger',
+  'min',
+  'mininteger',
+  'modf',
+  'pi',
+  'rad',
+  'random',
+  'randomseed',
+  'sin',
+  'sqrt',
+  'tan',
+  'tointeger',
+  'type',
+  'ult'
+];
+const luaParameterHints = {
+  'action': ['动作编号，从 1 开始'],
+  'remember': ['新的状态值'],
+  'circle': ['圆心 x · 0～1', '圆心 y · 0～1', '半径 · 0～1', '颜色 · ARGB'],
+  'rect': [
+    '左侧 · 0～1',
+    '顶部 · 0～1',
+    '宽度 · 0～1',
+    '高度 · 0～1',
+    '圆角 · 0～1',
+    '颜色 · ARGB'
+  ],
+  'transform': ['水平位移 · −1～1', '垂直位移 · −1～1', '缩放 · 0.1～3', '旋转 · 弧度'],
+  'animate': ['时长 · 0～2000 ms', '曲线 · 0～2']
+};
+
+List<(int, String)> luaIssues(String text, int actions, Set<String> events) {
+  final issues = <(int, String)>[];
+  final code = luaCodeOnly(text);
+  int line(int pos) => '\n'.allMatches(text.substring(0, pos)).length + 1;
+  for (final m
+      in RegExp(r'(?<![.:\w])(\w+)\s*\(([^()\n]*)\)').allMatches(code)) {
+    final name = m[1]!;
+    final parameters = luaParameterHints[name];
+    if (parameters == null) continue;
+    final args = text.substring(m.end - 1 - m[2]!.length, m.end - 1).trim();
+    if (args.contains(RegExp(r'''["'{}\[\]]'''))) continue;
+    if ((args.isEmpty ? 0 : args.split(',').length) != parameters.length) {
+      issues.add(
+          (line(m.start), '$name 需要 ' + parameters.length.toString() + ' 个参数'));
+    } else if (name == 'action') {
+      final slot = int.tryParse(args);
+      if (slot != null && (slot < 1 || slot > actions))
+        issues.add((line(m.start), '动作 $slot 未绑定，当前共 $actions 项'));
+    }
+  }
+  for (final m
+      in RegExp(r'''\bevent\s*==\s*["'](\w+)["']''').allMatches(text)) {
+    if (!code.startsWith('event', m.start)) continue;
+    final name = m[1]!;
+    if (!events.contains(name))
+      issues.add((line(m.start), '未启用手势 · ' + (controlEvents[name] ?? name)));
+  }
+  return issues;
+}
 
 String remapLuaActions(String text, List<int> numbers) {
   final matches = RegExp(r'(?<![.\w:])action\s*\(\s*(\d+)\s*\)')
@@ -90,9 +167,34 @@ String remapLuaActions(String text, List<int> numbers) {
 
 class LuaDocument extends TextEditingController {
   LuaDocument(String source) : super(text: source);
-  final _past = <TextEditingValue>[];
-  final _future = <TextEditingValue>[];
+  final _past = <(TextEditingValue, Set<String>?)>[];
+  final _future = <(TextEditingValue, Set<String>?)>[];
+  Set<String>? Function()? readEvents;
+  ValueChanged<Set<String>>? restoreEvents;
+
+  void checkpoint({bool includeEvents = false}) {
+    _past.add((
+      value.copyWith(composing: TextRange.empty),
+      includeEvents ? readEvents?.call() : null
+    ));
+    if (_past.length > 120) _past.removeAt(0);
+    _future.clear();
+  }
+
+  void replaceExample(String code, Set<String> events) {
+    if (code.length > 8192 || code.contains('\x00')) return;
+    checkpoint(includeEvents: true);
+    _replaying = true;
+    try {
+      insert(code, start: 0, end: text.length);
+      restoreEvents?.call(events);
+    } finally {
+      _replaying = false;
+    }
+  }
+
   bool _replaying = false;
+  String indent = '  ';
   int? errorLine;
   void refreshHighlight() => notifyListeners();
   bool get canUndo => _past.isNotEmpty;
@@ -104,9 +206,7 @@ class LuaDocument extends TextEditingController {
   set value(TextEditingValue next) {
     if (next.text != text) {
       if (!_replaying && value.composing.isCollapsed) {
-        _past.add(value.copyWith(composing: TextRange.empty));
-        if (_past.length > 120) _past.removeAt(0);
-        _future.clear();
+        checkpoint();
       }
       errorLine = null;
     }
@@ -116,10 +216,15 @@ class LuaDocument extends TextEditingController {
   void undo({bool redo = false}) {
     final from = redo ? _future : _past;
     if (from.isEmpty) return;
-    (redo ? _past : _future).add(value.copyWith(composing: TextRange.empty));
+    final (edit, events) = from.removeLast();
+    (redo ? _past : _future).add((
+      value.copyWith(composing: TextRange.empty),
+      events == null ? null : readEvents?.call()
+    ));
     _replaying = true;
     try {
-      value = from.removeLast();
+      value = edit;
+      if (events != null) restoreEvents?.call(events);
     } finally {
       _replaying = false;
     }
@@ -136,6 +241,45 @@ class LuaDocument extends TextEditingController {
         selection: TextSelection(
             baseOffset: start + (select ? 0 : cursor ?? source.length),
             extentOffset: start + (cursor ?? source.length)));
+    return true;
+  }
+
+  bool formatIndent() {
+    final rows = text.split('\n');
+    final masked = luaCodeOnly(text);
+    final blocks =
+        RegExp(r'\b(then|do|function|repeat|end|until|elseif|else)\b|[{}]');
+    int depth = 0, offset = 0;
+    final output = <String>[];
+    for (final row in rows) {
+      final visible = masked.substring(offset, offset + row.length);
+      // Newlines hidden by the lexer are inside a long literal or comment.
+      final inside = offset > 0 && masked[offset - 1] != '\n';
+      final outdent =
+          RegExp(r'^\s*(?:(?:end|else|elseif|until)\b|\})').hasMatch(visible);
+      final level = (depth - (outdent ? 1 : 0)).clamp(0, 64);
+      output.add(
+          inside || row.trim().isEmpty ? row : indent * level + row.trimLeft());
+      for (final token in blocks.allMatches(visible)) {
+        switch (token[0]) {
+          case 'else':
+            break;
+          case 'elseif':
+          case 'end':
+          case 'until':
+          case '}':
+            if (depth > 0) depth--;
+          default:
+            depth++;
+        }
+      }
+      offset += row.length + 1;
+    }
+    final formatted = output.join('\n');
+    if (formatted == text) return true;
+    final row = line;
+    if (!insert(formatted, start: 0, end: text.length)) return false;
+    jump(row);
     return true;
   }
 
@@ -156,12 +300,16 @@ class LuaDocument extends TextEditingController {
     final block = text.substring(start, end);
     final rows = block.split('\n');
     String out = block;
+    int? newStart;
+    final relative = a - start;
     switch (op) {
       case '缩进':
-        out = rows.map((s) => '  ' + s).join('\n');
+        out = rows.map((s) => indent + s).join('\n');
       case '取消缩进':
         out = rows
-            .map((s) => s.replaceFirst(RegExp(r'^(  ?|\t)'), ''))
+            .map((s) => s.startsWith(indent)
+                ? s.substring(indent.length)
+                : s.replaceFirst(RegExp(r'^(  ?|\t)'), ''))
             .join('\n');
       case '注释':
         final remove = rows.every((s) => s.trimLeft().startsWith('--'));
@@ -183,14 +331,21 @@ class LuaDocument extends TextEditingController {
         final prev = text.substring(0, start - 1).lastIndexOf('\n') + 1;
         out = block + '\n' + text.substring(prev, start - 1);
         start = prev;
+        newStart = start;
       case '下移':
         if (end == text.length) return;
         var next = text.indexOf('\n', end + 1);
         if (next < 0) next = text.length;
         out = text.substring(end + 1, next) + '\n' + block;
+        newStart = start + next - end;
         end = next;
     }
-    insert(out, start: start, end: end, select: a != b);
+    if (insert(out, start: start, end: end, select: a != b) &&
+        newStart != null) {
+      selection = TextSelection(
+          baseOffset: newStart + relative,
+          extentOffset: (newStart + relative + b - a).clamp(0, text.length));
+    }
   }
 
   @override
@@ -267,7 +422,8 @@ class LuaDocument extends TextEditingController {
 }
 
 class LuaTyping extends TextInputFormatter {
-  LuaTyping({required this.pairs, required this.indent});
+  LuaTyping({required this.pairs, required this.indent, this.unit = '  '});
+  final String unit;
   final bool pairs, indent;
   static const brackets = {'(': ')', '[': ']', '{': '}', '"': '"', "'": "'"};
   @override
@@ -303,15 +459,17 @@ class LuaTyping extends TextInputFormatter {
       if (ch == '\n') {
         final extra = RegExp(r'(\b(then|do|else|repeat)|\bfunction\b.*\))\s*$')
                 .hasMatch(line)
-            ? '  '
+            ? unit
             : '';
         final spaces = RegExp(r'^\s*').firstMatch(line)![0]! + extra;
         return make(before + '\n' + spaces + after, i + 1 + spaces.length);
       }
-      if (RegExp(r'^  +(?:end|else|until)$').hasMatch(line + ch))
+      if (line.startsWith(unit) &&
+          RegExp(r'^\s+(?:end|else|until)$').hasMatch(line + ch))
         return make(
-            next.text.replaceRange(i - line.length, i - line.length + 2, ''),
-            i - 1);
+            next.text.replaceRange(
+                i - line.length, i - line.length + unit.length, ''),
+            i + 1 - unit.length);
     }
     return next;
   }
