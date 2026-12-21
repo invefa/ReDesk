@@ -16,7 +16,7 @@
   <a href="README.md">简体中文</a>
 </p>
 
-![Connection monitor, editing shortcuts and individual control settings](docs/assets/overview.png)
+![Connection monitor, expanded shortcut stack and screen gestures](docs/assets/overview.png)
 
 ReDesk is an independently maintained Android remote desktop client based on [RustDesk](https://github.com/rustdesk/rustdesk). Put mouse buttons within thumb reach, stack editing shortcuts in one spot and save a separate layout for each computer. The app and detailed guides currently focus on Simplified Chinese.
 

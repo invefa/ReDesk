@@ -16,7 +16,7 @@
   <a href="README.en.md">English</a>
 </p>
 
-![连接监测、编辑快捷键与按键设置](docs/assets/overview.png)
+![连接监测、堆叠快捷键长按预览与画面手势](docs/assets/overview.png)
 
 ReDesk是一款基于[RustDesk](https://github.com/rustdesk/rustdesk)独立开发的Android远程桌面客户端。你可以把鼠标键放到拇指旁边，把复制、粘贴和撤销叠在同一处，或为不同的电脑保存各自的操作布局。
 

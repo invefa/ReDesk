@@ -35,4 +35,12 @@ Windows下将`REDESK_CONTROL_LIB`设为主机编译出的DLL绝对路径。手�
 
 ## 文档素材
 
+在已准备好 Android 构建环境的 `flutter/` 目录运行以下命令，生成可与日常版并装的「ReDesk 展示」。
+
+```sh
+flutter build apk --release -t lib/showcase.dart --split-per-abi --target-platform android-arm64
+```
+
+将 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` 另存为 `ReDesk-Showcase-arm64.apk`，后续构建会复用同一输出路径。展示版使用独立包名 `me.invefa.redesk.showcase` 和本地样例，已移除联网权限。右上角切换明暗主题，在首页滑动或长按快捷键即可演示堆叠。在「Lua 脚本 → 试用 → 模拟」中连续点「执行一次」，可观察复制与粘贴交替触发。
+
 首页使用应用自带的[图标](../flutter/assets/redesk_mark.png)和[界面局部](assets/)。保持界面原有色彩，裁掉系统栏、输入法、任务切换界面和设备标识，清除图片元数据。演示脚本只使用示例动作，录制堆叠时可用`FloatingControlPad.preview`，避免向真实电脑发送输入。
