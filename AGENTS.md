@@ -103,6 +103,16 @@ Implications when adding any session-runtime feature (keyboard, clipboard, audio
   1. add the Web counterpart to `flutter/lib/web/bridge.dart` by hand;
   2. note that on the Web target it may need to be a no-op or a JS bridge call rather than a real Rust invocation.
 
+## Commit messages
+
+Write ReDesk commit messages in English. Use a Conventional Commits subject
+such as "fix(controls): restore the preview after undo", followed by a blank
+line and a meaningful body, even for small changes.
+
+Explain what prompted the change, how it affects users or maintainers, and
+which checks were run and what they showed. Mention relevant gaps in coverage.
+Keep the detail proportional to the change and avoid repeating the subject.
+
 ## Editing Hygiene
 
 * Change only what is required.
