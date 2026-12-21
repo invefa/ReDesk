@@ -1006,20 +1006,80 @@ void main() {
           expect(tile.right, lessThan(origin.dx - 15));
         }
       }
-      await hold.moveTo(
-          tester.getCenter(find.byKey(const ValueKey('browse-card-1'))));
+      final target = find.byKey(const ValueKey('browse-card-1'));
+      await hold.moveTo(tester.getCenter(target));
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: target,
+              matching: find.byWidgetPredicate((w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration)
+                          .border
+                          ?.dimensions
+                          .resolve(TextDirection.ltr)
+                          .left ==
+                      1.5)),
+          findsOneWidget);
       await hold.up();
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.paste), findsOneWidget);
     }
   });
+  for (final effect in ['flip', 'fade', 'draw']) {
+    testWidgets(
+        '$effect retains backing slots through drag, reversal and release',
+        (tester) async {
+      final layout = ControlLayout()..addEditingStack();
+      layout.panels.single
+        ..landscape = const Offset(.5, .5)
+        ..style = {'stackEffect': effect};
+      final pad = ControlPadSettings()..layout = layout;
+      await tester.pumpWidget(MaterialApp(
+          home: Stack(children: [FloatingControlPad.preview(settings: pad)])));
+      await tester.pumpAndSettle();
+      final origin = tester.getCenter(find.byIcon(Icons.copy));
+      final slots = [
+        for (int i = 1; i < 3; i++) find.byKey(ValueKey('deck-back-$i'))
+      ];
+      final positions = slots.map(tester.getCenter).toList();
+      final drag = await tester.startGesture(origin);
+      for (final x in [30.0, 15.0, -3.0, -32.0]) {
+        await drag.moveTo(origin + Offset(x, 0));
+        await tester.pump();
+        expect(slots.map(tester.getCenter), positions);
+        expect(
+            find.byWidgetPredicate((w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                ((w.decoration as BoxDecoration)
+                            .border
+                            ?.dimensions
+                            .resolve(TextDirection.ltr)
+                            .left ??
+                        0) >
+                    1),
+            findsNothing);
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(slots.map(tester.getCenter), positions);
+      expect(find.byIcon(Icons.paste), findsOneWidget);
+    });
+  }
+
   testWidgets('draw highlights the incoming card only past the threshold',
       (tester) async {
     final settings = ControlPadSettings();
     final layout = ControlLayout()..addEditingStack();
     layout.panels.single
       ..landscape = const Offset(.5, .5)
-      ..style = {'stackEffect': 'draw', 'drawThreshold': 80};
+      ..style = {
+        'stackEffect': 'draw',
+        'drawThreshold': 80,
+        'stackHighlight': true
+      };
     await settings.saveLayout(layout);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(

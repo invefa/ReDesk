@@ -565,6 +565,7 @@ class ControlLayout {
             'stackSnap' => e.value is int && e.value >= 0 && e.value <= 60,
             'stackIndicator' ||
             'stackHighlight' ||
+            'browseHighlight' ||
             'stackVertical' ||
             'stackReverse' ||
             'stackLoop' ||

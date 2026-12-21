@@ -1072,6 +1072,14 @@ Future<void> _layoutEditor(
                                                   },
                                                   (v) => property(
                                                       'stackBrowse', v)),
+                                              if (style['stackBrowse'] != 'off')
+                                                RdSwitchTile(
+                                                    title: const Text('长按候选边框'),
+                                                    value: style[
+                                                            'browseHighlight'] !=
+                                                        false,
+                                                    onChanged: (v) => property(
+                                                        'browseHighlight', v)),
                                               RdExpandable('stack-feel',
                                                   title: const Text('抽叠与展开手感'),
                                                   children: [
@@ -1181,7 +1189,7 @@ Future<void> _layoutEditor(
                                                     '选中放大',
                                                     0,
                                                     20,
-                                                    style['stackZoom'] ?? 8,
+                                                    style['stackZoom'] ?? 5,
                                                     (v) => property(
                                                         'stackZoom', v),
                                                     unit: '%'),
@@ -1207,10 +1215,10 @@ Future<void> _layoutEditor(
                                               ].contains(style['stackEffect'] ??
                                                   'draw'))
                                                 RdSwitchTile(
-                                                    title: const Text('选中边框'),
+                                                    title: const Text('切换强调边框'),
                                                     value: style[
-                                                            'stackHighlight'] !=
-                                                        false,
+                                                            'stackHighlight'] ==
+                                                        true,
                                                     onChanged: (v) => property(
                                                         'stackHighlight', v)),
                                               for (final field in const [
