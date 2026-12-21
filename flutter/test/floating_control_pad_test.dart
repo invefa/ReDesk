@@ -106,6 +106,55 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets(
+      'single editor previews accept scaled track drags, ends and joystick input',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()
+      ..layout = ControlLayout(keys: [
+        ControlKey(0, 'wheel', style: {'length': 480}),
+        ControlKey(1, 'slider',
+            style: {'horizontal': true, 'positiveAction': 'Down'}),
+        ControlKey(2, 'touchArea', style: {
+          'touchMode': 'joystick',
+          'widthPct': 250,
+          'heightPct': 250
+        }),
+        ControlKey(3, 'touchArea', style: {'widthPct': 250, 'heightPct': 250}),
+      ]);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => Column(children: [
+                      for (final k in pad.layout.keys)
+                        TextButton(
+                            onPressed: () => editControlKey(ctx, pad, k.id),
+                            child: Text('edit-${k.id}'))
+                    ])))));
+    for (final k in pad.layout.keys) {
+      await tester.tap(find.text('edit-${k.id}'));
+      await tester.pumpAndSettle();
+      final frame = find.byType(RdPreviewFrame);
+      final origin = tester.getCenter(frame);
+      final drag = await tester.startGesture(origin);
+      await drag.moveBy(k.id == 0 ? const Offset(0, 24) : const Offset(42, 0));
+      await tester.pump();
+      final label = ['向下 · ', 'Down · ', '摇杆 · ', '触控板 · '][k.id];
+      expect(find.textContaining(label), findsOneWidget);
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      if (k.id == 0) {
+        await tester.tapAt(origin - const Offset(0, 52));
+        await tester.pumpAndSettle();
+        expect(find.text('向上滚动'), findsOneWidget);
+      }
+      await tester.tap(find.text('取消').first);
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('group trial traces shared state without remote input',
       (tester) async {
     final settings = ControlPadSettings()

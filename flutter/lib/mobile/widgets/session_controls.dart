@@ -477,6 +477,7 @@ Future<void> editControlKey(
   if (slot == null) list.add(key);
   final preview = ControlPadSettings()
     ..layout = next
+    ..appearance = pad.appearance
     ..buttonSize = pad.buttonSize
     ..defaultOpacity = pad.defaultOpacity
     ..defaultMovement = pad.defaultMovement;
@@ -1063,10 +1064,11 @@ Future<void> editControlKey(
                             child: _ControlPreview(
                                 fields: fields,
                                 height: getWheel() ? 132 : 82,
-                                child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: FloatingControlPad.preview(
-                                        settings: preview, previewSlot: id))))
+                                child: _KeyTrial(
+                                    key: ValueKey(
+                                        (id, command, style['touchMode'])),
+                                    settings: preview,
+                                    slot: id)))
                       ]);
                     })));
           }));
@@ -1115,4 +1117,52 @@ class _ComponentActions extends StatelessWidget {
           ]
         ]));
   }
+}
+
+class _KeyTrial extends StatefulWidget {
+  const _KeyTrial({super.key, required this.settings, required this.slot});
+  final ControlPadSettings settings;
+  final int slot;
+  @override
+  State<_KeyTrial> createState() => _KeyTrialState();
+}
+
+class _KeyTrialState extends State<_KeyTrial> {
+  String trace = '';
+  @override
+  Widget build(BuildContext context) =>
+      Stack(alignment: Alignment.center, children: [
+        Positioned.fill(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FloatingControlPad.preview(
+                    settings: widget.settings,
+                    previewSlot: widget.slot,
+                    trace: (value) {
+                      if (mounted && value != trace)
+                        setState(() => trace = value);
+                    }))),
+        if (trace.isNotEmpty)
+          Positioned(
+              left: 6,
+              bottom: 2,
+              right: 6,
+              child: IgnorePointer(
+                  child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surface
+                                  .withOpacity(.85),
+                              borderRadius: BorderRadius.circular(5)),
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 2),
+                              child: Text(trace,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: RdStyle.caption))))))
+      ]);
 }

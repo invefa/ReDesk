@@ -776,11 +776,12 @@ class _FloatingControlPadState extends State<FloatingControlPad>
 
   Widget _repeatButton(int slot, Widget child, VoidCallback send,
       {bool arrow = false}) {
-    if (widget.ffi == null) return GestureDetector(onTap: send, child: child);
+    if (widget.ffi == null && widget.trace == null) return child;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
-        if (!_input.keyboardPerm || _pressed.containsValue(slot)) return;
+        if ((widget.ffi != null && !_input.keyboardPerm) ||
+            _pressed.containsValue(slot)) return;
         final pointer = event.pointer;
         setState(() => _pressed[pointer] = slot);
         send();
@@ -1025,21 +1026,24 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final slot = widget.previewSlot;
     if (slot != null) {
       final grouped = _settings.layout.owner(slot) != null;
-      return _previewFeedback(
-          slot,
-          IgnorePointer(
-              child: ColoredBox(
-                  color: grouped
-                      ? Color(_settings.styleFor(slot)['color'] ??
-                              _padColor.value)
-                          .withOpacity(_settings.opacityFor(slot) / 100)
-                      : Colors.transparent,
-                  child: Opacity(
-                      opacity: _settings.opacityFor(slot) / 100,
-                      child: _isWheel(slot)
-                          ? _pressMotion(slot, _wheel(slot))
-                          : _buttonFace(slot, context, grouped,
-                              indicator: widget.previewIndicator)))));
+      final interactive = widget.trace != null;
+      final face = _isWheel(slot)
+          ? _wheel(slot)
+          : interactive
+              ? _buildButton(slot, context, grouped: grouped)
+              : _buttonFace(slot, context, grouped,
+                  indicator: widget.previewIndicator);
+      final preview = ColoredBox(
+          color: grouped
+              ? Color(_settings.styleFor(slot)['color'] ?? _padColor.value)
+                  .withOpacity(_settings.opacityFor(slot) / 100)
+              : Colors.transparent,
+          child:
+              Opacity(opacity: _settings.opacityFor(slot) / 100, child: face));
+      // The script editor owns its ControlSurface and supplies the indicator.
+      return interactive
+          ? preview
+          : _previewFeedback(slot, IgnorePointer(child: preview));
     }
     return Positioned.fill(
         child: LayoutBuilder(builder: (context, constraints) {
@@ -1973,12 +1977,26 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     final slot = _wheelSlot!;
     final style = _settings.styleFor(slot);
     final horizontal = style['horizontal'] == true;
-    final pos = horizontal ? e.position.dx : e.position.dy;
+    // The track listener is inside RotatedBox and can also be scaled by FittedBox.
+    final pos = widget.ffi == null
+        ? e.localPosition.dy
+        : horizontal
+            ? e.position.dx
+            : e.position.dy;
     final travel = ((pos - _wheelStart) / _factor(slot)).clamp(-40.0, 40.0);
     if (travel.sign != _wheelOffset.value?.sign) _wheelPending = 0;
     _wheelOffset.value = travel;
     if (widget.ffi == null) {
-      widget.trace?.call('滚轮 · ' + travel.round().toString());
+      final direction =
+          horizontal ? (travel < 0 ? '向左' : '向右') : (travel < 0 ? '向上' : '向下');
+      final dead = style['trackDeadZone'] ?? 3;
+      final binding = style[travel < 0 ? 'negativeAction' : 'positiveAction'];
+      widget.trace?.call(travel.abs() <= dead
+          ? '滚轮 · 停止'
+          : (binding ?? direction).toString() +
+              ' · ' +
+              (travel.abs() * 2.5).round().toString() +
+              '%');
       return;
     }
     final int deadZone = style['trackDeadZone'] ?? 3;
@@ -2085,7 +2103,13 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                   quarterTurns: horizontal ? 1 : 0,
                   child: Icon(icon, color: Colors.white, size: 28 * factor))),
           () => widget.ffi == null
-              ? widget.trace?.call(command)
+              ? widget.trace?.call(const {
+                    'scrollLeft': '向左滚动',
+                    'scrollRight': '向右滚动',
+                    'scrollUp': '向上滚动',
+                    'scrollDown': '向下滚动'
+                  }[command] ??
+                  command)
               : _dispatch(command, context, slot));
     }
 
@@ -2116,8 +2140,11 @@ class _FloatingControlPadState extends State<FloatingControlPad>
                               return;
                             _wheelSlot = slot;
                             _wheelPointer = e.pointer;
-                            _wheelStart =
-                                horizontal ? e.position.dx : e.position.dy;
+                            _wheelStart = widget.ffi == null
+                                ? e.localPosition.dy
+                                : horizontal
+                                    ? e.position.dx
+                                    : e.position.dy;
                             _wheelOffset.value = 0;
                           },
                           onPointerMove: _driveWheel,
@@ -2366,26 +2393,58 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     if (widget.ffi == null) {
       if (widget.trace != null &&
           command == 'touchArea' &&
+          style['touchMode'] != 'joystick') {
+        return _previewFeedback(
+            slot,
+            GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: style['touchTap'] == false
+                    ? null
+                    : () => widget.trace?.call('左键'),
+                dragStartBehavior: DragStartBehavior.down,
+                onPanUpdate: (d) {
+                  final delta = d.delta * ((style['touchSpeed'] ?? 100) / 100);
+                  widget.trace?.call('触控板 · ' + delta.toString());
+                },
+                child: content));
+      }
+      if (widget.trace != null &&
+          command == 'touchArea' &&
           style['touchMode'] == 'joystick') {
+        void stop(PointerEvent e) {
+          if (e.pointer != _joystickPointer) return;
+          if (e is PointerUpEvent &&
+              _joystickTapOrigin != null &&
+              style['touchTap'] != false) {
+            widget.trace?.call('左键');
+          }
+          _stopJoystick();
+        }
+
         return Listener(
+            behavior: HitTestBehavior.opaque,
             onPointerDown: (e) {
+              if (_joystickPointer != null) return;
+              _joystickTapOrigin = e.position;
               _joystickPointer = e.pointer;
               setState(() => _joystickSlot = slot);
             },
             onPointerMove: (e) {
-              _moveJoystick(e, slot, _size(slot));
+              if (e.pointer != _joystickPointer) return;
+              final side = _size(slot).shortestSide.clamp(48.0, 240.0);
+              _moveJoystick(e, slot, Size.square(side));
               widget.trace?.call('摇杆 · ' + _joystickVector.toString());
             },
-            onPointerUp: (_) => _stopJoystick(),
-            onPointerCancel: (_) => _stopJoystick(),
+            onPointerUp: stop,
+            onPointerCancel: stop,
             child: _JoystickPad(
-                offset: _joystickVector,
+                offset: _joystickSlot == slot ? _joystickVector : Offset.zero,
                 pressed: _joystickSlot == slot,
                 diameter: _size(slot).shortestSide));
       }
       final face = _pressMotion(slot, content);
-      // Single previews have an outer listener so scripts keep their gestures.
-      if (widget.previewSlot != null) return face;
+      // The behavior editor already wraps the button in a ControlSurface.
+      if (widget.previewSlot != null && widget.trace == null) return face;
       if (widget.trace != null && style['program'] != null) {
         return _previewFeedback(
             slot,

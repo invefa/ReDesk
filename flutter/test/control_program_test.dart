@@ -298,13 +298,16 @@ void main() {
     }
 
     await tap('edit');
+    await tester.tap(find.byType(ControlSurface));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('state = 1.0'), findsOneWidget);
     await tap('自定义行为');
     await tap('状态联动');
     await tester.enterText(find.byType(EditableText).last, '新模式');
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(ControlSurface));
+    await tester.tap(find.byType(ControlSurface).hitTestable());
     await tester.pumpAndSettle();
-    expect(find.textContaining('state = 1.0'), findsOneWidget);
+    expect(find.textContaining('state = 1.0'), findsNWidgets(2));
     await tap('完成');
     await tap('保存');
     expect(pad.layout.copy().key(1).style['program']['variable'], '新模式');
