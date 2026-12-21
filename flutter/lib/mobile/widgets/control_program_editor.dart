@@ -11,7 +11,8 @@ end
 animate(160, 1)''';
 
 Future<Map?> _editProgram(BuildContext context, Map? current, String command,
-    ControlPadSettings preview, int id) async {
+    ControlPadSettings preview, int id,
+    {String? screen}) async {
   final Map program = current == null
       ? {
           'steps': <dynamic>[
@@ -34,7 +35,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   var variableName = program['variable'] as String? ?? '';
   var nameRevision = 0;
   final document = LuaDocument(code);
-  final draftKey = jsonEncode([id, command, current]);
+  final draftKey = jsonEncode([screen ?? id, command, current]);
   List<Map> drafts() =>
       (rdEffects.option('luaDrafts') as List? ?? []).whereType<Map>().toList();
   final stored =
@@ -227,7 +228,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                           onPressed: () => change(() => steps.removeAt(i)),
                           icon: const Icon(Icons.delete_outline, size: 18))
                     ]),
-                    if (!lua) ...[
+                    if (!lua && screen == null) ...[
                       ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('触发'),
@@ -541,129 +542,139 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                         }
                                                       })),
                                               if (lua) ...[
-                                                Builder(
-                                                    builder: (anchor) =>
-                                                        ListTile(
-                                                            title: const Text(
-                                                                '载入脚本示例'),
-                                                            trailing:
-                                                                const Icon(Icons
-                                                                    .expand_more),
-                                                            onTap: () async {
-                                                              final samples =
-                                                                  <String,
-                                                                      (
-                                                                String,
-                                                                List<String>,
-                                                                String
-                                                              )>{
-                                                                if (steps
-                                                                    .isNotEmpty)
-                                                                  'tap': (
-                                                                    '点击切换状态并执行动作 1',
+                                                if (screen == null)
+                                                  Builder(
+                                                      builder: (anchor) =>
+                                                          ListTile(
+                                                              title: const Text(
+                                                                  '载入脚本示例'),
+                                                              trailing:
+                                                                  const Icon(Icons
+                                                                      .expand_more),
+                                                              onTap: () async {
+                                                                final samples =
+                                                                    <String,
+                                                                        (
+                                                                  String,
+                                                                  List<String>,
+                                                                  String
+                                                                )>{
+                                                                  if (steps
+                                                                      .isNotEmpty)
+                                                                    'tap': (
+                                                                      '点击切换状态并执行动作 1',
+                                                                      ['tap'],
+                                                                      _sampleScript
+                                                                    ),
+                                                                  'move': (
+                                                                    '拖动定位光点',
+                                                                    ['move'],
+                                                                    'circle(x, y, 0.09, 0xff65daab)'
+                                                                  ),
+                                                                  'hold': (
+                                                                    '长按缩小，松开复原',
+                                                                    [
+                                                                      'hold',
+                                                                      'release'
+                                                                    ],
+                                                                    'if event == "hold" then\n  transform(0, 0, 0.80, 0)\nelse\n  transform(0, 0, 1, 0)\nend\nanimate(140, 1)'
+                                                                  ),
+                                                                  if (steps
+                                                                      .isNotEmpty)
+                                                                    'double': (
+                                                                      '双击执行动作',
+                                                                      [
+                                                                        'double'
+                                                                      ],
+                                                                      'if event == "double" then\n  action(1)\nend'
+                                                                    ),
+                                                                  'light': (
+                                                                    '状态指示灯',
                                                                     ['tap'],
-                                                                    _sampleScript
+                                                                    'remember(1 - state)\nif state == 1 then\n  circle(0.8, 0.2, 0.1, 0xff65daab)\nend'
                                                                   ),
-                                                                'move': (
-                                                                  '拖动定位光点',
-                                                                  ['move'],
-                                                                  'circle(x, y, 0.09, 0xff65daab)'
-                                                                ),
-                                                                'hold': (
-                                                                  '长按缩小，松开复原',
-                                                                  [
-                                                                    'hold',
-                                                                    'release'
-                                                                  ],
-                                                                  'if event == "hold" then\n  transform(0, 0, 0.80, 0)\nelse\n  transform(0, 0, 1, 0)\nend\nanimate(140, 1)'
-                                                                ),
-                                                                if (steps
-                                                                    .isNotEmpty)
-                                                                  'double': (
-                                                                    '双击执行动作',
-                                                                    ['double'],
-                                                                    'if event == "double" then\n  action(1)\nend'
+                                                                  'press': (
+                                                                    '按压反馈',
+                                                                    [
+                                                                      'hold',
+                                                                      'release'
+                                                                    ],
+                                                                    'if event == "hold" then\n  transform(0, 0, 0.9, 0.1)\nend\nanimate(160, 2)'
                                                                   ),
-                                                                'light': (
-                                                                  '状态指示灯',
-                                                                  ['tap'],
-                                                                  'remember(1 - state)\nif state == 1 then\n  circle(0.8, 0.2, 0.1, 0xff65daab)\nend'
-                                                                ),
-                                                                'press': (
-                                                                  '按压反馈',
-                                                                  [
-                                                                    'hold',
-                                                                    'release'
-                                                                  ],
-                                                                  'if event == "hold" then\n  transform(0, 0, 0.9, 0.1)\nend\nanimate(160, 2)'
-                                                                ),
-                                                                'shared': (
-                                                                  '共享状态切换',
-                                                                  ['tap'],
-                                                                  '-- 在状态联动中为多个按键填写相同的变量名\nremember(1 - state)'
-                                                                )
-                                                              };
-                                                              final sample =
-                                                                  await rdAnchoredChoice(
-                                                                      anchor, {
-                                                                for (final e
-                                                                    in samples
-                                                                        .entries)
-                                                                  e.key:
-                                                                      e.value.$1
-                                                              });
-                                                              if (sample ==
-                                                                      null ||
-                                                                  !ctx.mounted)
-                                                                return;
-                                                              if (code.isNotEmpty &&
-                                                                  code !=
-                                                                      _sampleScript &&
-                                                                  !await _confirmLayout(
-                                                                      ctx,
-                                                                      '替换当前脚本？',
-                                                                      '示例将替换脚本内容和触发手势，保留动作列表。'))
-                                                                return;
-                                                              if (!ctx.mounted)
-                                                                return;
-                                                              final item =
-                                                                  samples[
-                                                                      sample]!;
-                                                              document.replaceExample(
-                                                                  item.$3,
-                                                                  item.$2
-                                                                      .toSet());
-                                                            })),
-                                                Wrap(
-                                                    spacing: 6,
-                                                    runSpacing: 4,
-                                                    children: [
-                                                      for (final event
-                                                          in controlEvents
-                                                              .entries)
-                                                        RdMultiSelect(
-                                                            label: Text(
-                                                                event.value),
-                                                            selected:
-                                                                events.contains(
-                                                                    event.key),
-                                                            onSelected:
-                                                                (v) =>
-                                                                    change(() {
-                                                                      if (v) {
-                                                                        events.add(
-                                                                            event.key);
-                                                                      } else if (events
-                                                                              .length >
-                                                                          1) {
-                                                                        events.remove(
-                                                                            event.key);
-                                                                      }
-                                                                      program['events'] =
+                                                                  'shared': (
+                                                                    '共享状态切换',
+                                                                    ['tap'],
+                                                                    '-- 在状态联动中为多个按键填写相同的变量名\nremember(1 - state)'
+                                                                  )
+                                                                };
+                                                                final sample =
+                                                                    await rdAnchoredChoice(
+                                                                        anchor,
+                                                                        {
+                                                                      for (final e
+                                                                          in samples
+                                                                              .entries)
+                                                                        e.key: e
+                                                                            .value
+                                                                            .$1
+                                                                    });
+                                                                if (sample ==
+                                                                        null ||
+                                                                    !ctx.mounted)
+                                                                  return;
+                                                                if (code.isNotEmpty &&
+                                                                    code !=
+                                                                        _sampleScript &&
+                                                                    !await _confirmLayout(
+                                                                        ctx,
+                                                                        '替换当前脚本？',
+                                                                        '示例将替换脚本内容和触发手势，保留动作列表。'))
+                                                                  return;
+                                                                if (!ctx
+                                                                    .mounted)
+                                                                  return;
+                                                                final item =
+                                                                    samples[
+                                                                        sample]!;
+                                                                document.replaceExample(
+                                                                    item.$3,
+                                                                    item.$2
+                                                                        .toSet());
+                                                              })),
+                                                if (screen != null)
+                                                  const Text(
+                                                      '每次识别到画面手势时触发一次 tap 事件。',
+                                                      style: RdStyle.caption)
+                                                else
+                                                  Wrap(
+                                                      spacing: 6,
+                                                      runSpacing: 4,
+                                                      children: [
+                                                        for (final event
+                                                            in controlEvents
+                                                                .entries)
+                                                          RdMultiSelect(
+                                                              label: Text(
+                                                                  event.value),
+                                                              selected: events
+                                                                  .contains(
+                                                                      event
+                                                                          .key),
+                                                              onSelected:
+                                                                  (v) => change(
+                                                                          () {
+                                                                        if (v) {
                                                                           events
-                                                                              .toList();
-                                                                    }))
-                                                    ]),
+                                                                              .add(event.key);
+                                                                        } else if (events.length >
+                                                                            1) {
+                                                                          events
+                                                                              .remove(event.key);
+                                                                        }
+                                                                        program['events'] =
+                                                                            events.toList();
+                                                                      }))
+                                                      ]),
                                                 RdCodeEditor(
                                                     document: document,
                                                     steps: steps,

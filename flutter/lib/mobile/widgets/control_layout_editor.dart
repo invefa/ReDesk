@@ -1006,7 +1006,8 @@ Future<void> _layoutEditor(
                                                       'draw',
                                                   const {
                                                     'draw': '抽叠',
-                                                    'shift': '循环抽叠',
+                                                    'shift': '抽牌',
+                                                    'linear': '平移',
                                                     'flip': '翻转',
                                                     'fade': '淡切'
                                                   },
@@ -1183,8 +1184,11 @@ Future<void> _layoutEditor(
                                                             property(
                                                                 'drawTilt', v))
                                                   ]),
-                                              if (style['stackEffect'] ==
-                                                  'shift') ...[
+                                              if (const [
+                                                'shift',
+                                                'linear'
+                                              ].contains(
+                                                  style['stackEffect'])) ...[
                                                 slider(
                                                     '选中放大',
                                                     0,
@@ -1211,6 +1215,7 @@ Future<void> _layoutEditor(
                                               ],
                                               if (const [
                                                 'shift',
+                                                'linear',
                                                 'draw'
                                               ].contains(style['stackEffect'] ??
                                                   'draw'))

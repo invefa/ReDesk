@@ -1,3 +1,5 @@
+import '../../common/widgets/screen_gestures.dart';
+import '../../models/gesture_model.dart';
 import '../ui/lua_language.dart';
 import '../ui/code_editor.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -30,6 +32,7 @@ import '../../models/model.dart';
 
 import 'dart:async';
 part 'keyboard_editor.dart';
+part 'screen_bindings.dart';
 part 'control_program_editor.dart';
 part 'control_share_sheet.dart';
 part 'keyboard_rows.dart';

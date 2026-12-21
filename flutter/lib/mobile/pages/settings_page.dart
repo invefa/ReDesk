@@ -1,3 +1,4 @@
+import '../widgets/session_recovery.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import '../widgets/quality_float.dart' show MonitorOptions;
 import '../widgets/appearance.dart';
@@ -343,8 +344,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         Icons.monitor_heart_outlined,
                         '连接监测',
                         () => MonitorOptions().settings(context,
-                            readDefault: () => getOtherDefaultSettingOption(
-                                kOptionShowQualityMonitor) == 'Y',
+                            readDefault: () =>
+                                getOtherDefaultSettingOption(
+                                    kOptionShowQualityMonitor) ==
+                                'Y',
                             writeDefault: isOtherDefaultSettingReadOnly(
                                     kOptionShowQualityMonitor)
                                 ? null
@@ -370,6 +373,14 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       () => showLanguageSettings(gFFI.dialogManager)),
                 ]),
                 RdSection('连接与服务', [
+                  if (!incomingOnly)
+                    RdTile(
+                        Icons.sync_rounded,
+                        '连接与恢复',
+                        () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const RecoverySettings()))),
                   if (!bind.isDisableSettings() && !_hideNetwork)
                     RdTile(Icons.dns_outlined, '网络与服务器', () => open('网络与服务器')),
                   if (!outgoingOnly &&

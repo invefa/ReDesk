@@ -23,7 +23,7 @@ mixin class MonitorOptions {
           : {};
   int get mask => options['mask'] is int &&
           (options['mask'] as int) > 0 &&
-          (options['mask'] as int) < 2048
+          (options['mask'] as int) < 16384
       ? options['mask']
       : 79;
   double get alpha => options['alpha'] is num
@@ -169,9 +169,15 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               ? null
               : stats.conversionMs!.toStringAsFixed(1) + ' ms',
           direct == null ? null : (direct ? '直连' : '中继'),
+          for (final value in [
+            stats.gestureMs,
+            stats.dispatchMs,
+            stats.paintIntervalMs
+          ])
+            value == null ? null : value.toStringAsFixed(1) + ' ms',
         ];
         final rows = [
-          for (final i in const [0, 10, 1, 7, 8, 9, 2, 4, 3, 5, 6])
+          for (final i in const [0, 10, 1, 7, 8, 9, 11, 12, 13, 2, 4, 3, 5, 6])
             if (mask & (1 << i) != 0) i
         ];
         return LayoutBuilder(builder: (context, box) {
@@ -338,7 +344,10 @@ class QualityMetric extends StatelessWidget {
     '转换帧率',
     '绘制帧率',
     '转换耗时',
-    '连接方式'
+    '连接方式',
+    '手势耗时',
+    '本地派发',
+    '绘制间隔'
   ];
   @override
   Widget build(BuildContext context) {
@@ -384,7 +393,10 @@ class QualityMetric extends StatelessWidget {
             '转换帧率',
             '绘制帧率',
             '转换耗时',
-            '连接方式'
+            '连接方式',
+            '手势耗时',
+            '本地派发',
+            '绘制间隔'
           ][i]
         : labels[i];
     final suffix = i == 4 && unit.isEmpty && n != null ? 'kb' : unit;

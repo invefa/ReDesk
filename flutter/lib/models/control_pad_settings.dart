@@ -529,8 +529,8 @@ class ControlLayout {
               e.value is int && e.value >= 0 && e.value <= 60,
             'touchMode' => const ['touchpad', 'joystick'].contains(e.value),
             'child' || 'touchTap' || 'horizontal' || 'ends' => e.value is bool,
-            'stackEffect' =>
-              const ['draw', 'shift', 'flip', 'fade'].contains(e.value),
+            'stackEffect' => const ['draw', 'shift', 'linear', 'flip', 'fade']
+                .contains(e.value),
             'stackCorner' =>
               const ['auto', 'tr', 'tl', 'br', 'bl'].contains(e.value),
             'stackBrowse' =>

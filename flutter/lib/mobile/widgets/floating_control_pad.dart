@@ -80,10 +80,10 @@ class FloatingControlPad extends StatefulWidget {
   final ControlPadSettings? settings;
 
   @override
-  State<FloatingControlPad> createState() => _FloatingControlPadState();
+  State<FloatingControlPad> createState() => FloatingControlPadState();
 }
 
-class _FloatingControlPadState extends State<FloatingControlPad>
+class FloatingControlPadState extends State<FloatingControlPad>
     with WidgetsBindingObserver {
   ControlPadSettings get _settings =>
       widget.settings ?? ControlPadSettings.instance;
@@ -1622,6 +1622,15 @@ class _FloatingControlPadState extends State<FloatingControlPad>
     _dispatch(key.command, ctx, key.id);
   }
 
+  void screenAction(String command) {
+    final target = ControlLayout.target(command);
+    if (target != null && _settings.layout.panel(target) == null) return;
+    if (widget.available?.call(command) ?? true)
+      _dispatch(command, context, -2);
+  }
+
+  void interruptInput() => _releaseAll();
+
   void _dispatch(String command, BuildContext ctx, int slot) {
     if (widget.ffi == null || !mounted || !_settings.locked) return;
     final action = _actionFor(command, ctx, slot);
@@ -2939,7 +2948,8 @@ class _ControlDeckState extends State<_ControlDeck>
   bool get anyDirection => style['stackAxis'] == 'any';
   bool get draw =>
       style['stackEffect'] == null || style['stackEffect'] == 'draw';
-  bool get rolling => style['stackEffect'] == 'shift';
+  bool get linear => style['stackEffect'] == 'linear';
+  bool get rolling => style['stackEffect'] == 'shift' || linear;
   bool get both =>
       rolling && style['stackAxis'] == null && style['stackVertical'] == null ||
       draw ||
@@ -2965,7 +2975,7 @@ class _ControlDeckState extends State<_ControlDeck>
         math.max(padding.top, ime.top) + inset,
         box.size.width - math.max(padding.right, ime.right) - inset,
         box.size.height - math.max(padding.bottom, ime.bottom) - inset);
-    final pad = context.findAncestorStateOfType<_FloatingControlPadState>();
+    final pad = context.findAncestorStateOfType<FloatingControlPadState>();
     if (pad == null || pad.widget.ffi != null) return screen;
     final preview = pad.context.findRenderObject() as RenderBox;
     final origin = box.globalToLocal(preview.localToGlobal(Offset.zero));
@@ -3518,33 +3528,41 @@ class _ControlDeckState extends State<_ControlDeck>
       final distance = step - progress;
       final radius = distance.abs();
       final rear = (radius - 1).clamp(0.0, 1.0);
-      final under = Curves.easeInOut.transform(rear);
+      // Pull the outgoing side card a little farther, then tuck it behind
+      // the stationary deck. Reverse the same path when the finger reverses.
+      final fold = ((rear - .08) / .72).clamp(0.0, 1.0);
+      final under = linear ? rear : Curves.easeInOut.transform(fold);
+      final edge =
+          linear ? 0.0 : .09 * (1 - (rear - .10).abs() / .10).clamp(0.0, 1.0);
       final singleRear =
           count == 3 && style['stackLoop'] != false && radius > 1;
       final pair = count == 2 && style['stackLoop'] != false;
+      final crossing = (phase - .5).abs() * 2;
+      final rearSlot =
+          Curves.easeInOut.transform(((crossing - .16) / .84).clamp(0.0, 1.0));
       final slot = pair
           ? radius * pairSide
           : singleRear
-              ? Curves.easeInOut.transform(phase) * 2 - 1
+              ? (phase < .5 ? -1 : 1) * rearSlot
               : radius <= 1
                   ? distance
-                  : distance.sign * (1 - under);
+                  : distance.sign * (1 + edge - under);
       final spread = expansion;
       final rest = pair
           ? radius
           : distance >= 0
               ? math.min(distance, 2.0)
               : math.min(-distance * 2, 2.0);
-      final sink = singleRear ? math.sin(phase * math.pi) : under;
+      final sink = singleRear ? 1 - rearSlot : under;
       final depth =
           rest * (1 - spread) + (math.min(radius, 1.0) + sink) * spread;
-      // Two cards pass on opposite sides, never teleporting across the centre.
-      final bend = pair
-          ? widget.side *
-              .54 *
-              math.sin(phase * math.pi) *
-              (id == index ? 1 : -1)
-          : widget.side * .20 * math.sin((singleRear ? phase : rear) * math.pi);
+      final dip = singleRear ? 1 - crossing : rear;
+      final bend = linear
+          ? 0.0
+          : widget.side *
+              (pair
+                  ? .12 * (1 - crossing) * (id == index ? 1 : -1)
+                  : .19 * (dip / .22).clamp(0.0, 1.0) * (1 - sink));
       final emphasis = spread * (1 - radius).clamp(0.0, 1.0);
       final hidden = (rest - limit).clamp(0.0, 1.0);
       final rearFade = count > 4 || style['stackLoop'] == false ? under : 0.0;
@@ -3553,7 +3571,7 @@ class _ControlDeckState extends State<_ControlDeck>
           (1 - under * (1 - spread));
       final offset = axis * (slot * pitch * sign) +
           normal * bend +
-          deckCorner * (sink * spacing * (depthCount > 0 ? 2.2 : 0));
+          deckCorner * (sink * spacing * (depthCount > 0 ? 1.3 : 0));
       layers.insert(
           0,
           Transform.translate(
@@ -3571,7 +3589,7 @@ class _ControlDeckState extends State<_ControlDeck>
                       accent: accent))));
     }
     // A large deck keeps a stable stack while its two rear cards exchange.
-    if (count > 4 || style['stackLoop'] == false) {
+    if (depthCount > 0) {
       for (var i = 1; i <= depthCount; i++) {
         final back = (index + base + 1 + i) % count;
         layers.insert(
@@ -3579,7 +3597,9 @@ class _ControlDeckState extends State<_ControlDeck>
             Opacity(
                 opacity: expansion,
                 child: Transform.translate(
-                    offset: origin,
+                    offset: origin +
+                        deckCorner *
+                            (linear ? 0 : 1.6 * (1 - (phase - .5).abs() * 2)),
                     child: card(back, i.toDouble(),
                         blendTo: (back + 1) % count, mix: phase))));
       }

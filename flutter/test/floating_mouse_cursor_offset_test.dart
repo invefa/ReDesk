@@ -19,6 +19,8 @@ class _FfiModel extends Fake implements FfiModel {
 
   @override
   bool get isPeerAndroid => false;
+  @override
+  bool get isPeerMobile => false;
 
   @override
   Rect? displaysRect() => null;
@@ -38,6 +40,13 @@ class _Input extends Fake implements InputModel {
 
   @override
   bool get keyboardPerm => true;
+  @override
+  bool shouldIgnoreTouchTap(Offset globalPosition) => false;
+  @override
+  Future<void> tap(MouseButtons button) async {
+    await sendMouse('down', button);
+    await sendMouse('up', button);
+  }
 
   @override
   bool get isViewCamera => false;
@@ -62,6 +71,10 @@ class _Input extends Fake implements InputModel {
 class _Cursor extends Fake implements CursorModel {
   @override
   bool isInRemoteRect(Offset offset) => false;
+  @override
+  Future<void> updatePan(Offset delta, Offset position, bool touchMode) async {}
+  @override
+  bool shouldBlock(double x, double y) => false;
 
   @override
   Future<bool> move(double x, double y) async => false;
@@ -119,12 +132,16 @@ void main() {
     await tester.tapAt(Offset.zero);
     await tester.pump(kDoubleTapMinTime);
     final finger = await tester.startGesture(Offset.zero);
-    await tester.pump(kDoubleTapTimeout);
+    await tester.pump(const Duration(milliseconds: 350));
     const down = ('down', MouseButtons.left);
-    expect(ffi.input.clicks, [down]);
+    const up = ('up', MouseButtons.left);
+    expect(ffi.input.clicks, [down, up, down]);
+    await finger.moveBy(const Offset(24, 0));
+    await tester.pump();
+    expect(ffi.input.clicks, [down, up, down]);
     await finger.cancel();
     await tester.pump();
-    expect(ffi.input.clicks, [down, ('up', MouseButtons.left)]);
+    expect(ffi.input.clicks, [down, up, down, up]);
   });
 
   // The handle draws its own arrow, and the canvas draws the peer cursor from

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -304,6 +305,51 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('default tap is sent on up and a second tap adds only one click',
+      (tester) async {
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    for (int i = 1; i <= 2; i++) {
+      await tester.tapAt(const Offset(300, 300));
+      await tester.pump();
+      expect(ffi.input.taps, List.filled(2 * i, MouseButtons.left));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ffi.input.taps.length, 4);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('tap then hold releases the held button once on cancel',
+      (tester) async {
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    await tester.tapAt(const Offset(300, 300));
+    final hold = await tester.startGesture(const Offset(300, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(ffi.input.mouseEvents, [('down', MouseButtons.left)]);
+    await hold.cancel();
+    await tester.pump();
+    expect(ffi.input.mouseEvents,
+        [('down', MouseButtons.left), ('up', MouseButtons.left)]);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'two fingers and an exclusive double binding do not leak a left tap',
+      (tester) async {
+    rdEffects.set('touchBindings', {'double': 'middle'});
+    addTearDown(() => rdEffects.set('touchBindings', null));
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump();
+    expect(ffi.input.taps, isEmpty);
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump();
+    expect(ffi.input.taps, [MouseButtons.wheel, MouseButtons.wheel]);
+    ffi.input.taps.clear();
+    await _liftFingers(tester, await _putFingers(tester, 2));
+    expect(ffi.input.taps, [MouseButtons.right, MouseButtons.right]);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('tap and long press use configured mouse buttons',
       (tester) async {
     final store = _Store();

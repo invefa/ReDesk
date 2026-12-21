@@ -28,6 +28,9 @@ import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlan
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import io.flutter.plugin.common.EventChannel
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -92,6 +95,25 @@ class MainActivity : FlutterActivity() {
             channelTag
         )
         initFlutterChannel(flutterMethodChannel!!)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "redesk/network")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                var callback: ConnectivityManager.NetworkCallback? = null
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    if (android.os.Build.VERSION.SDK_INT < 24) return
+                    val observer = object : ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: Network) {
+                            runOnUiThread { if (callback === this) events.success(true) }
+                        }
+                    }
+                    manager.registerDefaultNetworkCallback(observer)
+                    callback = observer
+                }
+                override fun onCancel(arguments: Any?) {
+                    callback?.let { manager.unregisterNetworkCallback(it) }
+                    callback = null
+                }
+            })
         thread {
             try {
                 setCodecInfo()

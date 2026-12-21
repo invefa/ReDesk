@@ -1,3 +1,5 @@
+import 'screen_gestures.dart';
+import '../../models/control_program.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -73,6 +75,9 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
   final FFI ffi;
   final bool isCamera;
   final TouchGestureSettings? gestureSettings;
+  final ValueChanged<String>? screenAction;
+  final ValueNotifier<int>? interruption;
+  final VideoFrameStats? metrics;
   late final InputModel inputModel = ffi.inputModel;
   late final FfiModel ffiModel = ffi.ffiModel;
 
@@ -81,6 +86,9 @@ class RawTouchGestureDetectorRegion extends StatefulWidget {
     required this.ffi,
     this.isCamera = false,
     this.gestureSettings,
+    this.screenAction,
+    this.interruption,
+    this.metrics,
   });
 
   @override
@@ -140,7 +148,9 @@ class _RawTouchGestureDetectorRegionState
   InputModel get inputModel => widget.inputModel;
   TouchGestureSettings get gestureSettings =>
       widget.gestureSettings ?? TouchGestureSettings.instance;
-  bool get handleTouch => (isDesktop || isWebDesktop) || ffiModel.touchMode;
+  bool get handleTouch => isMobile
+      ? ffiModel.touchMode
+      : (isDesktop || isWebDesktop || ffiModel.touchMode);
   SessionID get sessionId => ffi.sessionId;
   bool get canvasLocked => isMobile && ffi.canvasModel.locked;
 
@@ -161,6 +171,7 @@ class _RawTouchGestureDetectorRegionState
   void initState() {
     super.initState();
     gestureSettings.addListener(_onGestureSettingsChanged);
+    widget.interruption?.addListener(_abortScreen);
   }
 
   @override
@@ -177,7 +188,8 @@ class _RawTouchGestureDetectorRegionState
 
   @override
   void dispose() {
-    _stopScrollFling();
+    widget.interruption?.removeListener(_abortScreen);
+    _abortScreen();
     gestureSettings.removeListener(_onGestureSettingsChanged);
     super.dispose();
   }
@@ -734,49 +746,179 @@ class _RawTouchGestureDetectorRegionState
     });
   }
 
+  ScreenGestureRecognizer? _screen;
+  MouseButtons? _heldScreen;
+  int _epoch = 0;
+  final _states = <String, double>{};
+  void _abortScreen() {
+    _epoch++;
+    _screen?.abort();
+    _stopScrollFling();
+    if (_touchModePanStarted) {
+      _touchModePanStarted = false;
+      unawaited(inputModel.sendMouse('up', MouseButtons.left));
+    }
+    _releaseScreen();
+  }
+
+  void _releaseScreen() {
+    final button = _heldScreen;
+    _heldScreen = null;
+    if (button != null) unawaited(inputModel.sendMouse('up', button));
+  }
+
+  void _screenEvent(
+      String event, Offset point, Offset delta, int elapsed) async {
+    if (event == 'release') {
+      _releaseScreen();
+      return;
+    }
+    if (!mounted) return;
+    if (event == 'down') {
+      lastDeviceKind = PointerDeviceKind.touch;
+      _stopScrollFling();
+      onTapDown(TapDownDetails(
+          kind: lastDeviceKind, localPosition: point, globalPosition: point));
+      return;
+    }
+    final bindings = screenBindings(handleTouch);
+    if (event == 'tapDrag' &&
+        _heldScreen != null &&
+        !bindings.containsKey(event)) return;
+    final binding = bindings[event];
+    if (event == 'move' || event == 'secondDrag') {
+      if (event == 'secondDrag' && binding == 'off') return;
+      if (_heldScreen != null || event == 'secondDrag') {
+        await ffi.cursorModel
+            .updatePan(delta, point, handleTouch && event != 'secondDrag');
+      }
+      return;
+    }
+    if (binding == 'off' || event == 'holdDrag' && binding == null) return;
+    if (ffi.cursorModel.shouldBlock(point.dx, point.dy) ||
+        inputModel.shouldIgnoreTouchTap(point)) return;
+    final generation = _epoch;
+    final watch = Stopwatch()..start();
+    if (handleTouch && !await ffi.cursorModel.move(point.dx, point.dy)) return;
+    if (!mounted || generation != _epoch) return;
+    final action = binding ??
+        switch (event) {
+          'tap' => gestureSettings.tapAction.name,
+          'hold' => gestureSettings.longPressAction.name,
+          'two' => 'right',
+          'tapHold' || 'tapDrag' => 'pressLeft',
+          _ => 'off'
+        };
+    if (action == 'off') return;
+    if (action is Map) {
+      final size = context.size!;
+      final key = action['variable'] as String? ?? event;
+      try {
+        final frame = ControlFrame.evaluate(action, 'tap', _states[key] ?? 0,
+            x: (point.dx / size.width).clamp(0, 1),
+            y: (point.dy / size.height).clamp(0, 1));
+        _states[key] = frame.state;
+        for (final i in frame.actions) {
+          final step = action['steps'][i];
+          if (step['delay'] > 0)
+            await Future<void>.delayed(Duration(milliseconds: step['delay']));
+          if (!mounted || generation != _epoch) return;
+          widget.screenAction?.call(step['command']);
+        }
+      } on FormatException catch (e) {
+        showToast(e.message);
+      }
+    } else if (action == 'pressLeft' ||
+        action == 'pressRight' ||
+        action == 'pressMiddle') {
+      if (!inputModel.keyboardPerm ||
+          inputModel.isViewCamera ||
+          _screen?.held != true) return;
+      final button = action == 'pressLeft'
+          ? MouseButtons.left
+          : action == 'pressRight'
+              ? MouseButtons.right
+              : MouseButtons.wheel;
+      if (_heldScreen == button) return;
+      _releaseScreen();
+      _heldScreen = button;
+      await inputModel.sendMouse('down', button);
+    } else if (const ['left', 'right', 'middle'].contains(action)) {
+      final button = action == 'left'
+          ? MouseButtons.left
+          : action == 'right'
+              ? MouseButtons.right
+              : MouseButtons.wheel;
+      if (handleTouch) {
+        await inputModel.tapDown(button);
+        await inputModel.tapUp(button);
+      } else {
+        await inputModel.tap(button);
+      }
+    } else {
+      widget.screenAction?.call(action);
+    }
+    widget.metrics?.input(elapsed, watch.elapsedMicroseconds);
+  }
+
   makeGestures(BuildContext context) {
+    final direct = isMobile && !widget.isCamera && !ffiModel.isPeerMobile;
     return <Type, GestureRecognizerFactory>{
-      // Official
-      TapGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-              () => TapGestureRecognizer(), (instance) {
-        instance
-          ..onTapDown = onTapDown
-          ..onTapUp = onTapUp
-          ..onTap = onTap;
-      }),
-      DoubleTapGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
-              () => DoubleTapGestureRecognizer(), (instance) {
-        instance
-          ..onDoubleTapDown = onDoubleTapDown
-          ..onDoubleTap = onDoubleTap;
-      }),
-      LongPressGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-              () => LongPressGestureRecognizer(), (instance) {
-        instance
-          ..onLongPressDown = onLongPressDown
-          ..onLongPressUp = onLongPressUp
-          ..onLongPress = onLongPress
-          ..onLongPressMoveUpdate = onLongPressMoveUpdate;
-      }),
-      // Customized
-      HoldTapMoveGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<HoldTapMoveGestureRecognizer>(
-              () => HoldTapMoveGestureRecognizer(),
-              (instance) => instance
-                ..onHoldDragStart = onHoldDragStart
-                ..onHoldDragUpdate = onHoldDragUpdate
-                ..onHoldDragCancel = onHoldDragEnd
-                ..onHoldDragEnd = onHoldDragEnd),
-      DoubleFinerTapGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<DoubleFinerTapGestureRecognizer>(
-              () => DoubleFinerTapGestureRecognizer(), (instance) {
-        instance
-          ..onDoubleFinerTap = onDoubleFinerTap
-          ..onDoubleFinerTapDown = onDoubleFinerTapDown;
-      }),
+      if (direct)
+        ScreenGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<ScreenGestureRecognizer>(
+                () => ScreenGestureRecognizer(supportedDevices: const {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.stylus
+                    }), (instance) {
+          _screen = instance;
+          instance
+            ..settings = screenBindings(handleTouch)
+            ..emit = _screenEvent;
+        }),
+      if (!direct) ...{
+        // Official
+        TapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                () => TapGestureRecognizer(), (instance) {
+          instance
+            ..onTapDown = onTapDown
+            ..onTapUp = onTapUp
+            ..onTap = onTap;
+        }),
+        DoubleTapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
+                () => DoubleTapGestureRecognizer(), (instance) {
+          instance
+            ..onDoubleTapDown = onDoubleTapDown
+            ..onDoubleTap = onDoubleTap;
+        }),
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(), (instance) {
+          instance
+            ..onLongPressDown = onLongPressDown
+            ..onLongPressUp = onLongPressUp
+            ..onLongPress = onLongPress
+            ..onLongPressMoveUpdate = onLongPressMoveUpdate;
+        }),
+        // Customized
+        HoldTapMoveGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<HoldTapMoveGestureRecognizer>(
+                () => HoldTapMoveGestureRecognizer(),
+                (instance) => instance
+                  ..onHoldDragStart = onHoldDragStart
+                  ..onHoldDragUpdate = onHoldDragUpdate
+                  ..onHoldDragCancel = onHoldDragEnd
+                  ..onHoldDragEnd = onHoldDragEnd),
+        DoubleFinerTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+                DoubleFinerTapGestureRecognizer>(
+            () => DoubleFinerTapGestureRecognizer(), (instance) {
+          instance
+            ..onDoubleFinerTap = onDoubleFinerTap
+            ..onDoubleFinerTapDown = onDoubleFinerTapDown;
+        }),
+      },
       CustomTouchGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<CustomTouchGestureRecognizer>(
               () => CustomTouchGestureRecognizer(), (instance) {

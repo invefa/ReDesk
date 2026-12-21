@@ -358,6 +358,13 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             SettingsSection(
               title: Text(translateGesture('Touch actions')),
               tiles: [
+                SettingsTile(
+                    title: const Text('画面手势'),
+                    description: const Text('分模式绑定动作、试用与调整识别时长'),
+                    onPressed: (ctx) => Navigator.push(
+                        ctx,
+                        MaterialPageRoute(
+                            builder: (_) => const ScreenBindingsPage()))),
                 _choiceTile<GestureTapAction>(
                   context,
                   title: translateGesture('One-Finger Tap'),

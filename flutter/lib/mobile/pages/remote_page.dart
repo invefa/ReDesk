@@ -1,3 +1,4 @@
+import '../widgets/session_recovery.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_hbb/models/session_actions.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
@@ -229,6 +230,26 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     OperationPreferences.instance.enter(widget.id);
     _pad.addListener(_onToolbarSettingsChanged);
     gFFI.ffiModel.updateEventListener(sessionId, widget.id);
+    gFFI.ffiModel.mobileInterrupt = _suspendRemoteInput;
+    gFFI.ffiModel.mobileDialog = _recovery.reset;
+    gFFI.ffiModel.mobileFailure = (message) {
+      if (!mounted) return;
+      if (!_recovery.active) {
+        gFFI.dialogManager.dismissAll();
+        final c = gFFI.canvasModel;
+        if (_hasFrame)
+          _savedView = (c.size, gFFI.ffiModel.rect, Offset(c.x, c.y), c.scale);
+      }
+      _recovery.failed(message);
+    };
+    if (isAndroid) {
+      _network = const EventChannel('redesk/network')
+          .receiveBroadcastStream()
+          .listen((available) {
+        if (available == true && rdEffects.enabled('retryNetwork'))
+          _recovery.retry();
+      }, onError: (Object error) => debugPrint('Network monitor: $error'));
+    }
     gFFI.start(
       widget.id,
       loginMethod: widget.loginMethod,
@@ -252,6 +273,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .changeCurrentKey(MessageKey(widget.id, ChatModel.clientModeID));
     _blockableOverlayState.applyFfi(gFFI);
     gFFI.imageModel.addCallbackOnFirstImage((String peerId) {
+      if (!mounted) return;
+      _hasFrame = true;
+      _interrupted = false;
+      final view = _savedView;
+      _savedView = null;
+      if (view != null &&
+          view.$1 == gFFI.canvasModel.size &&
+          view.$2 == gFFI.ffiModel.rect) {
+        gFFI.canvasModel.restoreMobileView(view.$3, view.$4);
+      }
+      _recovery.reset();
+      _resumeRemoteInput();
       gFFI.recordingModel
           .updateStatus(bind.sessionGetIsRecording(sessionId: gFFI.sessionId));
       if (gFFI.recordingModel.start) {
@@ -315,6 +348,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _backWindow?.cancel();
     _immersiveTimer?.cancel();
     _timer?.cancel();
+    gFFI.ffiModel
+      ..mobileInterrupt = null
+      ..mobileDialog = null
+      ..mobileFailure = null;
+    _network?.cancel();
+    _inputEpoch.dispose();
+    _recovery.dispose();
     _pad.panMode = false;
     _controlBounds.dispose();
     _panelHeight.dispose();
@@ -364,13 +404,71 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     gFFI.chatModel.onVoiceCallClosed("End connection");
   }
 
+  final _padState = GlobalKey<FloatingControlPadState>();
+  final _inputEpoch = ValueNotifier<int>(0);
+  final _pointers = <int>{};
+  StreamSubscription<dynamic>? _network;
+  bool _interrupted = false, _restoreIme = false, _hasFrame = false;
+  (Size, Object?, Offset, double)? _savedView;
+  late final _recovery = SessionRecovery(() {
+    gFFI.ffiModel.reconnect(gFFI.dialogManager, sessionId, false, silent: true);
+  });
+  bool get _allowIme =>
+      mounted && !_interrupted && _recovery.foreground && !_editingControls;
+
+  void _suspendRemoteInput({bool disconnected = true}) {
+    if (!mounted) return;
+    _interrupted |= disconnected;
+    _restoreIme |= _showEdit && keyboardVisibilityController.isVisible;
+    _timer?.cancel();
+    _iosKeyboardWorkaroundTimer?.cancel();
+    _immersiveTimer?.cancel();
+    for (final pointer in _pointers.toList()) {
+      WidgetsBinding.instance.cancelPointer(pointer);
+    }
+    _pointers.clear();
+    _inputEpoch.value++;
+    _padState.currentState?.interruptInput();
+    _panelKey.currentState?.release();
+    inputModel.resetModifiers();
+    if (_showEdit ||
+        _mobileFocusNode.hasFocus ||
+        gFFI.chatModel.inputNode.hasFocus) {
+      _mobileFocusNode.unfocus();
+      gFFI.chatModel.inputNode.unfocus();
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    }
+    _updateToolbar(() {
+      _showEdit = false;
+      _tuckToolbar = false;
+    });
+  }
+
+  void _resumeRemoteInput() {
+    if (!_allowIme || !_restoreIme) return;
+    _restoreIme = false;
+    if (rdEffects.option('retryIme') == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_allowIme && !keyboardVisibilityController.isVisible)
+          openKeyboard();
+      });
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _recovery.visibility(true);
       _restoreImmersive();
+      _resumeRemoteInput();
       trySyncClipboard();
-    } else {
-      if (state == AppLifecycleState.paused) _backWindow?.cancel();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backWindow?.cancel();
+      if (_recovery.foreground) {
+        _recovery.visibility(false);
+        _suspendRemoteInput(disconnected: false);
+      }
     }
   }
 
@@ -415,7 +513,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void onSoftKeyboardChanged(bool visible) {
-    if (!mounted) return;
+    if (!_allowIme) return;
     _restoreImmersive();
     if (_editingControls) return;
     _tuckToolbar = visible;
@@ -443,11 +541,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     } else {
       _iosKeyboardWorkaroundTimer?.cancel();
       _iosKeyboardWorkaroundTimer = null;
-      _timer?.cancel();
-      _timer = Timer(kMobileDelaySoftKeyboardFocus, () {
-        if (mounted && _showEdit && !gFFI.chatModel.inputNode.hasFocus)
-          _mobileFocusNode.requestFocus();
-      });
     }
     _updateToolbar(() {});
   }
@@ -723,6 +816,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _openKeyboardUnlocked({bool forceIme = false, bool panelOnly = false}) {
+    if (!_allowIme) return;
     inputModel.keyboardInputAllowed = true;
     if (panelOnly && _panelKey.currentState != null) {
       final state = _panelKey.currentState!;
@@ -746,10 +840,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _timer = Timer(kMobileDelaySoftKeyboard, () {
       // show now, and sleep a while to requestFocus to
       // make sure edit ready, so that keyboard won't show/hide/show/hide happen
+      if (!_allowIme) return;
       _updateToolbar(() => _showEdit = true);
       _timer?.cancel();
       _timer = Timer(kMobileDelaySoftKeyboardFocus, () {
-        if (mounted && _showEdit && !gFFI.chatModel.inputNode.hasFocus)
+        if (_allowIme && _showEdit && !gFFI.chatModel.inputNode.hasFocus)
           _mobileFocusNode.requestFocus();
       });
     });
@@ -782,47 +877,56 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             children: [
               Positioned.fill(
                   child: Obx(
-                () => getRawPointerAndKeyBody(Overlay(
-                  key: _blockableOverlayState.key,
-                  initialEntries: [
-                    OverlayEntry(builder: (context) {
-                      return Container(
-                        color: kColorCanvas,
-                        child: isWebDesktop
-                            ? getBodyForDesktopWithListener()
-                            : SafeArea(
-                                child: OrientationBuilder(
-                                    builder: (ctx, orientation) {
-                                  orientation = MediaQuery.orientationOf(ctx);
-                                  if (_currentOrientation != orientation) {
-                                    _currentOrientation = orientation;
-                                    _orientationTimer?.cancel();
-                                    _orientationTimer = Timer(
-                                        const Duration(milliseconds: 200), () {
-                                      gFFI.dialogManager
-                                          .resetMobileActionsOverlay(ffi: gFFI);
+                () => Listener(
+                    onPointerDown: (e) => _pointers.add(e.pointer),
+                    onPointerUp: (e) => _pointers.remove(e.pointer),
+                    onPointerCancel: (e) => _pointers.remove(e.pointer),
+                    child: getRawPointerAndKeyBody(Overlay(
+                      key: _blockableOverlayState.key,
+                      initialEntries: [
+                        OverlayEntry(builder: (context) {
+                          return Container(
+                            color: kColorCanvas,
+                            child: isWebDesktop
+                                ? getBodyForDesktopWithListener()
+                                : SafeArea(
+                                    child: OrientationBuilder(
+                                        builder: (ctx, orientation) {
+                                      orientation =
+                                          MediaQuery.orientationOf(ctx);
+                                      if (_currentOrientation != orientation) {
+                                        _currentOrientation = orientation;
+                                        _orientationTimer?.cancel();
+                                        _orientationTimer = Timer(
+                                            const Duration(milliseconds: 200),
+                                            () {
+                                          gFFI.dialogManager
+                                              .resetMobileActionsOverlay(
+                                                  ffi: gFFI);
 
-                                      if (keyboardVisibilityController
-                                          .isVisible) {
-                                        gFFI.canvasModel
-                                            .mobileFocusCanvasCursor();
-                                      } else {
-                                        gFFI.canvasModel.updateViewStyle();
+                                          if (keyboardVisibilityController
+                                              .isVisible) {
+                                            gFFI.canvasModel
+                                                .mobileFocusCanvasCursor();
+                                          } else {
+                                            gFFI.canvasModel.updateViewStyle();
+                                          }
+                                        });
                                       }
-                                    });
-                                  }
-                                  return Container(
-                                    color: MyTheme.canvasColor,
-                                    child: CursorViewport(
-                                        child: withKeyHelpTools()),
-                                  );
-                                }),
-                              ),
-                      );
-                    })
-                  ],
-                )),
+                                      return Container(
+                                        color: MyTheme.canvasColor,
+                                        child: CursorViewport(
+                                            child: withKeyHelpTools()),
+                                      );
+                                    }),
+                                  ),
+                          );
+                        })
+                      ],
+                    ))),
               )),
+              Positioned.fill(
+                  child: RecoveryOverlay(_recovery, closeConnection)),
             ],
           ),
         ));
@@ -879,7 +983,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         child: getBodyForMobile())
                     : !inputModel.isPhysicalMouse.value
                         ? RawTouchGestureDetectorRegion(
-                            ffi: gFFI, child: getBodyForMobile())
+                            ffi: gFFI,
+                            interruption: _inputEpoch,
+                            metrics: gFFI.qualityMonitorModel.frames,
+                            screenAction: (action) =>
+                                _padState.currentState?.screenAction(action),
+                            child: getBodyForMobile())
                         : getBodyForMobile())),
         ValueListenableBuilder<int>(
             valueListenable: _toolbarRevision,
@@ -911,6 +1020,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           builder: (ctx, _, __) => Consumer<FfiModel>(
                               builder: (ctx, peer, _) => Obx(() =>
                                   FloatingControlPad(
+                                      key: _padState,
                                       ffi: gFFI,
                                       available: _available,
                                       onAction: _layoutAction,
@@ -981,7 +1091,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       // https://github.com/flutter/flutter/issues/139143
                       // https://github.com/flutter/flutter/issues/146540
                       // enableSuggestions: false,
-                      autofocus: true,
+                      autofocus: false,
                       focusNode: _mobileFocusNode,
                       maxLines: null,
                       controller: _textController,
@@ -1435,10 +1545,13 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
     final focus = FocusManager.instance.primaryFocus;
     final restore = widget.keyboardIsVisible;
     await showKeyboardEditor(context, pad);
-    if (!mounted || !restore || focus?.context == null) return;
+    if (!mounted ||
+        !restore ||
+        !widget.keyboardIsVisible ||
+        focus?.context == null) return;
     focus!.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && focus.hasFocus)
+      if (mounted && widget.keyboardIsVisible && focus.hasFocus)
         SystemChannels.textInput.invokeMethod<void>('TextInput.show');
     });
   }
@@ -1688,9 +1801,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
                           ])))
             ]);
           });
-      final panelRadius = collapsed || floating
-          ? RdStyle.controlRadius
-          : BorderRadius.zero;
+      final panelRadius =
+          collapsed || floating ? RdStyle.controlRadius : BorderRadius.zero;
       final panel = Container(
           key: anchor,
           decoration: BoxDecoration(
@@ -1778,8 +1890,13 @@ class ImagePaint extends StatelessWidget {
         size: Size.infinite,
         willChange: true,
         painter: ImagePainter(
-            onPaint: isAndroid ? m.parent.target?.qualityMonitorModel.frames.painted : null,
-            image: m.image, x: c.x / s, y: (c.y + adjust) / s, scale: s),
+            onPaint: isAndroid
+                ? m.parent.target?.qualityMonitorModel.frames.painted
+                : null,
+            image: m.image,
+            x: c.x / s,
+            y: (c.y + adjust) / s,
+            scale: s),
       ),
     );
   }

@@ -108,6 +108,10 @@ class CachedPeerData {
 }
 
 class FfiModel with ChangeNotifier {
+  ValueChanged<String>? mobileFailure;
+  VoidCallback? mobileInterrupt;
+  VoidCallback? mobileDialog;
+
   CachedPeerData cachedPeerData = CachedPeerData();
   PeerInfo _pi = PeerInfo();
   int? lastUserDisplay;
@@ -290,8 +294,8 @@ class FfiModel with ChangeNotifier {
     } else {
       final icon =
           '${secure == true ? 'secure' : 'insecure'}${direct == true ? '' : '_relay'}';
-      final iconWidget =
-          SvgPicture.asset('assets/$icon.svg', width: compact ? 16 : 48, height: compact ? 16 : 48);
+      final iconWidget = SvgPicture.asset('assets/$icon.svg',
+          width: compact ? 16 : 48, height: compact ? 16 : 48);
       String connectionText =
           getConnectionText(secure!, direct!, cachedPeerData.streamType);
       if (compact) {
@@ -300,8 +304,11 @@ class FfiModel with ChangeNotifier {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             iconWidget,
             const SizedBox(width: 5),
-            Flexible(child: Text(connectionText, maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+            Flexible(
+                child: Text(connectionText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12))),
           ]),
         );
       }
@@ -930,6 +937,23 @@ class FfiModel with ChangeNotifier {
       parent.target?.inputModel.setRelativeMouseMode(false);
     }
 
+    if (title == 'Connection Error' ||
+        type == 'restarting' ||
+        type == 'restarting-show') {
+      mobileInterrupt?.call();
+    }
+    if (const {
+      're-input-password',
+      'input-password',
+      'input-2fa',
+      'relay-hint',
+      'relay-hint2',
+      'wait-remote-accept-nook',
+      'restarting',
+      'restarting-show'
+    }.contains(type)) {
+      mobileDialog?.call();
+    }
     if (type == 're-input-password') {
       wrongPasswordDialog(sessionId, dialogManager, type, title, text);
     } else if (type == 'input-2fa') {
@@ -1084,6 +1108,18 @@ class FfiModel with ChangeNotifier {
     final noteAllowed = parent.target != null &&
         allowAskForNoteAtEndOfConnection(parent.target, false) &&
         (title == "Connection Error" || type == "restarting");
+    if (title == 'Connection Error' && mobileFailure != null && !noteAllowed) {
+      _timer?.cancel();
+      final transient = RegExp(
+              r'timed? out|timeout|connection reset|network is unreachable|connection refused|connection aborted|broken pipe|remote desktop is offline|failed to connect',
+              caseSensitive: false)
+          .hasMatch(text);
+      if (hasRetry || transient) {
+        mobileFailure!(translate(text));
+        return;
+      }
+      mobileDialog?.call();
+    }
     final showNoteEdit = noteAllowed && !hasRetry;
     if (showNoteEdit) {
       await showConnEndAuditDialogCloseCanceled(
@@ -1130,13 +1166,16 @@ class FfiModel with ChangeNotifier {
     _pendingRestoreTimer = null;
   }
 
-  void reconnect(OverlayDialogManager dialogManager, SessionID sessionId,
-      bool forceRelay) {
+  void reconnect(
+      OverlayDialogManager dialogManager, SessionID sessionId, bool forceRelay,
+      {bool silent = false}) {
+    _timer?.cancel();
     // Disable relative mouse mode before reconnecting to ensure cursor is released.
     parent.target?.inputModel.setRelativeMouseMode(false);
     _cancelPendingMonitorRestore();
     bind.sessionReconnect(sessionId: sessionId, forceRelay: forceRelay);
     clearPermissions();
+    if (silent) return;
     dialogManager.dismissAll();
     dialogManager.showLoading(translate('Connecting...'),
         onCancel: closeConnection);
@@ -2000,12 +2039,16 @@ class ImageModel with ChangeNotifier {
     }
 
     Future<void> convert() async {
-      final watch = isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
+      final watch =
+          isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
       try {
-        if (session != parent.target?.id || parent.target?.closed == true) return;
+        if (session != parent.target?.id || parent.target?.closed == true)
+          return;
         await decodeAndUpdate(display, rgba,
             onCopied: isAndroid ? release : null,
-            onConverted: watch == null ? null : () => monitor!.frames.converted(watch.elapsedMicroseconds));
+            onConverted: watch == null
+                ? null
+                : () => monitor!.frames.converted(watch.elapsedMicroseconds));
       } catch (e) {
         debugPrint('onRgba error: $e');
       } finally {
@@ -2028,7 +2071,8 @@ class ImageModel with ChangeNotifier {
     await update(image, isCurrentSession: isCurrentSession);
   }
 
-  decodeAndUpdate(int display, Uint8List rgba, {VoidCallback? onConverted, VoidCallback? onCopied}) async {
+  decodeAndUpdate(int display, Uint8List rgba,
+      {VoidCallback? onConverted, VoidCallback? onCopied}) async {
     final pid = parent.target?.id;
     final rect = parent.target?.ffiModel.pi.getDisplayRect(display);
     final image = await img.decodeImageFromPixels(
@@ -2489,9 +2533,12 @@ class CanvasModel with ChangeNotifier {
     }
     _lastViewStyle = viewStyle;
     _scale = viewStyle.scale;
-    if (isAndroid && style == kRemoteViewStyleAdaptive &&
-        rdEffects.enabled('focusStart') && size.width < size.height &&
-        displayWidth > displayHeight && displayHeight > 0) {
+    if (isAndroid &&
+        style == kRemoteViewStyleAdaptive &&
+        rdEffects.enabled('focusStart') &&
+        size.width < size.height &&
+        displayWidth > displayHeight &&
+        displayHeight > 0) {
       // Portrait phones need a readable starting region around the pointer.
       _scale = min(_scale * 1.5, size.height / displayHeight);
     }
@@ -2582,6 +2629,14 @@ class CanvasModel with ChangeNotifier {
 
   void updateEdgeScrollEdgeThickness(int newThickness) {
     _edgeScrollEdgeThickness = newThickness;
+    notifyListeners();
+  }
+
+  void restoreMobileView(Offset position, double zoom) {
+    _x = position.dx;
+    _y = position.dy;
+    _scale = zoom;
+    _clampCanvasOffset();
     notifyListeners();
   }
 
@@ -4036,10 +4091,13 @@ class CursorModel with ChangeNotifier {
     _x = double.parse(evt['x']);
     _y = double.parse(evt['y']);
     final canvas = parent.target?.canvasModel;
-    if (isAndroid && _awaitingSnapshot && canvas != null &&
+    if (isAndroid &&
+        _awaitingSnapshot &&
+        canvas != null &&
         parent.target?.ffiModel.rect?.contains(offset) == true) {
       _awaitingSnapshot = false;
-      if (!canvas.isMobileCanvasChanged && offsetBeforeSnapshot == _fallbackPosition) {
+      if (!canvas.isMobileCanvasChanged &&
+          offsetBeforeSnapshot == _fallbackPosition) {
         canvas.resetForSnapshot();
       }
     }
@@ -4146,6 +4204,11 @@ class VideoFrameStats {
   int _converted = 0, _painted = 0, _micros = 0;
   int? convertedFps, paintedFps;
   double? conversionMs;
+  double? gestureMs, dispatchMs, paintIntervalMs;
+  void input(int gesture, int dispatch) {
+    gestureMs = gesture / 1000;
+    dispatchMs = dispatch / 1000;
+  }
 
   void converted(int micros) {
     if (!_clock.isRunning) _clock.start();
@@ -4169,7 +4232,7 @@ class VideoFrameStats {
     _converted = _painted = _micros = 0;
     convertedFps = null;
     paintedFps = null;
-    conversionMs = null;
+    conversionMs = gestureMs = dispatchMs = paintIntervalMs = null;
   }
 
   void sample() {
@@ -4179,9 +4242,12 @@ class VideoFrameStats {
     if (elapsed > 0) {
       convertedFps = (_converted * 1000000 / elapsed).round();
       paintedFps = (_painted * 1000000 / elapsed).round();
+      paintIntervalMs = _painted == 0 ? null : elapsed / 1000 / _painted;
       conversionMs = _converted == 0 ? null : _micros / _converted / 1000;
     }
-    _clock..reset()..start();
+    _clock
+      ..reset()
+      ..start();
     _converted = _painted = _micros = 0;
   }
 }
@@ -4221,7 +4287,10 @@ class QualityMonitorModel with ChangeNotifier {
   }
 
   updateQualityStatus(Map<String, dynamic> evt) {
-    if (isAndroid && show && evt['fps'] is String && (evt['fps'] as String).isNotEmpty) frames.sample();
+    if (isAndroid &&
+        show &&
+        evt['fps'] is String &&
+        (evt['fps'] as String).isNotEmpty) frames.sample();
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];
