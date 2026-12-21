@@ -1,4 +1,5 @@
 import 'menu.dart';
+import 'effects.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -110,6 +111,163 @@ class RdSwitchTile extends StatelessWidget {
           trailing: RdSwitch(value: value, onChanged: onChanged)));
 }
 
+/// One painted surface for both selection and press feedback.
+class RdPress extends StatefulWidget {
+  const RdPress(
+      {super.key,
+      required this.onTap,
+      required this.child,
+      this.selected = false});
+  final VoidCallback? onTap;
+  final Widget child;
+  final bool selected;
+  @override
+  State<RdPress> createState() => _RdPressState();
+}
+
+class _RdPressState extends State<RdPress> {
+  bool down = false, focused = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final pressed = widget.onTap != null && (down || focused);
+    return Semantics(
+        button: true,
+        selected: widget.selected,
+        enabled: widget.onTap != null,
+        child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            onTap: widget.onTap,
+            onFocusChange: (v) => setState(() => focused = v &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional),
+            onHighlightChanged: (v) => setState(() => down = v),
+            child: AnimatedContainer(
+                duration: down ? Duration.zero : rdEffects.time(120),
+                decoration: BoxDecoration(
+                    color: widget.selected
+                        ? c.primary.withOpacity(pressed ? .23 : .14)
+                        : c.onSurface.withOpacity(pressed ? .08 : 0),
+                    borderRadius: RdStyle.controlRadius),
+                child: widget.child)));
+  }
+}
+
+class RdValueRow extends StatelessWidget {
+  const RdValueRow(
+      {super.key,
+      required this.title,
+      required this.value,
+      required this.onTap,
+      this.hint});
+  final String title, value;
+  final String? hint;
+  final ValueChanged<BuildContext>? onTap;
+  @override
+  Widget build(BuildContext context) => ListTile(
+      enabled: onTap != null,
+      onTap: onTap == null ? null : () => onTap!(context),
+      title: Text(title),
+      subtitle: hint == null ? null : Text(hint!, style: RdStyle.hint(context)),
+      trailing: RdValue(value));
+}
+
+class RdValue extends StatelessWidget {
+  const RdValue(this.value, {super.key});
+  final String value;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+      builder: (ctx, box) => ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: box.hasBoundedWidth
+                  ? box.maxWidth * .54
+                  : MediaQuery.sizeOf(ctx).width * .45),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+                child: Text(value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RdStyle.hint(ctx).copyWith(fontSize: 14))),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right,
+                size: 18, color: Theme.of(ctx).colorScheme.onSurfaceVariant)
+          ])));
+}
+
+class RdNavigation extends StatelessWidget {
+  const RdNavigation(
+      {super.key,
+      required this.items,
+      required this.index,
+      required this.select});
+  final List<(String, IconData, IconData)> items;
+  final int index;
+  final ValueChanged<int> select;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+      top: false,
+      child: Row(children: [
+        for (final item in items.asMap().entries)
+          Expanded(
+              child: _NavigationItem(
+                  item.value, index == item.key, () => select(item.key)))
+      ]));
+}
+
+class _NavigationItem extends StatefulWidget {
+  const _NavigationItem(this.item, this.selected, this.tap);
+  final (String, IconData, IconData) item;
+  final bool selected;
+  final VoidCallback tap;
+  @override
+  State<_NavigationItem> createState() => _NavigationItemState();
+}
+
+class _NavigationItemState extends State<_NavigationItem> {
+  bool down = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final ink = widget.selected ? c.primary : c.onSurfaceVariant;
+    return Semantics(
+        button: true,
+        selected: widget.selected,
+        child: InkWell(
+            onTap: widget.tap,
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: WidgetStateProperty.resolveWith((s) =>
+                s.contains(WidgetState.focused)
+                    ? c.primary.withOpacity(.06)
+                    : Colors.transparent),
+            borderRadius: RdStyle.controlRadius,
+            onHighlightChanged: (v) => setState(() => down = v),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  AnimatedContainer(
+                      duration: down ? Duration.zero : rdEffects.time(120),
+                      width: 48,
+                      height: 26,
+                      decoration: BoxDecoration(
+                          color: widget.selected
+                              ? c.primary.withOpacity(down ? .22 : .14)
+                              : ink.withOpacity(down ? .1 : 0),
+                          borderRadius: RdStyle.controlRadius),
+                      child: Icon(
+                          widget.selected ? widget.item.$3 : widget.item.$2,
+                          size: 20,
+                          color: ink)),
+                  const SizedBox(height: 2),
+                  Text(widget.item.$1,
+                      style: TextStyle(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400))
+                ]))));
+  }
+}
+
 class RdSelect extends StatelessWidget {
   const RdSelect(
       {super.key,
@@ -166,55 +324,32 @@ class RdSegments extends StatelessWidget {
         options.every(
             (v) => v.length <= 5 || (options.length == 2 && v.length <= 8))) {
       return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Material(
-              color: Colors.transparent,
-              borderRadius: RdStyle.controlRadius,
-              child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Stack(children: [
-                    Positioned.fill(
-                        child: AnimatedAlign(
-                            duration: RdStyle.motion,
-                            curve: Curves.easeOut,
-                            alignment: AlignmentDirectional(
-                                options.length == 1
-                                    ? 0
-                                    : (2 * index / (options.length - 1)) - 1,
-                                0),
-                            child: FractionallySizedBox(
-                                widthFactor: 1 / options.length,
-                                heightFactor: 1,
-                                child: Material(
-                                    color: colors.primary.withOpacity(.14),
-                                    borderRadius: RdStyle.controlRadius)))),
-                    Row(children: [
-                      for (var i = 0; i < options.length; i++)
-                        Expanded(
-                            child: Semantics(
-                                selected: i == index,
-                                child: TextButton(
-                                    style: TextButton.styleFrom(
-                                        shape: const RoundedRectangleBorder(
-                                            borderRadius:
-                                                RdStyle.controlRadius),
-                                        foregroundColor: i == index
-                                            ? colors.primary
-                                            : colors.onSurfaceVariant,
-                                        textStyle: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: i == index
-                                                ? FontWeight.w500
-                                                : FontWeight.w400),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 3),
-                                        minimumSize: const Size(0, 42)),
-                                    onPressed: () => select(i),
-                                    child: Text(
-                                        options[i].isEmpty ? '未命名' : options[i],
-                                        textAlign: TextAlign.center))))
-                    ])
-                  ]))));
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
+          child: IntrinsicHeight(
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                for (var i = 0; i < options.length; i++)
+                  Expanded(
+                      child: RdPress(
+                          key: ValueKey('segment-$i'),
+                          selected: i == index,
+                          onTap: () => select(i),
+                          child: Container(
+                              constraints: const BoxConstraints(minHeight: 42),
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 3, vertical: 5),
+                              child: Text(
+                                  options[i].isEmpty ? '未命名' : options[i],
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      color: i == index
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant)))))
+              ])));
     }
     return Padding(
         padding: const EdgeInsets.all(12),
@@ -325,10 +460,14 @@ class _RdExpandableState extends State<RdExpandable> {
   // Descendants such as text fields have their own scroll positions.
   final _content = PageStorageBucket();
   @override
-  Widget build(BuildContext context) => ExpansionTile(
+  Widget build(BuildContext context) =>
+      ExpansionTile(
           key: PageStorageKey<Object>(widget.id),
-          shape: const Border(),
-          collapsedShape: const Border(),
+          shape:
+              const RoundedRectangleBorder(borderRadius: RdStyle.controlRadius),
+          collapsedShape:
+              const RoundedRectangleBorder(borderRadius: RdStyle.controlRadius),
+          clipBehavior: Clip.antiAlias,
           tilePadding: widget.tilePadding,
           leading: widget.leading,
           title: widget.title,

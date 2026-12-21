@@ -3141,7 +3141,7 @@ class _ControlDeckState extends State<_ControlDeck>
     final here = vertical ? p.dy : p.dx;
     final slots = math.max(0, ((end - start) / pitch / 2).floor());
     capacityEachSide = math.min(count ~/ 2, slots);
-    final reach = (style['spread'] == 'three'
+    final reach = (!linear || style['spread'] == 'three'
             ? math.min(1, capacityEachSide)
             : capacityEachSide) *
         pitch;
@@ -3149,7 +3149,7 @@ class _ControlDeckState extends State<_ControlDeck>
         ? here.clamp(start + reach, end - reach) - here
         : (start + end) / 2 - here;
     shiftOrigin = vertical ? Offset(0, delta) : Offset(delta, 0);
-    reveal.duration = rdEffects.time(260);
+    reveal.duration = rdEffects.time(linear ? 260 : 145);
     reveal.forward(from: 0);
   }
 
@@ -3180,7 +3180,7 @@ class _ControlDeckState extends State<_ControlDeck>
               duration: rdEffects.time(105), curve: Curves.easeOutCubic)
           .then((_) {
         if (!mounted) return;
-        if (linear && reveal.value > 0) {
+        if (reveal.value > 0) {
           reveal
               .animateBack(0,
                   duration: rdEffects.time(155), curve: Curves.easeInOut)
@@ -3224,7 +3224,7 @@ class _ControlDeckState extends State<_ControlDeck>
       gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
     travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
     if (rolling) {
-      if (linear && reveal.value == 0 && !reveal.isAnimating) prepareLine();
+      if (reveal.value == 0 && !reveal.isAnimating) prepareLine();
       final threshold = (style['stepStart'] ?? 12).toDouble();
       final repeat = (style['stepDistance'] ?? 32).toDouble();
       final delta = travel - lastTrigger;
@@ -3587,8 +3587,7 @@ class _ControlDeckState extends State<_ControlDeck>
     final accent = Theme.of(context).colorScheme.primary;
     final phase = progress - progress.floor();
     final pulse = math.sin(phase * math.pi);
-    final expansion =
-        linear ? Curves.easeOutCubic.transform(reveal.value) : 1.0;
+    final expansion = Curves.easeOutCubic.transform(reveal.value);
     final origin = shiftOrigin * expansion;
     if (linear) {
       // The strip is clipped at its ends. Cards never loop behind the centre.
@@ -3638,42 +3637,66 @@ class _ControlDeckState extends State<_ControlDeck>
                         accent: accent))));
       }
     } else {
-      // Draw the incoming card from behind. Change paint order only at
-      // maximum separation, when neither face occludes the other.
-      final forward = tickStep >= progress;
-      final base = forward ? progress.floor() : progress.ceil();
-      final dir = forward ? 1 : -1;
-      final t = (progress - base).abs();
-      final current = at(base) ?? index;
-      final incoming = at(base + dir);
+      // Describe the same path in either direction. Reversing mid-step
+      // rewinds the cards without swapping the identities of the two sides.
+      final base = progress.floor();
+      final t = progress - base;
+      final primary = at(base) ?? index;
+      final next = at(base + 1);
+      final looping = style['stackLoop'] != false;
+      final spare = math.max(0, count - 3);
       final depth = math.min(count, style['stackDepth'] as int? ?? 3);
-      for (var n = depth - 1; n >= 1; n--) {
-        final slot = n == 2 ? -1 : n;
-        final back = card((current + slot) % count, n.toDouble(),
-            blendTo: ((incoming ?? current) + slot) % count, mix: t);
-        layers.add(KeyedSubtree(
-            key: ValueKey('deck-back-$n'),
-            child: n == depth - 1 && count == depth
-                ? Opacity(opacity: 1 - pulse, child: back)
-                : back));
+      for (int n = depth - 1; n > 0; n--) {
+        final visible = n <= spare ? 1.0 : 1 - expansion;
+        if (visible > 0)
+          layers.add(Transform.translate(
+              key: ValueKey('deck-back-$n'),
+              offset: origin,
+              child: Opacity(
+                  opacity: visible,
+                  child: card((primary + n + 1) % count, n.toDouble(),
+                      blendTo: ((next ?? primary) + n + 1) % count, mix: t))));
       }
-      final front = card(current, t,
-          content: true, faceOpacity: 1 - t, emphasis: 1 - t, accent: accent);
-      if (incoming == null || t == 0) {
-        layers.add(front);
+      final pitchHere = capacityEachSide > 0 ? pitch : widget.side * .46;
+      void place(int? id, double dx, double lift, double focus,
+          {bool pulled = false, double bend = 0}) {
+        if (id == null) return;
+        final height = lift * expansion;
+        final face = focus + (1 - focus) * height;
+        if (face <= 0) return;
+        layers.add(Transform.translate(
+            key: pulled
+                ? const ValueKey('drawn-card')
+                : ValueKey('candidate-$id'),
+            offset: origin +
+                axis * (dx * sign * pitchHere * expansion) +
+                normal * (bend * widget.side * expansion),
+            child: Opacity(
+                opacity: face.clamp(0.0, 1.0),
+                child: card(id, (1 - height) * (1 - focus),
+                    content: true,
+                    lift: height,
+                    emphasis: focus * expansion,
+                    accent: accent))));
+      }
+
+      if (count > 2 || !looping) {
+        final left = at(base - 1), right = at(base + 2);
+        if (left != null && left == right) {
+          place(left, 2 * t - 1, (2 * t - 1).abs(), 0, bend: pulse * .24);
+        } else {
+          place(left, t - 1, 1 - t, 0, bend: pulse * .18);
+          place(right, t, t, 0, bend: pulse * .18);
+        }
+      }
+      void before() => place(primary, -t, 1, 1 - t);
+      void after() => place(next, 1 - t, 1, t, pulled: t > 0);
+      if (t < .5) {
+        after();
+        before();
       } else {
-        final arc = math.sin(t * math.pi);
-        final offset = axis * (-dir * sign * arc * pitch) +
-            normal * (arc * widget.side * .13);
-        final pulled = Transform.translate(
-            key: ValueKey('drawn-card'),
-            offset: offset,
-            child: card(incoming, (1 - t) * (depth - 1),
-                content: true,
-                faceOpacity: (t * 3).clamp(0.0, 1.0),
-                emphasis: t,
-                accent: accent));
-        layers.addAll(t < .5 ? [pulled, front] : [front, pulled]);
+        before();
+        after();
       }
     }
     if (style['stackIndicator'] != false) {

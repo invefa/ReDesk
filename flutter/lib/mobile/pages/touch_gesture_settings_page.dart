@@ -48,28 +48,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     }
   }
 
-  String _mouseLabel(GestureTapAction action) {
-    switch (action) {
-      case GestureTapAction.left:
-        return translateGesture('Left Mouse');
-      case GestureTapAction.right:
-        return translateGesture('Right Mouse');
-      case GestureTapAction.middle:
-        return translateGesture('Middle Mouse');
-    }
-  }
-
-  String _longPressLabel(GestureLongPressAction action) {
-    switch (action) {
-      case GestureLongPressAction.right:
-        return translateGesture('Right Mouse');
-      case GestureLongPressAction.middle:
-        return translateGesture('Middle Mouse');
-      case GestureLongPressAction.off:
-        return translateGesture('Off');
-    }
-  }
-
   String _axisLabel(ScrollAxis axis) {
     switch (axis) {
       case ScrollAxis.vertical:
@@ -131,26 +109,11 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
     required VoidCallback? onPressed,
   }) {
     return SettingsTile(
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title),
-          if (description != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                description,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-        ],
-      ),
+      title: Text(title),
+      description: description == null ? null : Text(description),
       enabled: onPressed != null,
       onPressed: onPressed == null ? null : (_) => onPressed(),
-      value: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text(value),
-      ),
+      trailing: RdValue(value),
     );
   }
 
@@ -199,12 +162,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                     '滚动灵敏度': RdSettingValue(() => settings.scrollSensitivity,
                         (v) => settings.setScrollSensitivity(v),
                         initial: 1.0),
-                    '单指轻触': RdSettingValue(() => settings.tapAction,
-                        (v) => settings.setTapAction(v),
-                        initial: GestureTapAction.left),
-                    '长按': RdSettingValue(() => settings.longPressAction,
-                        (v) => settings.setLongPressAction(v),
-                        initial: GestureLongPressAction.right),
                   },
                   if (widget.section == null || widget.section == '进阶手势') ...{
                     '起始距离': RdSettingValue(() => settings.scrollStartDistance,
@@ -252,7 +209,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                       })),
               SettingsTile(
                   title: const Text('自由平移'),
-                  value: Text(const {
+                  trailing: RdValue(const {
                     'keyboard': '键盘展开时',
                     'always': '始终开启',
                     'off': '关闭'
@@ -365,36 +322,6 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         ctx,
                         MaterialPageRoute(
                             builder: (_) => const ScreenBindingsPage()))),
-                _choiceTile<GestureTapAction>(
-                  context,
-                  title: translateGesture('One-Finger Tap'),
-                  value: _mouseLabel(settings.tapAction),
-                  onPressed: () => _choose<GestureTapAction>(
-                    title: translateGesture('One-Finger Tap'),
-                    current: settings.tapAction,
-                    choices: [
-                      for (final action in GestureTapAction.values)
-                        _GestureChoice(action, _mouseLabel(action)),
-                    ],
-                    onSelected: settings.setTapAction,
-                  ),
-                ),
-                _choiceTile<GestureLongPressAction>(
-                  context,
-                  title: translateGesture('Long press'),
-                  description: translateGesture(
-                      'Long press applies when controlling a desktop. Android devices keep native long-press dragging.'),
-                  value: _longPressLabel(settings.longPressAction),
-                  onPressed: () => _choose<GestureLongPressAction>(
-                    title: translateGesture('Long press'),
-                    current: settings.longPressAction,
-                    choices: [
-                      for (final action in GestureLongPressAction.values)
-                        _GestureChoice(action, _longPressLabel(action)),
-                    ],
-                    onSelected: settings.setLongPressAction,
-                  ),
-                ),
               ],
             ),
           if (widget.section == null || widget.section == '画面与显示')

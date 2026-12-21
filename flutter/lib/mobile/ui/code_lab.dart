@@ -99,7 +99,7 @@ class _CodeLabState extends State<_CodeLab> {
           ])),
       Expanded(
           child: switch (tab) {
-        0 => editor.preview(context),
+        0 => RdTrialCanvas(child: editor.preview(context)),
         1 => ListView(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               children: [

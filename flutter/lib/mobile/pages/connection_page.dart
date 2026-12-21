@@ -409,7 +409,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         },
                         style: TextStyle(
                           fontFamily: 'WorkSans',
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w500,
                           fontSize: isMobile ? 21 : 30,
                           color: isMobile
                               ? Theme.of(context).colorScheme.onSurface
@@ -423,12 +423,12 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           // hintText: 'Enter your remote ID',
                           border: InputBorder.none,
                           helperStyle: const TextStyle(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w500,
                             fontSize: 16,
                             color: MyTheme.darkGray,
                           ),
                           labelStyle: const TextStyle(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             fontSize: 16,
                             letterSpacing: 0.2,
                             color: MyTheme.darkGray,

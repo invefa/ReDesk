@@ -7,12 +7,23 @@ class ScreenBindingsPage extends StatefulWidget {
 }
 
 class _ScreenBindingsState extends State<ScreenBindingsPage> {
+  static const strategies = {
+    'auto': '自动',
+    'instant': '即时响应',
+    'exclusive': '优先组合手势'
+  };
   bool touch = false;
   String feedback = '在这里试用手势';
   final pad = ControlPadSettings.instance;
   Map get data => screenBindings(touch);
   void save(String key, Object? value) {
     final changed = {...data};
+    if (changed.containsKey('interval')) {
+      final old = changed.remove('interval');
+      changed.putIfAbsent('comboMs', () => (old as num).round().clamp(40, 300));
+      changed.putIfAbsent(
+          'doubleMs', () => (old as num).round().clamp(100, 500));
+    }
     if (value == null) {
       changed.remove(key);
     } else {
@@ -50,7 +61,12 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
 
   Future<void> choose(BuildContext anchor, String name) async {
     final options = {
-      'default': '跟随默认设置',
+      'default': '使用默认动作',
+      if (name != 'secondDrag') ...{
+        'left': '左键',
+        'middle': '中键',
+        'right': '右键'
+      },
       if (['hold', 'tapHold', 'tapDrag', 'holdDrag'].contains(name)) ...{
         'pressLeft': '按住左键',
         'pressRight': '按住右键',
@@ -87,8 +103,15 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
             title: title,
             min: min.toDouble(),
             max: max.toDouble(),
-            unit: key == 'slop' ? 'dp' : 'ms',
-            value: (data[key] as num? ?? initial).toDouble(),
+            unit: key.toLowerCase().endsWith('slop') ? 'dp' : 'ms',
+            value: (data[key] as num? ?? initial)
+                .toDouble()
+                .clamp(min.toDouble(), max.toDouble()),
+            onReset: data.containsKey(key) ||
+                    data.containsKey('interval') &&
+                        (key == 'comboMs' || key == 'doubleMs')
+                ? () => save(key, null)
+                : null,
             onChanged: (v) => save(key, v.round()));
     return Scaffold(
         appBar: AppBar(title: const Text('画面手势'), actions: [
@@ -116,65 +139,89 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                       }))),
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: RawGestureDetector(
-                  key: ValueKey(touch),
-                  behavior: HitTestBehavior.opaque,
-                  gestures: {
-                    ScreenGestureRecognizer:
-                        GestureRecognizerFactoryWithHandlers<
-                                ScreenGestureRecognizer>(
-                            () => ScreenGestureRecognizer(), (r) {
-                      r
-                        ..settings = data
-                        ..emit = (name, p, d, us) {
-                          if (mounted && screenLabels.containsKey(name))
-                            setState(() => feedback =
-                                '${screenLabels[name]} · ${label(name)} · ${us ~/ 1000} ms');
-                        };
-                    })
-                  },
-                  child: Container(
-                      height: 122,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(15)),
-                      child: Text(feedback, style: RdStyle.caption)))),
-          RdSection('动作', [
-            for (final entry in screenLabels.entries)
-              Builder(
-                  builder: (anchor) => ListTile(
-                      title: Text(entry.value),
-                      subtitle: Text(label(entry.key)),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => choose(anchor, entry.key)))
-          ]),
+              child: RdTrialCanvas(
+                  child: RawGestureDetector(
+                      key: ValueKey(touch),
+                      behavior: HitTestBehavior.opaque,
+                      gestures: {
+                        ScreenGestureRecognizer:
+                            GestureRecognizerFactoryWithHandlers<
+                                    ScreenGestureRecognizer>(
+                                () => ScreenGestureRecognizer(), (r) {
+                          r
+                            ..settings = data
+                            ..emit = (name, p, d, us) {
+                              if (mounted && screenLabels.containsKey(name))
+                                setState(() => feedback =
+                                    '${screenLabels[name]} · ${label(name)}\n' +
+                                        (r.gap > 0
+                                            ? '间隔 ' + r.gap.toString() + ' ms'
+                                            : '用时 ' +
+                                                (us ~/ 1000).toString() +
+                                                ' ms') +
+                                        ' · 移动 ' +
+                                        r.distance.round().toString() +
+                                        ' dp');
+                            };
+                        })
+                      },
+                      child: Container(
+                          height: 122,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(15)),
+                          child: Text(feedback,
+                              textAlign: TextAlign.center,
+                              style: RdStyle.caption))))),
+          for (final multi in [false, true])
+            RdSection(multi ? '多指操作' : '单指操作', [
+              for (final entry in screenLabels.entries)
+                if (['two', 'secondDrag'].contains(entry.key) == multi)
+                  RdValueRow(
+                      title: entry.value,
+                      value: label(entry.key),
+                      onTap: (anchor) => choose(anchor, entry.key))
+            ]),
           RdSection(
               '识别设置',
               [
-                ListTile(
-                    title: const Text('点击策略'),
-                    trailing: RdSelect(
-                        value: data['strategy'] ?? 'auto',
-                        options: const {
-                          'auto': '自动',
-                          'instant': '即时',
-                          'exclusive': '独占'
-                        },
-                        onChanged: (v) => save('strategy', v))),
-                slider(
-                    'holdMs', '长按时长', pad.holdDelay.inMilliseconds, 150, 1200),
-                slider(
-                    'interval',
-                    '连击间隔',
-                    data['double'] != null && data['double'] != 'repeat'
-                        ? 250
-                        : 150,
-                    100,
-                    500),
-                slider('slop', '移动容差', 10, 2, 18)
+                RdValueRow(
+                    title: '点击策略',
+                    hint: switch (data['strategy']) {
+                      'instant' => '抬手立即单击，后续组合手势保留首次点击',
+                      'exclusive' => '始终等到组合手势判定结束',
+                      _ => '按已启用的组合手势决定等待时间'
+                    },
+                    value: strategies[data['strategy']] ?? '自动',
+                    onTap: (anchor) async {
+                      final value = await rdAnchoredChoice(anchor, strategies,
+                          selected: data['strategy'] ?? 'auto');
+                      if (mounted && value != null) save('strategy', value);
+                    }),
+                RdExpandable('screenTimings',
+                    title: const Text('时间与距离'),
+                    children: [
+                      slider('comboMs', '单击后再次按下间隔', data['interval'] ?? 100,
+                          40, 300),
+                      slider('doubleMs', '双击间隔', data['interval'] ?? 250, 100,
+                          500),
+                      slider('holdMs', '长按时长', pad.holdDelay.inMilliseconds,
+                          100, 1200),
+                      slider(
+                          'comboHoldMs',
+                          '单击后长按时长',
+                          data['holdMs'] ?? pad.holdDelay.inMilliseconds,
+                          80,
+                          1200),
+                      slider('twoMs', '双指轻点最长时间', 250, 80, 500),
+                      slider('twoGap', '双指按下时间差', 100, 30, 300),
+                      slider('slop', '单击移动容差', 8, 2, 24),
+                      slider('pairSlop', '连击位置容差', 36, 8, 96),
+                      slider('dragSlop', '拖动起始距离', 6, 2, 24),
+                    ])
               ],
               inset: 14)
         ]));

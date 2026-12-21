@@ -50,6 +50,13 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
   const field = OutlineInputBorder(
       borderRadius: RdStyle.fieldRadius, borderSide: BorderSide.none);
   return theme.copyWith(
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: ink.withOpacity(.065),
+    iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+            shape:
+                const RoundedRectangleBorder(borderRadius: RdStyle.fieldRadius),
+            splashFactory: NoSplash.splashFactory)),
     colorScheme: theme.colorScheme.copyWith(
         surface: surface,
         surfaceContainerLow: dark ? const Color(0xff151619) : page,
@@ -111,8 +118,8 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
     progressIndicatorTheme:
         ProgressIndicatorThemeData(color: accent, linearTrackColor: muted),
     expansionTileTheme: theme.expansionTileTheme.copyWith(
-        shape: const Border(),
-        collapsedShape: const Border(),
+        shape: control,
+        collapsedShape: control,
         iconColor: accent,
         collapsedIconColor: secondary),
     dialogTheme: theme.dialogTheme.copyWith(
@@ -162,7 +169,11 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         style: FilledButton.styleFrom(
             shape: control, minimumSize: const Size(72, 40))),
     textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(shape: control, foregroundColor: accent)),
+        style: TextButton.styleFrom(
+            shape: control,
+            foregroundColor: accent,
+            textStyle:
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w400))),
     sliderTheme: theme.sliderTheme.copyWith(
         trackHeight: 4,
         activeTrackColor: accent,

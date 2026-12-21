@@ -14,17 +14,17 @@ extension _CodeTools on _CodeState {
     insert(s + selected + closer, cursor: s.length + selected.length);
   }
 
-  List<Widget> suggestions() {
+  void suggestions() {
     if (!doc.selection.isValid ||
         !doc.selection.isCollapsed ||
-        !doc.value.composing.isCollapsed) return [];
+        !doc.value.composing.isCollapsed) return;
     final before = doc.text.substring(0, doc.caret);
     final line = before.split('\n').last;
     final after = doc.text.substring(doc.caret);
     final suffix = RegExp(r'^\w*').firstMatch(after)![0]!;
     final end = doc.caret + suffix.length;
     final rest = doc.text.substring(end);
-    final items = <Widget>[];
+
     void offer(String title, String text, int length, {int? cursor}) {
       final snapshot = doc.value;
       final start = doc.caret - length;
@@ -34,21 +34,6 @@ extension _CodeTools on _CodeState {
       }
 
       _offers[title] = apply;
-      items.add(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(36, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  backgroundColor:
-                      Theme.of(context).colorScheme.primary.withOpacity(.07),
-                  side: BorderSide(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withOpacity(.32))),
-              onPressed: apply,
-              child: Text(title, style: const TextStyle(fontSize: 12)))));
     }
 
     final event =
@@ -64,10 +49,66 @@ extension _CodeTools on _CodeState {
               key + (rest.startsWith(event[1]!) ? '' : event[1]!),
               prefix.length);
       }
-      return items;
+      return;
     }
-    if (code.isNotEmpty && code.endsWith(' ') && !before.endsWith(' '))
-      return [];
+    if (code.isNotEmpty && code.endsWith(' ') && !before.endsWith(' ')) return;
+    // Ignore commas in strings and completed nested expressions.
+    final calls = <(int, int)>[];
+    for (final match in RegExp(r'[(),{}\[\]]').allMatches(code)) {
+      final token = match[0]!;
+      if ('({['.contains(token)) {
+        calls.add((match.start, 0));
+      } else if (calls.isNotEmpty) {
+        final last = calls.removeLast();
+        if (token == ',') calls.add((last.$1, last.$2 + 1));
+      }
+    }
+    if (calls.isNotEmpty) {
+      final (open, position) = calls.last;
+      final name =
+          RegExp(r'([\w.]+)\s*$').firstMatch(code.substring(0, open))?[1];
+      final entry = luaReference
+          .where((e) => e.name == name && e.signature.contains('('))
+          .firstOrNull;
+      if (entry != null) {
+        final parameters =
+            entry.signature.split('(').last.replaceAll(')', '').split(', ');
+        if (position < parameters.length) {
+          final hints = luaParameterHints[name];
+          final field = parameters[position];
+          final hint = hints != null && position < hints.length
+              ? hints[position]
+              : entry.description;
+          final type = field == 'text' || field == 'name'
+              ? 'string'
+              : field == 'curve'
+                  ? 'Curve'
+                  : field == 'color' ||
+                          name == 'param.color' && field == 'value'
+                      ? 'ARGB'
+                      : name == 'param.boolean' && field == 'value'
+                          ? 'boolean'
+                          : 'number';
+          _signature = _Signature(entry.name, parameters, position, type, hint);
+        }
+      }
+      final args = code.substring(open + 1).split(',');
+      final typed = args.last.trimLeft();
+      if (RegExp(r'^\d*$').hasMatch(typed + suffix)) {
+        if (name == 'action' && position == 0) {
+          for (int i = 0; i < widget.actions.length; i++)
+            offer((i + 1).toString() + ' · ' + widget.actions[i],
+                (i + 1).toString(), typed.length);
+        }
+        if (name == 'animate' && position == 1) {
+          for (final e in const ['线性', '减速', '缓入缓出'].asMap().entries)
+            offer(
+                'Curve.' + const ['Linear', 'EaseOut', 'EaseInOut'][e.key],
+                'Curve.' + const ['Linear', 'EaseOut', 'EaseInOut'][e.key],
+                typed.length);
+        }
+      }
+    }
     final member =
         RegExp(r'\b(Event|Curve|Action|param)\.(\w*)$').firstMatch(code);
     if (member != null) {
@@ -85,13 +126,14 @@ extension _CodeTools on _CodeState {
         _ => ['number', 'boolean', 'color']
       };
       for (final value in values.toSet()) {
-        if (!value.startsWith(typed) ||
+        if (value == typed && suffix.isEmpty && member[1] != 'param' ||
+            !value.startsWith(typed) ||
             !RegExp(r'^[A-Za-z_]\w*$').hasMatch(value)) continue;
         final call = member[1] == 'param' && !rest.startsWith('(');
         offer('${member[1]}.$value', call ? '$value()' : value, typed.length,
             cursor: call ? value.length + 1 : null);
       }
-      return items;
+      return;
     }
     final mathPrefix = RegExp(r'\bmath\.(\w*)$').firstMatch(code)?[1];
     if (mathPrefix != null) {
@@ -102,48 +144,23 @@ extension _CodeTools on _CodeState {
         offer('math.' + name, name + (fn ? '()' : ''), mathPrefix.length,
             cursor: name.length + (fn ? 1 : 0));
       }
-      return items;
+      return;
     }
-    final direct = RegExp(r'\baction\s*\(\s*(\d+)\s*\)')
-        .firstMatch(luaCodeOnly(doc.text.split('\n')[doc.line - 1]));
-    final slot = int.tryParse(direct?[1] ?? '');
-    if (slot != null &&
-        slot > 0 &&
-        slot <= widget.actions.length &&
-        !RegExp(r'action\s*\(\s*\d*$').hasMatch(line)) {
-      items.add(Center(
-          child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('动作 $slot · ' + widget.actions[slot - 1],
-                  style: RdStyle.hint(context)))));
-    }
-    final call = RegExp(r'(\w+)\(([^()]*)$').firstMatch(code);
-    if (call != null) {
-      final entry = luaReference.where((e) => e.name == call[1]).firstOrNull;
-      final args = call[2]!.split(',');
-      if (entry != null)
-        items.add(Center(
-            child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(entry.signature, style: RdStyle.hint(context)))));
-      final hints = luaParameterHints[call[1]];
-      if (hints != null && args.length <= hints.length) {
-        items.add(Center(
-            child: Text(hints[args.length - 1],
-                style: RdStyle.caption
-                    .copyWith(color: Theme.of(context).colorScheme.primary))));
-      }
-      final typed = args.last.trimLeft();
-      if (RegExp(r'^\d*$').hasMatch(typed + suffix)) {
-        if (call[1] == 'action' && args.length == 1) {
-          for (int i = 0; i < widget.actions.length; i++)
-            offer((i + 1).toString() + ' · ' + widget.actions[i],
-                (i + 1).toString(), typed.length);
-        }
-        if (call[1] == 'animate' && args.length == 2) {
-          for (final e in const ['线性', '减速', '缓入缓出'].asMap().entries)
-            offer(e.value, e.key.toString(), typed.length);
-        }
+    if (_signature?.type == 'ARGB') {
+      final literal =
+          RegExp(r'0[xX][0-9a-fA-F]*$').firstMatch(before)?[0] ?? '';
+      if (literal.isNotEmpty || RegExp(r'[(,]\s*$').hasMatch(before)) {
+        final value = int.tryParse(literal + suffix) ?? 0xff65daab;
+        final snapshot = doc.value;
+        _swatch = Color(value);
+        _offers['选择颜色'] = () async {
+          hideHints();
+          final next = await showColorPickerDialog(context, Color(value),
+              enableOpacity: true);
+          if (mounted && snapshot == doc.value)
+            insert('0x' + next.value.toRadixString(16).padLeft(8, '0'),
+                start: doc.caret - literal.length, end: end);
+        };
       }
     }
     final prefix = RegExp(r'[a-zA-Z_]\w*$').firstMatch(code)?[0];
@@ -182,7 +199,7 @@ extension _CodeTools on _CodeState {
           in luaKeywords.where((s) => s.startsWith(prefix) && s != prefix))
         offer(keyword, keyword, prefix.length);
     }
-    return items;
+    return;
   }
 
   List<String> get defaultSymbols => [

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import 'menu.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/control_surface.dart';
 part 'code_tools.dart';
+part 'code_completion.dart';
 part 'code_lab.dart';
 part 'code_parameters.dart';
 
@@ -65,6 +68,9 @@ class _CodeState extends State<RdCodeEditor> {
     source = doc.text;
     doc.addListener(changed);
     focus.addListener(refresh);
+    focus.onKeyEvent = handleHintKey;
+    scroll.addListener(queueHints);
+    horizontal.addListener(queueHints);
   }
 
   void refresh() {
@@ -128,24 +134,25 @@ class _CodeState extends State<RdCodeEditor> {
   double _contentWidth = 0;
   String? _measuredSource;
   final _offers = <String, VoidCallback>{};
-  Future<void> chooseCompletion(BuildContext anchor) async {
-    final snapshot = doc.value;
-    final choices = Map.of(_offers);
-    final result = await rdAnchoredChoice(
-        anchor, {for (final name in choices.keys) name: name});
-    if (mounted && doc.value == snapshot && result != null)
-      choices[result]?.call();
-  }
-
-  List<Widget> _suggestions = [];
-  TextEditingValue? _suggestedValue;
-  List<Widget> completions() {
-    if (_suggestedValue != doc.value) {
-      _suggestedValue = doc.value;
-      _offers.clear();
-      _suggestions = suggestions();
-    }
-    return _suggestions;
+  final fieldKey = GlobalKey();
+  final hintScroll = ScrollController();
+  OverlayEntry? hintEntry;
+  TextEditingValue? _suggestedValue, dismissed;
+  _Signature? _signature;
+  Color? _swatch;
+  int activeHint = 0;
+  bool hintQueued = false;
+  ScrollPosition? parentScroll;
+  bool touching = false;
+  Rect hintAnchor = Rect.zero;
+  double fieldBottom = 0;
+  void queueHints() {
+    if (hintQueued) return;
+    hintQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      hintQueued = false;
+      if (mounted) updateHints();
+    });
   }
 
   @override
@@ -157,6 +164,12 @@ class _CodeState extends State<RdCodeEditor> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != parentScroll) {
+      parentScroll?.removeListener(queueHints);
+      parentScroll = position;
+      parentScroll?.addListener(queueHints);
+    }
     _suggestedValue = null;
   }
 
@@ -169,6 +182,9 @@ class _CodeState extends State<RdCodeEditor> {
   @override
   void dispose() {
     debounce?.cancel();
+    hideHints();
+    parentScroll?.removeListener(queueHints);
+    hintScroll.dispose();
     doc.removeListener(changed);
     scroll.dispose();
     horizontal.dispose();
@@ -199,6 +215,7 @@ class _CodeState extends State<RdCodeEditor> {
       constraints: const BoxConstraints(minWidth: 38, minHeight: 38));
   @override
   Widget build(BuildContext context) {
+    queueHints();
     final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
     final key = wide ? 'codeHeightWide' : 'codeHeightTall';
     final saved = rdEffects.option(key) as num?;
@@ -309,60 +326,54 @@ class _CodeState extends State<RdCodeEditor> {
   Widget body() => LayoutBuilder(builder: (ctx, box) {
         final compact = box.maxHeight < 155;
         final colors = Theme.of(ctx).colorScheme;
-        final actions = focus.hasFocus && rdEffects.enabled('codeHints')
-            ? completions()
-            : <Widget>[];
+        queueHints();
         return Material(
             color: colors.onSurface.withOpacity(.045),
             borderRadius: RdStyle.controlRadius,
             clipBehavior: Clip.antiAlias,
             child: Column(children: [
-              Expanded(child: field()),
-              if (!compact && error != null)
-                InkWell(
-                    borderRadius: const BorderRadius.all(Radius.circular(12)),
-                    onTap: () => validate(report: true),
-                    child: Text(error!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: colors.error))),
-              if (!compact && actions.isNotEmpty)
-                TextFieldTapRegion(
-                    child: SizedBox(
-                        height: 36,
-                        child: Row(children: [
-                          Expanded(
-                              child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: actions)),
-                          if (_offers.length > 1)
-                            Builder(
-                                builder: (anchor) => IconButton(
-                                    tooltip: '全部候选',
-                                    icon:
-                                        const Icon(Icons.expand_less, size: 19),
-                                    onPressed: () => chooseCompletion(anchor)))
-                        ])))
-              else if (!compact)
+              Expanded(
+                  child: Listener(
+                      onPointerDown: (_) {
+                        touching = true;
+                        hideHints();
+                      },
+                      onPointerCancel: (_) {
+                        touching = false;
+                        queueHints();
+                      },
+                      onPointerUp: (_) {
+                        touching = false;
+                        queueHints();
+                      },
+                      child: field())),
+              if (!compact)
                 SizedBox(
-                    height: 36,
+                    height: 32,
                     child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3),
-                        child: Row(children: [
-                          Expanded(
-                              child: Text(
-                                  '第 ' +
-                                      doc.line.toString() +
-                                      ' 行，第 ' +
-                                      doc.column.toString() +
-                                      ' 列',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: RdStyle.hint(ctx))),
-                          Text(doc.text.length.toString() + ' / 8192',
-                              style: RdStyle.hint(ctx))
-                        ]))),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: error != null
+                            ? InkWell(
+                                borderRadius: RdStyle.fieldRadius,
+                                onTap: () => validate(report: true),
+                                child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(error!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: colors.error))))
+                            : Row(children: [
+                                Expanded(
+                                    child: Text(
+                                        '第 ${doc.line} 行，第 ${doc.column} 列',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: RdStyle.hint(ctx))),
+                                Text('${doc.text.length} / 8192',
+                                    style: RdStyle.hint(ctx))
+                              ]))),
               if (box.maxHeight >= 76)
                 TextFieldTapRegion(
                     child: SizedBox(
@@ -432,6 +443,8 @@ class _CodeState extends State<RdCodeEditor> {
         final activeHeight =
             (index + 1 < stops.length ? stops[index + 1] : y) - stops[index];
         Widget editor = TextField(
+            key: fieldKey,
+            dragStartBehavior: DragStartBehavior.down,
             controller: doc,
             cursorWidth: caretWidth,
             textDirection: TextDirection.ltr,
@@ -448,7 +461,7 @@ class _CodeState extends State<RdCodeEditor> {
             smartQuotesType: SmartQuotesType.disabled,
             smartDashesType: SmartDashesType.disabled,
             decoration: null,
-            scrollPadding: const EdgeInsets.only(bottom: 90, top: 8),
+            scrollPadding: const EdgeInsets.only(bottom: 44, top: 8),
             inputFormatters: [
               LuaTyping(
                   unit: doc.indent,

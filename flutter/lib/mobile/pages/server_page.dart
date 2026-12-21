@@ -318,7 +318,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                       translate("Warning"),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w500,
                         fontSize: 18,
                       ),
                     ),
@@ -337,7 +337,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w500,
                     fontSize: 22.0,
                   ),
                 ),
@@ -346,7 +346,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   "${translate("scam_text1")}\n\n${translate("scam_text2")}\n",
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w500,
                     fontSize: 16.0,
                   ),
                 ),
@@ -364,7 +364,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                       translate("Don't show again"),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w500,
                         fontSize: 15.0,
                       ),
                     ),
@@ -398,7 +398,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                               ? "${translate("I Agree")} (${_countdown}s)"
                               : translate("I Agree"),
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w500,
                             fontSize: 13.0,
                           ),
                           maxLines: 2,
@@ -422,7 +422,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                         child: Text(
                           translate("Decline"),
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w500,
                             fontSize: 13.0,
                           ),
                           maxLines: 2,

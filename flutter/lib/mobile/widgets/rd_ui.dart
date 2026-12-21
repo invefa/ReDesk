@@ -3,6 +3,7 @@ export '../ui/recovery.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 
 import '../ui/controls.dart';
 export 'component_gallery.dart' show RdPreview;
@@ -192,7 +193,8 @@ class _RdSetting extends StatelessWidget {
         tile.enabled && (!isSwitch || toggle != null || press != null);
     final value = tile.initialValue ?? false;
     final trailing = tile.trailing;
-    final inline = trailing is Icon || trailing is RdSelect;
+    final inline =
+        trailing is Icon || trailing is RdSelect || trailing is RdValue;
     final secondary = theme.textTheme.bodySmall!.copyWith(
         fontSize: 13, height: 1.45, color: theme.colorScheme.onSurfaceVariant);
     return InkWell(
@@ -361,6 +363,9 @@ class _SheetFrameState extends State<_SheetFrame> {
   final previous = <Orientation, double>{};
   double? start;
   double initial = 0;
+  double rawHeight = 0;
+  bool settling = false;
+  double oldRatio = 0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, box) {
@@ -389,23 +394,46 @@ class _SheetFrameState extends State<_SheetFrame> {
         }
 
         void toggle() {
+          settling = true;
           if (!full) previous[orientation] = ratio;
-          save(full ? previous[orientation] ?? base : 1.0);
+          setState(() =>
+              ratios[orientation] = full ? previous[orientation] ?? base : 1.0);
         }
 
         void begin(Offset p) {
+          settling = false;
           start = p.dy;
-          initial = height;
+          oldRatio = ratio;
+          initial = rawHeight = height;
         }
 
         void move(Offset p) {
           if (start == null || maxHeight == 0) return;
+          rawHeight = initial + start! - p.dy;
           setState(() => ratios[orientation] =
-              (initial + start! - p.dy).clamp(minimum, maxHeight) / maxHeight);
+              rawHeight.clamp(minimum, maxHeight) / maxHeight);
         }
 
-        void finish() {
+        void cancel() {
+          if (start == null) return;
           start = null;
+          setState(() => ratios[orientation] = oldRatio);
+        }
+
+        void finish(double speed) {
+          if (start == null) return;
+          settling = true;
+          if (speed > 750 || rawHeight < minimum - 56) {
+            cancel();
+            Navigator.of(ctx).maybePop();
+            return;
+          }
+          start = null;
+          if (speed < -750) {
+            if (oldRatio < 1) previous[orientation] = oldRatio;
+            setState(() => ratios[orientation] = 1.0);
+            return;
+          }
           var value = ratios[orientation] ?? ratio;
           for (final stop in [1.0, base, .5]) {
             if ((value - stop).abs() * maxHeight <= 12) {
@@ -429,7 +457,11 @@ class _SheetFrameState extends State<_SheetFrame> {
                     ? Padding(
                         padding: EdgeInsets.symmetric(vertical: wide ? 4 : 8),
                         child: widget.child)
-                    : SizedBox(
+                    : AnimatedContainer(
+                        duration: settling && keyboard == 0
+                            ? rdEffects.time(175)
+                            : Duration.zero,
+                        curve: Curves.easeOutCubic,
                         height: full ? maxHeight : height,
                         child: Stack(fit: StackFit.expand, children: [
                           Padding(
@@ -455,12 +487,15 @@ class _SheetFrameState extends State<_SheetFrame> {
                                             begin(d.globalPosition),
                                         onVerticalDragUpdate: (d) =>
                                             move(d.globalPosition),
-                                        onVerticalDragEnd: (_) => finish(),
+                                        onVerticalDragEnd: (d) =>
+                                            finish(d.primaryVelocity ?? 0),
+                                        onVerticalDragCancel: cancel,
                                         onLongPressStart: (d) =>
                                             begin(d.globalPosition),
                                         onLongPressMoveUpdate: (d) =>
                                             move(d.globalPosition),
-                                        onLongPressEnd: (_) => finish(),
+                                        onLongPressEnd: (d) => finish(
+                                            d.velocity.pixelsPerSecond.dy),
                                         child: SizedBox(
                                             width: 140,
                                             height: 24,
@@ -469,13 +504,9 @@ class _SheetFrameState extends State<_SheetFrame> {
                                                 child: Container(
                                                     width: 32,
                                                     height: 3,
-                                                    margin: const EdgeInsets.only(
-                                                        top: 4),
-                                                    decoration: BoxDecoration(
-                                                        color: colors
-                                                            .onSurfaceVariant
-                                                            .withOpacity(.36),
-                                                        borderRadius: BorderRadius.circular(3))))))))
+                                                    margin:
+                                                        const EdgeInsets.only(top: 4),
+                                                    decoration: BoxDecoration(color: colors.onSurfaceVariant.withOpacity(.36), borderRadius: BorderRadius.circular(3))))))))
                         ]))));
       });
 }
@@ -527,6 +558,22 @@ Future<void> rdDisplaySheet(
           }));
 }
 
+/// Descendant recognizers get first chance. A drag on an unused part of
+/// the canvas must not start scrolling the host list.
+class RdTrialCanvas extends StatelessWidget {
+  const RdTrialCanvas({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onVerticalDragStart: (_) {},
+      child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              gestureSettings: const DeviceGestureSettings(touchSlop: 8)),
+          child: child));
+}
+
 class RdPreviewFrame extends StatelessWidget {
   const RdPreviewFrame({super.key, required this.child});
   final Widget child;
@@ -539,6 +586,6 @@ class RdPreviewFrame extends StatelessWidget {
           color: Theme.of(context).colorScheme.onSurface.withOpacity(.035),
         ),
         padding: const EdgeInsets.all(5),
-        child: child,
+        child: RdTrialCanvas(child: child),
       );
 }

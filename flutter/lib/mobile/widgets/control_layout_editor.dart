@@ -1031,6 +1031,16 @@ Future<void> _layoutEditor(
                                       })
                               ],
                               if (tab == 1 && panel == null) ...[
+                                RdSection('操作', [
+                                  RdTile(
+                                      Icons.touch_app_outlined,
+                                      '画面手势',
+                                      () => Navigator.push(
+                                          ctx,
+                                          MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const ScreenBindingsPage())))
+                                ]),
                                 RdSection('组件默认值', [
                                   slider('大小', 32, 64, pad.buttonSize,
                                       pad.setButtonSize,

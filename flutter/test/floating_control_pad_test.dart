@@ -1199,7 +1199,12 @@ void main() {
       expect(tester.getCenter(find.byIcon(Icons.paste)), origin);
       if (effect == 'shift') {
         expect(find.byKey(const ValueKey('deck-back-1')), findsOneWidget);
-        expect(find.byKey(const ValueKey('deck-back-2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('deck-back-2')), findsNothing);
+        expect(
+            tester.getCenter(find.byIcon(Icons.copy)).dx, lessThan(origin.dx));
+        expect(tester.getCenter(find.byIcon(Icons.cut)).dx,
+            greaterThan(origin.dx));
+        expect(find.byIcon(Icons.undo), findsNothing);
       }
       if (effect == 'linear') {
         expect(find.byIcon(Icons.copy), findsOneWidget);
@@ -1209,6 +1214,12 @@ void main() {
       await drag.moveTo(origin - const Offset(50, 0));
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.byIcon(Icons.cut)), origin);
+      if (effect == 'shift') {
+        expect(find.byIcon(Icons.copy), findsNothing);
+        expect(find.byIcon(Icons.undo), findsOneWidget);
+        expect(
+            tester.getCenter(find.byIcon(Icons.paste)).dx, lessThan(origin.dx));
+      }
       await drag.moveTo(origin - const Offset(8, 0));
       await tester.pumpAndSettle();
       await drag.up();

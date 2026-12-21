@@ -234,7 +234,7 @@ class _NumberDialogState extends State<_NumberDialog> {
                           children: [
                             Text(field.title,
                                 style: const TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.w600)),
+                                    fontSize: 16, fontWeight: FontWeight.w500)),
                             Text(valid ? range : '请输入有效数值  $range',
                                 style: TextStyle(
                                     fontSize: 12,

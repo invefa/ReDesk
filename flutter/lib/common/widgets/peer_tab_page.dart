@@ -1,4 +1,4 @@
-import '../../mobile/ui/theme.dart';
+import '../../mobile/ui/controls.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../mobile/ui/menu.dart';
 import 'dart:ui' as ui;
@@ -261,29 +261,18 @@ class _PeerTabPageState extends State<PeerTabPage>
         for (final t in _primaryTabs(model))
           Padding(
               padding: const EdgeInsetsDirectional.only(end: 2, top: 5, bottom: 5),
-              child: Semantics(
+              child: RdPress(
                   selected: model.currentTab == t,
-                  child: Material(
-                      color: model.currentTab == t
-                          ? colors.primary.withOpacity(.14)
-                          : Colors.transparent,
-                      animationDuration: RdStyle.motion,
-                      borderRadius: RdStyle.controlRadius,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                          onTap: isOptionFixed(kOptionPeerTabIndex)
-                              ? null
-                              : () => _selectMobile(t),
-                          child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Center(child: Text(
-                                  model.tabTooltip(t).replaceFirst('最近访问过', '最近访问'),
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      color: model.currentTab == t
-                                          ? colors.primary
-                                          : colors.onSurfaceVariant))))))))
+                  onTap: isOptionFixed(kOptionPeerTabIndex)
+                      ? null
+                      : () => _selectMobile(t),
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Center(child: Text(
+                          model.tabTooltip(t).replaceFirst('最近访问过', '最近访问'),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400,
+                              color: model.currentTab == t
+                                  ? colors.primary : colors.onSurfaceVariant))))))
       ]);
     }
     var counter = -1;

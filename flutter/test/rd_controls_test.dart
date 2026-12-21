@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:flutter_hbb/mobile/widgets/session_controls.dart'
+    show ScreenBindingsPage;
 import 'package:flutter_hbb/mobile/widgets/display_panel.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,34 @@ import 'package:flutter_hbb/mobile/pages/redesk_about.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 
 void main() {
+  testWidgets(
+      'gesture canvas keeps hold and two-finger drags out of parent scroll',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 550);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: ScreenBindingsPage()));
+    final canvas = find.byType(RdTrialCanvas);
+    final pos = tester.getCenter(canvas);
+    final first = await tester.startGesture(pos);
+    await tester.pump(const Duration(milliseconds: 450));
+    await first.moveBy(const Offset(0, -95));
+    await first.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(canvas), pos);
+    final left = await tester.startGesture(pos);
+    final right = await tester.startGesture(pos + const Offset(30, 0));
+    await left.moveBy(const Offset(0, -130));
+    await right.moveBy(const Offset(0, -130));
+    await left.up();
+    await right.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(canvas), pos);
+    await tester.dragFrom(const Offset(140, 425), const Offset(0, -190));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(canvas).dy, lessThan(pos.dy));
+  });
+
   testWidgets('sheet grip resizes and toggles fullscreen without losing state',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -46,6 +76,15 @@ void main() {
     await twice();
     expect(tester.getTopLeft(grip).dy, closeTo(0, 1));
     await twice();
+    expect(tester.getTopLeft(grip).dy, closeTo(changed, 1));
+    await tester.fling(grip, const Offset(0, -60), 1200);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(grip).dy, closeTo(0, 1));
+    await tester.fling(grip, const Offset(0, 120), 1500);
+    await tester.pumpAndSettle();
+    expect(grip, findsNothing);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(grip).dy, closeTo(changed, 1));
   });
 
@@ -145,6 +184,8 @@ void main() {
         '排列形态',
         '选项菜单',
         '设置恢复',
+        '底部导航',
+        '设置选择行',
         '分段选择',
         '列表与分组',
         '折叠区域',
@@ -197,6 +238,20 @@ void main() {
           expect(find.textContaining('状态 0.0 → 1.0'), findsOneWidget);
           await tester.tap(find.byTooltip('返回编辑页'));
           await tester.pumpAndSettle();
+        }
+        if (label == '堆叠') {
+          await tester.drag(
+              find.byIcon(Icons.copy).first, const Offset(-32, 0));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('选中 · '), findsOneWidget);
+          await tester.ensureVisible(find.text('抽牌'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('抽牌'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('平移').last);
+          await tester.pumpAndSettle();
+          expect(find.textContaining('选中 · '), findsNothing);
+          expect(find.text('滑动切换，长按展开，轻触试用'), findsOneWidget);
         }
         if (label == '滚轮与摇杆') {
           await tester.drag(
@@ -297,8 +352,7 @@ void main() {
                     options: const ['组件', '默认设置', '预设库'],
                     index: index,
                     select: (value) => update(() => index = value))))));
-    final indicator = find.descendant(
-        of: find.byType(FractionallySizedBox), matching: find.byType(Material));
+    final indicator = find.byWidgetPredicate((w) => w is RdPress && w.selected);
     expect(tester.getSize(indicator).height, greaterThanOrEqualTo(36));
     await tester.tap(find.text('预设库'));
     await tester.pumpAndSettle();

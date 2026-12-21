@@ -748,10 +748,12 @@ class _RawTouchGestureDetectorRegionState
 
   ScreenGestureRecognizer? _screen;
   MouseButtons? _heldScreen;
+  Future<void>? _pendingClick;
   int _epoch = 0;
   final _states = <String, double>{};
   void _abortScreen() {
     _epoch++;
+    _pendingClick = null;
     _screen?.abort();
     _stopScrollFling();
     if (_touchModePanStarted) {
@@ -799,8 +801,6 @@ class _RawTouchGestureDetectorRegionState
         inputModel.shouldIgnoreTouchTap(point)) return;
     final generation = _epoch;
     final watch = Stopwatch()..start();
-    if (handleTouch && !await ffi.cursorModel.move(point.dx, point.dy)) return;
-    if (!mounted || generation != _epoch) return;
     final action = binding ??
         switch (event) {
           'tap' => gestureSettings.tapAction.name,
@@ -810,55 +810,74 @@ class _RawTouchGestureDetectorRegionState
           _ => 'off'
         };
     if (action == 'off') return;
-    if (action is Map) {
-      final size = context.size!;
-      final key = action['variable'] as String? ?? event;
-      try {
-        final frame = ControlFrame.evaluate(action, 'tap', _states[key] ?? 0,
-            x: (point.dx / size.width).clamp(0, 1),
-            y: (point.dy / size.height).clamp(0, 1));
-        _states[key] = frame.state;
-        for (final i in frame.actions) {
-          final step = action['steps'][i];
-          if (step['delay'] > 0)
-            await Future<void>.delayed(Duration(milliseconds: step['delay']));
-          if (!mounted || generation != _epoch) return;
-          widget.screenAction?.call(step['command']);
+    // A deferred tap and the next action can arrive in the same frame.
+    // Keep each click together, including its cursor move, without delaying up.
+    final previous = _pendingClick;
+    final click = const ['left', 'right', 'middle'].contains(action)
+        ? Completer<void>()
+        : null;
+    if (click != null) _pendingClick = click.future;
+    try {
+      if (previous != null) await previous;
+      if (!mounted || generation != _epoch) return;
+      if (handleTouch && !await ffi.cursorModel.move(point.dx, point.dy))
+        return;
+      if (!mounted || generation != _epoch) return;
+      if (action is Map) {
+        final size = context.size!;
+        final key = action['variable'] as String? ?? event;
+        try {
+          final frame = ControlFrame.evaluate(action, 'tap', _states[key] ?? 0,
+              x: (point.dx / size.width).clamp(0, 1),
+              y: (point.dy / size.height).clamp(0, 1));
+          _states[key] = frame.state;
+          for (final i in frame.actions) {
+            final step = action['steps'][i];
+            if (step['delay'] > 0)
+              await Future<void>.delayed(Duration(milliseconds: step['delay']));
+            if (!mounted || generation != _epoch) return;
+            widget.screenAction?.call(step['command']);
+          }
+        } on FormatException catch (e) {
+          showToast(e.message);
         }
-      } on FormatException catch (e) {
-        showToast(e.message);
-      }
-    } else if (action == 'pressLeft' ||
-        action == 'pressRight' ||
-        action == 'pressMiddle') {
-      if (!inputModel.keyboardPerm ||
-          inputModel.isViewCamera ||
-          _screen?.held != true) return;
-      final button = action == 'pressLeft'
-          ? MouseButtons.left
-          : action == 'pressRight'
-              ? MouseButtons.right
-              : MouseButtons.wheel;
-      if (_heldScreen == button) return;
-      _releaseScreen();
-      _heldScreen = button;
-      await inputModel.sendMouse('down', button);
-    } else if (const ['left', 'right', 'middle'].contains(action)) {
-      final button = action == 'left'
-          ? MouseButtons.left
-          : action == 'right'
-              ? MouseButtons.right
-              : MouseButtons.wheel;
-      if (handleTouch) {
-        await inputModel.tapDown(button);
-        await inputModel.tapUp(button);
+      } else if (action == 'pressLeft' ||
+          action == 'pressRight' ||
+          action == 'pressMiddle') {
+        if (!inputModel.keyboardPerm ||
+            inputModel.isViewCamera ||
+            _screen?.held != true) return;
+        final button = action == 'pressLeft'
+            ? MouseButtons.left
+            : action == 'pressRight'
+                ? MouseButtons.right
+                : MouseButtons.wheel;
+        if (_heldScreen == button) return;
+        _releaseScreen();
+        _heldScreen = button;
+        await inputModel.sendMouse('down', button);
+      } else if (click != null) {
+        final button = action == 'left'
+            ? MouseButtons.left
+            : action == 'right'
+                ? MouseButtons.right
+                : MouseButtons.wheel;
+        if (handleTouch) {
+          await inputModel.tapDown(button);
+          await inputModel.tapUp(button);
+        } else {
+          await inputModel.tap(button);
+        }
       } else {
-        await inputModel.tap(button);
+        widget.screenAction?.call(action);
       }
-    } else {
-      widget.screenAction?.call(action);
+      widget.metrics?.input(elapsed, watch.elapsedMicroseconds);
+    } finally {
+      if (click != null) {
+        if (_pendingClick == click.future) _pendingClick = null;
+        click.complete();
+      }
     }
-    widget.metrics?.input(elapsed, watch.elapsedMicroseconds);
   }
 
   makeGestures(BuildContext context) {

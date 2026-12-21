@@ -26,6 +26,8 @@ const _catalog = {
     '代码编辑器': Icons.code_rounded
   },
   '导航与容器': {
+    '底部导航': Icons.space_dashboard_outlined,
+    '设置选择行': Icons.chevron_right,
     '分段选择': Icons.view_week_outlined,
     '列表与分组': Icons.view_agenda_outlined,
     '折叠区域': Icons.expand_more,
@@ -243,6 +245,7 @@ class _DetailState extends State<_Detail> {
   }
 
   void configure() {
+    trace.value = '';
     final layout = ControlLayout();
     const center = Offset(.5, .5);
     if (name == '方向键') {
@@ -420,6 +423,30 @@ class _DetailState extends State<_Detail> {
             hint: '设备名称',
             enabled: enabled,
             error: index == 1 ? '请填写设备名称' : null);
+      case '底部导航':
+        return RdNavigation(
+            index: index,
+            select: (v) => edit(() => index = v),
+            items: const [
+              (
+                '设备',
+                Icons.desktop_windows_outlined,
+                Icons.desktop_windows_rounded
+              ),
+              ('本机', Icons.smartphone_outlined, Icons.smartphone_rounded),
+              ('设置', Icons.settings_outlined, Icons.settings_rounded)
+            ]);
+      case '设置选择行':
+        return RdValueRow(
+            title: '点击策略',
+            value: ['自动', '即时响应', '优先组合手势'][index],
+            onTap: (anchor) async {
+              final value = await rdAnchoredChoice(
+                  anchor, const {'0': '自动', '1': '即时响应', '2': '优先组合手势'},
+                  selected: index.toString());
+              if (mounted && value != null)
+                edit(() => index = int.parse(value));
+            });
       case '分段选择':
         return segment(['最近访问', '收藏', '已发现']);
       case '折叠区域':

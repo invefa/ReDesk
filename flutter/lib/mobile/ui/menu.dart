@@ -60,19 +60,30 @@ class RdMenu {
           Widget? child,
           String? tooltip,
           BoxConstraints constraints = bounds}) =>
-      PopupMenuButton<String>(
+      Material(
+          type: MaterialType.transparency,
+          borderRadius: RdStyle.controlRadius,
           clipBehavior: Clip.antiAlias,
-          popUpAnimationStyle: rdEffects.animation,
-          icon: icon,
-          child: child,
-          tooltip: tooltip,
-          position: PopupMenuPosition.under,
-          constraints: constraints,
-          shape: shape(context),
-          surfaceTintColor: Colors.transparent,
-          elevation: 4,
-          itemBuilder: itemBuilder,
-          onSelected: onSelected);
+          child: PopupMenuButton<String>(
+              style: IconButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size.square(34),
+                  fixedSize: const Size.square(34),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: RdStyle.fieldRadius)),
+              clipBehavior: Clip.antiAlias,
+              popUpAnimationStyle: rdEffects.animation,
+              icon: icon,
+              child: child,
+              tooltip: tooltip,
+              position: PopupMenuPosition.under,
+              constraints: constraints,
+              shape: shape(context),
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              itemBuilder: itemBuilder,
+              onSelected: onSelected));
 }
 
 // The menu stays in the existing route so the IME keeps its input connection.

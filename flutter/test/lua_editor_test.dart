@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/ui/code_editor.dart';
@@ -163,8 +164,8 @@ void main() {
     ]))));
     await tester.enterText(find.byType(TextField), 'if event == Event.');
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('全部候选'));
-    await tester.pumpAndSettle();
+    expect(find.text('Event.Hold'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsNothing);
     await tester.tap(find.text('Event.Tap').last);
     await tester.pumpAndSettle();
     expect(doc.text, 'if event == Event.Tap');
@@ -187,6 +188,38 @@ void main() {
     doc.undo();
     await tester.pumpAndSettle();
     expect(doc.text, contains('true'));
+    await tester.enterText(
+        find.byType(TextField), 'circle(math.min(1, 2), .5, ');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('半径 · 0～1'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'circle(0, 1, .3, ');
+    await tester.pumpAndSettle();
+    expect(find.text('选择颜色'), findsOneWidget);
+    tester.view.physicalSize = const Size(320, 660);
+    tester.view.padding = const FakeViewPadding(top: 44);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await tester.enterText(find.byType(TextField), 'animate(160, Curve.');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('曲线 · 0～2'), findsOneWidget);
+    final menu = tester.getRect(find.text('Curve.Linear'));
+    expect(menu.bottom, lessThan(370));
+    expect(menu.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(TextField)).bottom));
+    final options = find
+        .ancestor(
+            of: find.text('Curve.Linear'), matching: find.byType(ListView))
+        .first;
+    expect(menu.top - tester.getTopLeft(options).dy, lessThan(18));
+    tester.view.resetPadding();
+    tester.view.resetViewInsets();
+    tester.view.physicalSize = const Size(360, 760);
+    await tester.enterText(find.byType(TextField), 'animate(160, ');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(doc.text, 'animate(160, Curve.EaseOut');
     await tester.enterText(find.byType(TextField), 'act');
     await tester.pumpAndSettle();
     await tester.tap(find.text('action(n)'));

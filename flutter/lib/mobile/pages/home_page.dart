@@ -9,6 +9,7 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
+import '../ui/controls.dart';
 import '../ui/theme.dart';
 
 abstract class PageShape extends Widget {
@@ -113,7 +114,7 @@ class HomePageState extends State<HomePage> {
                             style: TextStyle(
                                 color: ink,
                                 fontSize: 24,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w500,
                                 letterSpacing: -0.7))
                       ])
                     : isChatPageCurrentTab
@@ -133,38 +134,18 @@ class HomePageState extends State<HomePage> {
                 ]),
             bottomNavigationBar: tabs.length < 2
                 ? null
-                : BottomNavigationBar(
+                : RdNavigation(
                     key: navigationBarKey,
-                    backgroundColor: bg,
-                    elevation: 0,
-                    selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
-                    selectedFontSize: 12,
-                    unselectedFontSize: 12,
-                    selectedItemColor: theme.colorScheme.primary,
-                    unselectedItemColor: theme.colorScheme.onSurfaceVariant,
-                    type: BottomNavigationBarType.fixed,
-                    currentIndex: isChatPageCurrentTab ? 0 : tabs.indexOf(page),
+                    index: isChatPageCurrentTab ? 0 : tabs.indexOf(page),
                     items: [
                       for (final p in tabs)
-                        BottomNavigationBarItem(
-                            activeIcon: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                                decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary.withOpacity(.14),
-                                    borderRadius: RdStyle.controlRadius),
-                                child: Icon(p is ConnectionPage
-                                    ? Icons.desktop_windows_rounded
-                                    : p is ServerPage
-                                        ? Icons.smartphone_rounded
-                                        : Icons.settings_rounded, size: 20)),
-                            icon: Icon(p is ConnectionPage
-                                ? Icons.desktop_windows_outlined
-                                : p is ServerPage
-                                    ? Icons.smartphone_outlined
-                                    : Icons.settings_outlined),
-                            label: label(p))
+                        (label(p),
+                         p is ConnectionPage ? Icons.desktop_windows_outlined
+                            : p is ServerPage ? Icons.smartphone_outlined : Icons.settings_outlined,
+                         p is ConnectionPage ? Icons.desktop_windows_rounded
+                            : p is ServerPage ? Icons.smartphone_rounded : Icons.settings_rounded)
                     ],
-                    onTap: (index) => setState(
+                    select: (index) => setState(
                         () => _selectedIndex = _pages.indexOf(tabs[index]))),
             body: page));
   }

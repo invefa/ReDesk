@@ -1,4 +1,5 @@
 import 'rd_ui.dart';
+import '../../common/widgets/screen_gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/gesture_labels.dart';
@@ -116,6 +117,23 @@ class _GestureHelpState extends State<GestureHelp> {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final gestureSettings = _gestureSettings;
+    final bindings = screenBindings(_touchMode);
+    String action(String key, String fallback) {
+      final value = bindings[key];
+      if (value == null) return fallback;
+      if (value is Map) return value.containsKey('lua') ? 'Lua 脚本' : '动作序列';
+      return const {
+            'left': '左键',
+            'right': '右键',
+            'middle': '中键',
+            'pressLeft': '按住左键',
+            'pressRight': '按住右键',
+            'pressMiddle': '按住中键',
+            'off': '无操作'
+          }[value] ??
+          value.toString();
+    }
+
     final space = 12.0;
     var width = size.width - 2 * space;
     final minWidth = 90;
@@ -324,23 +342,24 @@ class _GestureHelpState extends State<GestureHelp> {
                         width,
                         GestureIcons.iconMobileTouch,
                         translate("One-Finger Tap"),
-                        translateGesture(
-                            _mouseName(gestureSettings.tapAction))),
-                    if (gestureSettings.longPressAction !=
-                        GestureLongPressAction.off)
+                        action('tap',
+                            translateGesture(_mouseName(gestureSettings.tapAction)))),
+                    if ((bindings['hold'] ?? gestureSettings.longPressAction.name) != 'off')
                       GestureInfo(
                           width,
                           GestureIcons.iconGesturePressHold,
                           translate("One-Long Tap"),
-                          translateGesture(
-                              _longPressName(gestureSettings.longPressAction))),
+                          action('hold', translateGesture(
+                                  _longPressName(gestureSettings.longPressAction)))),
                     GestureInfo(
                         width,
                         GestureIcons.iconGestureFSwipeRight,
                         translate(_touchMode
                             ? "One-Finger Move"
                             : "Double Tap & Move"),
-                        translate("Mouse Drag")),
+                        _touchMode
+                            ? translate("Mouse Drag")
+                            : action("tapDrag", translate("Mouse Drag"))),
                     if (gestureSettings.scrollFingerCount > 0)
                       GestureInfo(
                           width,

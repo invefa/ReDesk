@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/gesture_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -87,10 +88,9 @@ void main() {
     final store = _Store();
     final settings = await pumpPage(tester, store);
 
-    expect(
-        find.text(
-            'Long press applies when controlling a desktop. Android devices keep native long-press dragging.'),
-        findsOneWidget);
+    expect(find.text('One-Finger Tap'), findsNothing);
+    expect(find.text('Long press'), findsNothing);
+    addTearDown(() => rdEffects.set('mouseBindings', null));
 
     Future<void> chooseTile(String tile, String option) async {
       await tester.ensureVisible(find.text(tile));
@@ -109,10 +109,18 @@ void main() {
     expect(settings.scrollAxis, ScrollAxis.both);
     await chooseTile('Scroll speed', '1.5x');
     expect(settings.scrollSensitivity, 1.5);
-    await chooseTile('One-Finger Tap', 'Right Mouse');
-    expect(settings.tapAction, GestureTapAction.right);
-    await chooseTile('Long press', 'Middle Mouse');
-    expect(settings.longPressAction, GestureLongPressAction.middle);
+    await tester.tap(find.text('画面手势'));
+    await tester.pumpAndSettle();
+    for (final pair in {'单击': '右键', '长按': '中键'}.entries) {
+      await tester.tap(find.text(pair.key));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(pair.value).last);
+      await tester.pumpAndSettle();
+    }
+    expect(
+        rdEffects.option('mouseBindings'), {'tap': 'right', 'hold': 'middle'});
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Two-finger move and zoom'));
     await tester.tap(find.text('Two-finger move and zoom'));
@@ -126,7 +134,7 @@ void main() {
     await tester.ensureVisible(find.text('Restore defaults'));
     await tester.tap(find.text('Restore defaults'));
     await tester.pumpAndSettle();
-    expect(settings.tapAction, GestureTapAction.right);
+    expect(settings.scrollInverted, isTrue);
     await tester.tap(find.text('恢复'));
     await tester.pumpAndSettle();
     expect(settings.scrollFingerCount, 2);

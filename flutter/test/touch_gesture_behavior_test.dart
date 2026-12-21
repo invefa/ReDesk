@@ -324,10 +324,54 @@ void main() {
     final ffi = _Ffi();
     await _pumpRegion(tester, settingsFor(_Store()), ffi);
     await tester.tapAt(const Offset(300, 300));
-    await tester.pump(const Duration(milliseconds: 149));
+    await tester.pump(const Duration(milliseconds: 99));
     expect(ffi.input.taps, isEmpty);
     await tester.pump(const Duration(milliseconds: 1));
     expect(ffi.input.taps, [MouseButtons.left, MouseButtons.left]);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'tap drag accepts the configured distance and suppresses the first tap',
+      (tester) async {
+    rdEffects.set(
+        'touchBindings', {'comboMs': 80, 'dragSlop': 4, 'comboHoldMs': 200});
+    addTearDown(() => rdEffects.set('touchBindings', null));
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    const point = Offset(300, 300);
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 70));
+    final drag = await tester.startGesture(point);
+    await drag.moveBy(const Offset(5, 0));
+    await tester.pump();
+    expect(ffi.input.mouseEvents, [('down', MouseButtons.left)]);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(ffi.input.taps, isEmpty);
+    expect(ffi.input.mouseEvents.last, ('up', MouseButtons.left));
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'longer double click interval does not extend the tap hold window',
+      (tester) async {
+    rdEffects.set('touchBindings',
+        {'comboMs': 60, 'doubleMs': 200, 'double': 'middle', 'holdMs': 120});
+    addTearDown(() => rdEffects.set('touchBindings', null));
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump(const Duration(milliseconds: 100));
+    final hold = await tester.startGesture(const Offset(300, 300));
+    await tester.pump(const Duration(milliseconds: 130));
+    await hold.up();
+    await tester.pump();
+    expect(ffi.input.mouseEvents, isEmpty);
+    expect(ffi.input.taps, [
+      MouseButtons.left,
+      MouseButtons.left,
+      MouseButtons.right,
+      MouseButtons.right
+    ]);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('tap then hold releases the held button once on cancel',
