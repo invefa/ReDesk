@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'menu.dart';
 import 'effects.dart';
 import 'package:flutter/material.dart';
@@ -168,8 +169,8 @@ class RdValueRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
       enabled: onTap != null,
       onTap: onTap == null ? null : () => onTap!(context),
-      title: Text(title),
-      subtitle: hint == null ? null : Text(hint!, style: RdStyle.hint(context)),
+      title: Text(rdText(title)),
+      subtitle: hint == null ? null : Text(rdText(hint!), style: RdStyle.hint(context)),
       trailing: RdValue(value));
 }
 
@@ -185,7 +186,7 @@ class RdValue extends StatelessWidget {
                   : MediaQuery.sizeOf(ctx).width * .45),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(
-                child: Text(value,
+                child: Text(rdText(value),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: RdStyle.hint(ctx).copyWith(fontSize: 14))),
@@ -288,7 +289,7 @@ class RdSelect extends StatelessWidget {
             const SizedBox(width: 8)
           ],
           Flexible(
-              child: Text(options[key] ?? key,
+              child: Text(rdText(options[key] ?? key),
                   overflow: TextOverflow.ellipsis,
                   style:
                       TextStyle(fontSize: 14, color: colors.onSurfaceVariant)))

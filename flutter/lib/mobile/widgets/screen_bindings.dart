@@ -100,7 +100,7 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
     Widget slider(String key, String title, int initial, int min, int max) =>
         RdSlider(
             stacked: true,
-            title: title,
+            title: rdText(title),
             min: min.toDouble(),
             max: max.toDouble(),
             unit: key.toLowerCase().endsWith('slop') ? 'dp' : 'ms',
@@ -114,9 +114,9 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                 : null,
             onChanged: (v) => save(key, v.round()));
     return Scaffold(
-        appBar: AppBar(title: const Text('画面手势'), actions: [
+        appBar: AppBar(title: Text(rdText('画面手势')), actions: [
           IconButton(
-              tooltip: '恢复当前模式',
+              tooltip: rdText('恢复当前模式'),
               icon: const Icon(Icons.restore_rounded),
               onPressed: () async {
                 if (await _confirmLayout(
@@ -131,7 +131,7 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
           Padding(
               padding: const EdgeInsets.all(16),
               child: RdSegments(
-                  options: const ['鼠标模式', '触摸模式'],
+                  options: [rdText(rdText('鼠标模式')), rdText(rdText('触摸模式'))],
                   index: touch ? 1 : 0,
                   select: (v) => setState(() {
                         touch = v == 1;
@@ -153,13 +153,15 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                             ..emit = (name, p, d, us) {
                               if (mounted && screenLabels.containsKey(name))
                                 setState(() => feedback =
-                                    '${screenLabels[name]} · ${label(name)}\n' +
+                                    '${rdText(screenLabels[name]!)} · ${rdText(label(name))}\n' +
                                         (r.gap > 0
-                                            ? '间隔 ' + r.gap.toString() + ' ms'
-                                            : '用时 ' +
+                                            ? (rdEnglish ? 'Gap ' : '间隔 ') +
+                                                r.gap.toString() +
+                                                ' ms'
+                                            : (rdEnglish ? 'Time ' : '用时 ') +
                                                 (us ~/ 1000).toString() +
                                                 ' ms') +
-                                        ' · 移动 ' +
+                                        (rdEnglish ? ' · Moved ' : ' · 移动 ') +
                                         r.distance.round().toString() +
                                         ' dp');
                             };
@@ -173,7 +175,7 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                                   .colorScheme
                                   .surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(15)),
-                          child: Text(feedback,
+                          child: Text(rdText(feedback),
                               textAlign: TextAlign.center,
                               style: RdStyle.caption))))),
           for (final multi in [false, true])
@@ -202,7 +204,7 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                       if (mounted && value != null) save('strategy', value);
                     }),
                 RdExpandable('screenTimings',
-                    title: const Text('时间与距离'),
+                    title: Text(rdText('时间与距离')),
                     children: [
                       slider('comboMs', '单击后再次按下间隔', data['interval'] ?? 100,
                           40, 300),

@@ -1,5 +1,6 @@
 export '../ui/selection.dart';
 export '../ui/recovery.dart';
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +35,7 @@ class RdSection extends StatelessWidget {
                     left: RdStyle.contentInset, top: 6, bottom: 8),
                 child: Row(children: [
                   Expanded(
-                      child: Text(title,
+                      child: Text(rdText(title),
                           style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w400,
@@ -68,7 +69,7 @@ class RdTile extends StatelessWidget {
       contentPadding:
           const EdgeInsets.symmetric(horizontal: RdStyle.contentInset),
       horizontalTitleGap: 12,
-      title: Text(label),
+      title: Text(rdText(label)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (value.isNotEmpty)
           Text(value, style: Theme.of(context).textTheme.bodySmall),
@@ -120,7 +121,7 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
       if (term.isNotEmpty) RdSection('快捷入口', widget.shortcuts),
     ]) {
       final items = group.children.whereType<RdTile>().where((tile) {
-        final words = [group.title, tile.label, keywords[tile.label] ?? ''];
+        final words = [rdText(group.title), rdText(tile.label), group.title, tile.label, keywords[tile.label] ?? ''];
         return words.any((word) => word.toLowerCase().contains(term));
       }).toList();
       if (items.isNotEmpty) results.add(RdSection(group.title, items));
@@ -135,13 +136,13 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
               child: RdSearchField(
                   controller: query,
                   focusNode: searchFocus,
-                  hint: '搜索设置',
+                  hint: rdText('搜索设置'),
                   onChanged: (_) => setState(() {}))),
           ...results,
           if (results.isEmpty)
-            const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('没有匹配的设置')))
+            Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(child: Text(rdText('没有匹配的设置'))))
         ]);
   }
 }

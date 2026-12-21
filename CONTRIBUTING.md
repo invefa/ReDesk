@@ -1,5 +1,7 @@
 # 参与ReDesk开发
 
+[English](CONTRIBUTING.en.md)
+
 [使用手册](docs/README.md) · [开发与测试](docs/development.md) · [安全问题](SECURITY.md)
 
 ReDesk独立维护Android客户端。报告问题、建议功能和提交代码都请在本仓库进行。中文和英文均可。

@@ -1,3 +1,4 @@
+import '../ui/strings.dart';
 import '../../models/pointer_follow_settings.dart' show nearestOverlayPosition;
 import '../ui/cursor_fade.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
@@ -54,8 +55,8 @@ mixin class MonitorOptions {
                       Padding(
                           padding: const EdgeInsets.only(left: 18, right: 8),
                           child: Row(children: [
-                            const Expanded(
-                                child: Text('连接监测', style: RdStyle.panelTitle)),
+                            Expanded(
+                                child: Text(rdText('连接监测'), style: RdStyle.panelTitle)),
                             RdRecovery(readDefault == null ? '会话监测' : '连接监测', {
                               if (writeDefault != null)
                                 '新连接默认显示': RdSettingValue(
@@ -78,20 +79,20 @@ mixin class MonitorOptions {
                             RdSection('', [
                               if (readDefault != null)
                                 RdSwitchTile(
-                                    title: const Text('新连接默认显示'),
+                                    title: Text(rdText('新连接默认显示')),
                                     value: show.value,
                                     onChanged: writeDefault == null
                                         ? null
                                         : changeDefault),
                               ListTile(
-                                  title: const Text('窗口边框'),
+                                  title: Text(rdText('窗口边框')),
                                   trailing: RdFrameChoice('quality')),
                               RdSwitchTile(
-                                  title: const Text('紧凑模式'),
+                                  title: Text(rdText('紧凑模式')),
                                   value: compact,
                                   onChanged: (v) => change('compact', v)),
                               RdSwitchTile(
-                                  title: const Text('锁定位置'),
+                                  title: Text(rdText('锁定位置')),
                                   value: locked,
                                   onChanged: (v) => change('lock', v)),
                               Padding(
@@ -99,7 +100,7 @@ mixin class MonitorOptions {
                                       horizontal: RdStyle.contentInset,
                                       vertical: 6),
                                   child: RdSlider(
-                                      title: '背景不透明度',
+                                      title: rdText('背景不透明度'),
                                       onReset: () => change('alpha', 80),
                                       stacked: true,
                                       min: 30,
@@ -115,7 +116,7 @@ mixin class MonitorOptions {
                                   Wrap(spacing: 8, children: [
                                     for (int i = 0; i < labels.length; i++)
                                       RdMultiSelect(
-                                          label: Text(labels[i]),
+                                          label: Text(rdText(labels[i])),
                                           selected: mask & (1 << i) != 0,
                                           onSelected: (v) {
                                             final next = mask ^ (1 << i);
@@ -131,7 +132,7 @@ mixin class MonitorOptions {
                                         ? 'wide'
                                         : 'tall',
                                     null),
-                                child: const Text('重置当前方向的位置'))
+                                child: Text(rdText('重置当前方向的位置')))
                           ]))
                     ]))));
   }
@@ -289,8 +290,8 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                     SizedBox(
                                         height: 30,
                                         child: Row(children: [
-                                          const Expanded(
-                                              child: Text('连接监测',
+                                          Expanded(
+                                              child: Text(rdText('连接监测'),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -409,7 +410,7 @@ class QualityMetric extends StatelessWidget {
               child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: Text(label,
+                  child: Text(rdText(rdText(label)),
                       style: TextStyle(
                           fontSize: compact ? 10 : 12,
                           color: const Color(0xffa6afbd))))),

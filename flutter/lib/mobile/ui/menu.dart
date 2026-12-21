@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ class RdMenu {
                 const SizedBox(width: 8)
               ],
               Expanded(
-                  child: Text(label,
+                  child: Text(rdText(label),
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -155,7 +156,7 @@ Future<String?> rdAnchoredChoice(
                                   const EdgeInsets.symmetric(horizontal: 12),
                               child: Row(children: [
                                 Expanded(
-                                    child: Text(choices[keys[i]]!,
+                                    child: Text(rdText(choices[keys[i]]!),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 14))),

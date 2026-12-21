@@ -1,3 +1,4 @@
+import '../ui/strings.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../ui/effects.dart';
@@ -115,16 +116,16 @@ class RecoveryOverlay extends StatelessWidget {
                                   ExpansionTile(
                                       tilePadding: EdgeInsets.zero,
                                       dense: true,
-                                      title: const Text('详细信息'),
+                                      title: Text(rdText('详细信息')),
                                       children: [SelectableText(state.reason)]),
                                 Wrap(children: [
                                   TextButton(
-                                      onPressed: exit, child: const Text('退出')),
+                                      onPressed: exit, child: Text(rdText('退出'))),
                                   FilledButton(
                                       onPressed: state.busy
                                           ? null
                                           : () => state.retry(manual: true),
-                                      child: const Text('立即重连'))
+                                      child: Text(rdText('立即重连')))
                                 ])
                               ])))))
         ]);
@@ -135,12 +136,12 @@ class RecoverySettings extends StatelessWidget {
   const RecoverySettings({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('连接与恢复')),
+      appBar: AppBar(title: Text(rdText('连接与恢复'))),
       body: ListenableBuilder(
           listenable: rdEffects,
           builder: (context, _) {
             Widget toggle(String key, String label) => RdSwitchTile(
-                title: Text(label),
+                title: Text(rdText(label)),
                 value: key == 'retryIme'
                     ? rdEffects.option(key) == true
                     : rdEffects.enabled(key),
@@ -148,7 +149,7 @@ class RecoverySettings extends StatelessWidget {
             Widget time(String key, String label, int initial, int max) =>
                 RdSlider(
                     stacked: true,
-                    title: label,
+                    title: rdText(label),
                     value:
                         (rdEffects.option(key) as num? ?? initial).toDouble(),
                     min: 1,

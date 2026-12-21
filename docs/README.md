@@ -1,6 +1,8 @@
 # ReDesk使用手册
 
-[项目首页](../README.md) · [English](../README.en.md) · [下载正式版](https://github.com/invefa/ReDesk/releases) · [版本记录](../CHANGELOG.md)
+[English](README.en.md)
+
+[项目首页](../README.md) · [下载正式版](https://github.com/invefa/ReDesk/releases) · [版本记录](../CHANGELOG.md)
 
 第一次使用，可以先[从手机连接电脑](getting-started.md)，再试试[把复制和粘贴放在同一个位置](controls.md)。所有菜单路径按简体中文界面书写。
 

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../ui/input.dart';
 import 'package:flutter/services.dart';
 import '../widgets/rd_ui.dart';
@@ -102,11 +103,11 @@ class _ConnectionPageState extends State<ConnectionPage> {
                 child: Row(children: [
                   Expanded(child: RdSearchField(
                       controller: peerSearchTextController,
-                      hint: '搜索设备名称或 ID',
+                      hint: rdText('搜索设备名称或 ID'),
                       onChanged: (v) => peerSearchText.value = v.trim())),
                   const SizedBox(width: 8),
                   IconButton(
-                      tooltip: '添加设备',
+                      tooltip: rdText('添加设备'),
                       onPressed: _addDevice,
                       style: IconButton.styleFrom(
                           minimumSize: const Size.square(44),
@@ -184,12 +185,12 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           final input = RdInput(
                               controller: _idEditingController,
                               autofocus: true,
-                              hint: '输入设备 ID 或地址',
+                              hint: rdText('输入设备 ID 或地址'),
                               formatters: [IDTextInputFormatter()],
                               onSubmitted: submit,
                               suffix: raw.isEmpty
                                   ? IconButton(
-                                      tooltip: '粘贴',
+                                      tooltip: rdText('粘贴'),
                                       icon: const Icon(
                                           Icons.content_paste_rounded,
                                           size: 19),
@@ -202,12 +203,12 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                           fill(data!.text!);
                                       })
                                   : IconButton(
-                                      tooltip: '清除',
+                                      tooltip: rdText('清除'),
                                       icon: const Icon(Icons.close, size: 19),
                                       onPressed: _idEditingController.clear));
                           final header = Row(children: [
                             Expanded(
-                                child: Text('添加设备', style: RdStyle.panelTitle)),
+                                child: Text(rdText('添加设备'), style: RdStyle.panelTitle)),
                             CloseButton(onPressed: () => Navigator.pop(ctx))
                           ]);
                           final entry = Row(children: [
@@ -215,7 +216,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                             if (compact) ...[
                               const SizedBox(width: 8),
                               IconButton.filled(
-                                  tooltip: '连接',
+                                  tooltip: rdText('连接'),
                                   onPressed: connectNow,
                                   icon: const Icon(Icons.arrow_forward))
                             ]
@@ -249,7 +250,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                         : Text(formatID(peer.id)),
                                     onTap: () => fill(peer.id),
                                     trailing: IconButton(
-                                        tooltip: '连接',
+                                        tooltip: rdText('连接'),
                                         icon: const Icon(Icons.arrow_outward,
                                             size: 19),
                                         onPressed: () => submit(peer.id)));
@@ -269,7 +270,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                         padding: const EdgeInsets.only(
                                             top: 14, bottom: 2),
                                         child: Text(
-                                            query.isEmpty ? '最近连接' : '匹配设备',
+                                            rdText(query.isEmpty ? '最近连接' : '匹配设备'),
                                             style: theme.textTheme.labelMedium
                                                 ?.copyWith(
                                                     color: theme.colorScheme
@@ -288,7 +289,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                   const SizedBox(height: 12),
                                   FilledButton(
                                       onPressed: connectNow,
-                                      child: const Text('连接'))
+                                      child: Text(rdText('连接')))
                                 ]
                               ]);
                         });

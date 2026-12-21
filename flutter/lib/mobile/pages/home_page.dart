@@ -1,9 +1,11 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
 import '../../common.dart';
+import '../../consts.dart' show kCommConfKeyLang;
 import '../../common/brand.dart';
 import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
@@ -49,6 +51,7 @@ class HomePageState extends State<HomePage> {
   }
 
   void initPages() {
+    setRdLanguage(bind.mainGetLocalOption(key: kCommConfKeyLang), localeName);
     _pages.clear();
     _chatPageTabIndex = -1;
     if (!bind.isIncomingOnly()) {
@@ -79,9 +82,9 @@ class HomePageState extends State<HomePage> {
     final ink = theme.colorScheme.onSurface;
     final tabs = _pages.where((p) => p is! ChatPage).toList();
     String label(PageShape p) => p is ConnectionPage
-        ? '设备'
+        ? rdText('设备')
         : p is ServerPage
-            ? '本机'
+            ? rdText('本机')
             : p.title;
     return WillPopScope(
         onWillPop: () async {

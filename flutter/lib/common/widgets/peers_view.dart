@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'dart:collection';
 
@@ -291,11 +292,11 @@ class _PeersViewState extends State<_PeersView>
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, color: theme.colorScheme.primary, size: 34),
               const SizedBox(height: 12),
-              Text(title,
+              Text(rdText(title),
                   style: theme.textTheme.titleSmall,
                   textAlign: TextAlign.center),
               const SizedBox(height: 5),
-              Text(hint,
+              Text(rdText(hint),
                   style: theme.textTheme.bodySmall,
                   textAlign: TextAlign.center),
               if (action != null) action
@@ -328,7 +329,7 @@ class _PeersViewState extends State<_PeersView>
           if (isMobile && snapshot.hasError) {
             return _message(Icons.sync_problem, '设备列表加载失败', '请重新加载设备列表',
                 action: TextButton(
-                    onPressed: () => setState(() {}), child: const Text('重试')));
+                    onPressed: () => setState(() {}), child: Text(rdText('重试'))));
           }
           if (snapshot.hasData) {
             var peers = snapshot.data!;
@@ -343,7 +344,7 @@ class _PeersViewState extends State<_PeersView>
                         peerSearchTextController.clear();
                         peerSearchText.value = '';
                       },
-                      child: const Text('清除搜索')));
+                      child: Text(rdText('清除搜索'))));
             }
             buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(

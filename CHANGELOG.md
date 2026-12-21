@@ -1,10 +1,20 @@
 # 版本记录
 
+[English](CHANGELOG.en.md)
+
 [全部发行包](https://github.com/invefa/ReDesk/releases) · [路线图](ROADMAP.md)
 
 日期按北京时间记录。各版本链接包含安装包和当次发布说明。
 
 ## 未发布
+
+## [1.9.0](https://github.com/invefa/ReDesk/releases/tag/v1.9.0) · 2026-12-22
+
+- 支持在应用内下载更新，安装前自动校验文件与签名。
+- 更新可在后台下载，也可设置为仅在 WLAN 下自动下载。
+- 启动时发现新版本会在设置页提示，远控时不再弹窗。
+- 恢复 Android x86_64 安装包，更新时自动匹配架构。
+- 设备、设置、更新和常用控制项新增英文显示。
 
 ## [1.8.0](https://github.com/invefa/ReDesk/releases/tag/v1.8.0) · 2026-12-21
 

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../widgets/session_recovery.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import '../widgets/quality_float.dart' show MonitorOptions;
@@ -310,7 +311,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             context,
             MaterialPageRoute(
                 builder: (_) => Scaffold(
-                    appBar: AppBar(title: Text(name)),
+                    appBar: AppBar(title: Text(rdText(name))),
                     body: SettingsPage(category: name))));
       }
 
@@ -322,7 +323,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
       }
 
       return ListenableBuilder(
-          listenable: pad,
+          listenable: Listenable.merge([pad, availableUpdate]),
           builder: (context, _) => RdSettingsIndex(groups: [
                 if (!incomingOnly)
                   RdSection('远程控制', [
@@ -334,7 +335,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         () => showKeyboardInputSettings(context)),
                     RdTile(Icons.dashboard_customize_outlined, '控制布局',
                         () => showSessionControls(context, null),
-                        value: '${pad.layout.componentIds.length} 个组件'),
+                        value: rdEnglish ? 'Controls: ${pad.layout.componentIds.length}' : '${pad.layout.componentIds.length} 个组件'),
                     RdTile(Icons.display_settings, '新连接默认设置',
                         () => open('新连接默认设置'))
                   ]),
@@ -397,37 +398,42 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   RdTile(Icons.content_copy_outlined, '复制操作配置', () async {
                     await Clipboard.setData(ClipboardData(
                         text: OperationPreferences.instance.export()));
-                    showToast('已复制控制布局、键盘和手势配置');
+                    showToast(rdText('已复制控制布局、键盘和手势配置'));
                   }),
                   RdTile(Icons.content_paste_outlined, '从剪贴板导入', () async {
                     final text =
                         (await Clipboard.getData(Clipboard.kTextPlain))?.text;
                     if (text == null || !mounted) {
-                      showToast('剪贴板中没有配置');
+                      showToast(rdText('剪贴板中没有配置'));
                       return;
                     }
                     final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                                title: const Text('导入操作配置？'),
-                                content: const Text('将覆盖全局控制布局、键盘和手势设置。'),
+                                title: Text(rdText('导入操作配置？')),
+                                content: Text(rdText('将覆盖全局控制布局、键盘和手势设置。')),
                                 actions: [
                                   TextButton(
                                       onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('取消')),
+                                      child: Text(rdText('取消'))),
                                   TextButton(
                                       onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('导入'))
+                                      child: Text(rdText('导入')))
                                 ]));
                     if (ok != true || !mounted) return;
                     try {
                       await OperationPreferences.instance.restore(text);
-                      showToast('已导入操作配置');
+                      showToast(rdText('已导入操作配置'));
                     } catch (_) {
-                      showToast('导入失败，请检查配置内容');
+                      showToast(rdText('导入失败，请检查配置内容'));
                     }
                   })
                 ]),
+                if (isAndroid && availableUpdate.value != null)
+                  RdSection('', [
+                    RdTile(Icons.system_update, '发现新版本',
+                        () => checkReDesk(context), value: availableUpdate.value!)
+                  ]),
                 RdSection('其他', [
                   if (!incomingOnly)
                     RdTile(Icons.restore, '恢复远控默认值', () => remote('恢复默认')),

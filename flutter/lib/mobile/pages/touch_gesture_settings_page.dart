@@ -1,3 +1,4 @@
+import '../ui/strings.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
@@ -178,21 +179,21 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                 sources: [controlPad, settings, pointerFollow],
                 onRestored: () => setState(() {}))
         ],
-        title: Text(widget.section ?? translateGesture('ReDesk customization')),
+        title: Text(rdText(widget.section ?? translateGesture('ReDesk customization'))),
       ),
       body: RdSettingsList(
         sections: [
           if (widget.section == '画面与显示')
             SettingsSection(tiles: [
               SettingsTile.switchTile(
-                  title: const Text('展开键盘时跟随指针'),
+                  title: Text(rdText('展开键盘时跟随指针')),
                   initialValue: controlPad.focusInput,
                   onToggle: (v) async {
                     await controlPad.setFocusInput(v);
                     if (mounted) setState(() {});
                   }),
               SettingsTile(
-                  title: const Text('键盘避让余量'),
+                  title: Text(rdText('键盘避让余量')),
                   trailing: RdSlider(
                       title: '键盘避让余量',
                       onReset: () async {
@@ -208,7 +209,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
                         if (mounted) setState(() {});
                       })),
               SettingsTile(
-                  title: const Text('自由平移'),
+                  title: Text(rdText('自由平移')),
                   trailing: RdValue(const {
                     'keyboard': '键盘展开时',
                     'always': '始终开启',
@@ -227,7 +228,7 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
           if (widget.section == '鼠标与触控')
             SettingsSection(tiles: [
               SettingsTile(
-                  title: const Text('进阶手势'),
+                  title: Text(rdText('进阶手势')),
                   trailing: const Icon(Icons.chevron_right),
                   onPressed: (ctx) => Navigator.push(
                       ctx,
@@ -316,8 +317,8 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
               title: Text(translateGesture('Touch actions')),
               tiles: [
                 SettingsTile(
-                    title: const Text('画面手势'),
-                    description: const Text('分模式绑定动作、试用与调整识别时长'),
+                    title: Text(rdText('画面手势')),
+                    description: Text(rdText('分模式绑定动作、试用与调整识别时长')),
                     onPressed: (ctx) => Navigator.push(
                         ctx,
                         MaterialPageRoute(
@@ -343,8 +344,8 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
           if (widget.section == null || widget.section == '控制布局')
             SettingsSection(tiles: [
               SettingsTile(
-                  title: const Text('编辑控制布局'),
-                  value: Text('共 ${controlPad.slots.length} 个绑定'),
+                  title: Text(rdText('编辑控制布局')),
+                  value: Text(rdText('共 ${controlPad.slots.length} 个绑定')),
                   onPressed: (_) => showSessionControls(context, null))
             ]),
           if (widget.section == null || widget.section == '画面与显示')
@@ -457,7 +458,7 @@ class RemotePreferencesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final pad = ControlPadSettings.instance;
     return Scaffold(
-        appBar: AppBar(title: const Text('远程控制'), centerTitle: false),
+        appBar: AppBar(title: Text(rdText('远程控制')), centerTitle: false),
         body: ListenableBuilder(
             listenable: pad,
             builder: (context, _) => ListView(

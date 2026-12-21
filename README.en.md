@@ -9,63 +9,47 @@
 </p>
 <p align="center">
   <a href="https://github.com/invefa/ReDesk/releases/latest"><strong>Download APK</strong></a> ·
-  <a href="docs/getting-started.md">Get started</a> ·
-  <a href="docs/README.md">Handbook</a> ·
-  <a href="docs/scripting.md">Lua API</a> ·
+  <a href="docs/getting-started.en.md">Get started</a> ·
+  <a href="docs/README.en.md">Handbook</a> ·
+  <a href="docs/scripting.en.md">Lua API</a> ·
   <a href="https://github.com/invefa/ReDesk/issues/new/choose">Feedback</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-![Connection monitor, expanded shortcut stack and screen gestures](docs/assets/overview.png)
+Use your phone as a trackpad, keep a mouse button under your thumb and put shortcuts beside it. ReDesk is an Android client based on [RustDesk](https://github.com/rustdesk/rustdesk). It connects to your existing desktop client and works with self-hosted servers.
 
-ReDesk is an independently maintained Android remote desktop client based on [RustDesk](https://github.com/rustdesk/rustdesk). Put mouse buttons within thumb reach, stack editing shortcuts in one spot and save a separate layout for each computer. The app and detailed guides currently focus on Simplified Chinese.
+![Connection monitor, shortcut stack and screen gestures](docs/assets/overview.png)
 
-## Connect to your computer
+## Connect to a computer
 
-1. Install the Android ARM64 APK from [Releases](https://github.com/invefa/ReDesk/releases). Compare its SHA-256 digest with the release notes.
-2. Start RustDesk on your computer. If you self-host, configure the same ID server, relay and public key under Settings → Network and servers on your phone.
-3. Tap the plus sign on the Devices page, enter the computer's ID and request a connection. Accept on the computer or enter the connection password.
-
-The main branch includes unreleased features. Use GitHub Releases for public builds. In newer builds, tap the version in Settings → About ReDesk for build details or hold to copy them. Preview updates include Beta, RC and stable releases. Turn previews off to receive stable releases only.
-
-[Versioning and releases](docs/versioning.md) · [Installation](docs/getting-started.md) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
-
-## Four shortcuts in one spot
-
-Add the editing stack under Settings → Control layout. Swipe to switch between Copy, Paste, Cut and Undo. Lift your finger, then tap to run the selected shortcut. Hold to reveal the other three choices.
-
-<p align="center"><img src="docs/assets/stack.gif" width="480" alt="Switching to Paste and holding to reveal the remaining shortcuts"></p>
-
-Copy the complete [editing preset](examples/components/editing.json) and choose Import from clipboard in the preset library. The [examples](examples/README.md) also include a full layout with mouse buttons.
-
-## Working on a desktop from a phone
-
-| Task | Controls |
+| Android device | Download |
 | --- | --- |
-| [Drag files and scroll](docs/remote.md) | Hold the left mouse button with one finger and move the pointer with another. Pull the scroll control farther to scroll faster. |
-| [Edit text](docs/remote.md) | Arrange arrows, modifiers and shortcuts in rows. Pin the extended keyboard and dismiss the system keyboard independently. |
-| [Make room for the desktop](docs/controls.md) | Dock a collapsible toolbar, open a fan of buttons in a corner or fade controls near the pointer. |
-| [Inspect the connection](docs/troubleshooting.md) | Compare direct and relayed sessions, latency, receive rate and rendering FPS. Double-tap the monitor to choose metrics. |
+| Most phones and tablets | [ARM64 APK](https://github.com/invefa/ReDesk/releases/download/v1.9.0/ReDesk-1.9.0-arm64.apk) |
+| x86_64 devices and emulators | [x86_64 APK](https://github.com/invefa/ReDesk/releases/download/v1.9.0/ReDesk-1.9.0-x86_64.apk) |
 
-## Script a button in Lua
+Open RustDesk on the computer. Tap **+** on the Devices page and enter its ID. Accept the connection on the computer or enter its password. If you run your own server, configure the same address and public key on both devices.
 
-Bind the first action and enable taps in the behavior editor. Each tap runs that action and toggles a local indicator in the top right corner.
+[Setup and verification](docs/getting-started.en.md) · [Release notes](CHANGELOG.en.md) · [Connection help](docs/troubleshooting.en.md)
 
-```lua
-if event == "tap" then
-  action(1)
-  remember(1 - state)
-end
-if state == 1 then
-  circle(0.8, 0.2, 0.08, 0xff65daab)
-end
-```
+## Four shortcuts under one thumb
 
-The built-in editor offers completions, an API reference and a local preview. [Lua guide](docs/scripting.md) · [Scripts and layouts](examples/README.md)
+Add the editing stack to your layout. Swipe from Copy to Paste, lift your finger, then tap to paste. Hold the stack to see the other actions and slide straight to Undo.
 
-## Development and support
+<p align="center"><img src="docs/assets/stack.gif" width="460" alt="Switching and expanding the shortcut stack"></p>
 
-- [Code and tests](docs/development.md) · [Android build](docs/ANDROID.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
-- [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md) · [Report an issue](https://github.com/invefa/ReDesk/issues/new/choose)
+| Task | Try this |
+| --- | --- |
+| Drag a file | Hold the left button with one finger and move the pointer with another. |
+| Read a long page | Pull the wheel away from its center for continuous scrolling. Pull farther to speed up. |
+| Edit a document | Pin arrows and modifiers above the keyboard. Hide the keyboard and keep those keys visible. |
+| Free up screen space | Dock a toolbar or expand a fan from a corner. Save a different layout for each computer. |
 
-ReDesk is maintained by invefa and retains RustDesk's copyright notices and commit history under the [GNU AGPL v3](LICENCE). Check out the matching release tag with submodules to build a published version. [Upstream archive](docs/upstream/README.md)
+[Remote input](docs/remote.en.md) · [Design a layout](docs/controls.en.md) · [Import a preset](examples/README.en.md)
+
+## Build your own controls
+
+Start with a button or group, bind an action and test it in the local preview. Lua adds state, timers and drawing commands. The [examples](examples/README.en.md) include a drag indicator and a button that copies on one tap and pastes on two.
+
+[Lua reference](docs/scripting.en.md) · [Build Android](docs/ANDROID.en.md) · [Development](docs/development.en.md) · [Contribute](CONTRIBUTING.en.md) · [Roadmap](ROADMAP.en.md)
+
+ReDesk is maintained by invefa under the [GNU AGPL v3](LICENCE). It retains RustDesk’s copyright notices and Git history. [Privacy](docs/PRIVACY.en.md) · [Security](SECURITY.en.md) · [Upstream archive](docs/upstream/README.md)

@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../../mobile/ui/controls.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import '../../mobile/ui/menu.dart';
@@ -269,7 +270,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                   child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Center(child: Text(
-                          model.tabTooltip(t).replaceFirst('最近访问过', '最近访问'),
+                          rdText(model.tabTooltip(t).replaceFirst('最近访问过', '最近访问').replaceFirst('Recent sessions', 'Recent')),
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400,
                               color: model.currentTab == t
                                   ? colors.primary : colors.onSurfaceVariant))))))

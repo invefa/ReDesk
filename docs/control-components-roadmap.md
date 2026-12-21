@@ -1,57 +1,23 @@
-# Control Components Roadmap
+# 控制组件开发记录
 
-This roadmap tracks ongoing control component work. Feature increments are committed and pushed after focused tests pass. Development builds do not change the app version or create a release unless requested.
+[English](control-components-roadmap.en.md) · [开发与测试](development.md)
 
-## Phases
+## 从工具栏到控制组件
 
-| Phase | Scope | Status and evidence |
-|---|---|---|
-| 1. Composition | Nested groups, stacked controls, member editing, draft save and restore | Implemented. Group and stack widget tests pass. |
-| 2. Gestures | Tap, double tap, hold, drag, secondary-finger drag, release and cancellation cleanup | Implemented with ongoing edge-case work. Tests cover secondary drag, replacement after secondary cancellation and release after held-pointer cancellation. |
-| 3. Linked state | Shared variables, state-driven appearance and preset trial | Implemented. Control program and preset tests pass. |
-| 4. Touch input | Touchpad and joystick modes, speed, dead zone, relative/absolute movement and tap | Implemented. Joystick tests pass and an earlier build was installed and launched on the phone. |
-| 5. Script components | Bounded Lua runtime, events, state, drawing, editor, preview and action ordering | Core implemented. Secondary-drag events and action reordering are included. Script tests cover limits, ordering and cancellation. |
-| 6. Layout editing | Component and group ordering, shape, size, behavior constraints and recovery | Core editor and recovery entry points are covered by widget tests. Automatic arrangement is reachable from the position section, tested for portrait/landscape coordinate isolation, left-to-right split order, edge-position spacing and insufficient-space rejection. Movement-conflict explanations, explicit override confirmation, fixed-control collision protection, and nested edit undo/redo have regression coverage. |
-| 7. User presets | Component/layout presets, import/export, rename, duplicate, delete and validation | ReDesk/1 import tests cover invalid positions, map fields, records and unknown Lua fields. On the phone, a temporary layout was saved, copied, rejected under its existing name, imported under a new name and removed along with the original test preset. |
-| 8. Integration | Orientation, keyboard occlusion, multi-touch timing, performance, ARM64 device verification and full regression | See the device checks and sampling limits below. |
+工具栏和单键共用布局模型。单键可以绑定多种手势，组合可以折叠、分页、扇形展开或堆叠切换。布局编辑、组件预览和实际会话共用位置与动作计算，预览只记录本地反馈。
 
-## Recent increments
+| 方向 | 已落地的行为 |
+| --- | --- |
+| 交互 | 轻点、双击、长按、拖动和副指移动。长按移动与其他长按绑定互斥，取消时释放按键。 |
+| 外观 | 大小、不透明度、边框和形状可单独配置。全局设置作用于跟随默认值的组件。 |
+| 排布 | 横竖屏独立保存。自动排列检查可用空间和间距，固定组件保持位置。 |
+| 编辑 | 预览支持缩放、拖动和撤销。可保存单个组件或整套布局，导入时核对名称和定义。 |
+| 脚本 | Lua 支持状态、绘制、计时和动作序列。动作重新排序后可在编辑器中复测。 |
 
-- 74a12e67c supports a secondary-finger drag event after a primary hold.
-- e1c97e9a3 keeps the touchpad/joystick shared tap setting in one stable position.
-- a286d880f preserves the primary hold when the secondary finger is cancelled.
-- 63b2c2780 verifies that each discrete secondary drag event remains distinct.
-- f8228e934 sends one release action when a held primary pointer is cancelled.
-- 7afc4458b adds drag and move controls for script action ordering.
-- 1d161d81f tests Lua action reordering through editor save and runtime evaluation.
-- a5461a8be validates preset rename normalization and imported control records.
-- 438d1888b verifies movable groups do not displace fixed controls.
-- 54612ebfb explains movement conflicts in the component editor.
-- ff5afa520 normalizes malformed layout import errors to FormatException.
-- e7805c9d6 exposes and widget-tests automatic control arrangement.
-- 95fd93771 rejects unknown Lua preset schema fields.
-- 61bb8c835 prevents automatic arrangement from applying when components cannot fit.
-- a60f951a4 tests left-to-right split order and the automatic arrangement space guard.
-- 85dfaf3cd verifies edge-position automatic arrangement preserves component spacing.
-- 684cdb4a5 verifies landscape automatic arrangement preserves portrait positions.
+## 移动端验证记录
 
-The mobile interface uses shared ReDesk controls, theme colors, spacing and touch feedback.
+2026 年 12 月 20 日的改进涉及长按移动、设置搜索、撤销、键盘避让、监测浮窗与双指缩放。当时的 Flutter 测试通过 367 项，跳过 3 项。ARM64 真机检查覆盖局域网连接、横竖屏、键盘、多指操作、预设导入与恢复，以及连续返回退出。
 
-## Mobile refinement pass, 2026-12-20
+一次局部平移采样在八段各 1.25 秒的滑动中取得 1,005 个呈现间隔，中位数 8.31 毫秒，P95 为 8.42 毫秒，最大值 41.57 毫秒。该结果描述本机画面平移。远端视频帧率、应用滚动和广域网表现需要单独测量。
 
-1. Movement participates in gesture binding. The default supports immediate drag, hold to move and editor-only positioning. Explicit bindings take precedence. Tests cover conflicting actions, interrupted holds and incremental panel movement.
-2. Settings use distinct spacing for groups and individual rows.
-3. Shared mobile styles cover surfaces, text, spacing, switch geometry, selection feedback and transitions.
-4. Devices, local device and settings use the shared hierarchy. Search filters visible entries by name and keywords and offers shortcuts to gesture settings, component defaults and presets.
-5. Component editing clarifies action selection, movement conflicts and preset management.
-6. Remote sheets, floating surfaces, menus, messages and keyboard previews use shared controls. The monitor avoids the exit control while panning.
-7. Stack selection highlights the incoming card at the threshold. Joysticks maintain speed outside the rim and suppress taps after dragging. The Lua editor includes examples and checks enabled events before saving.
-8. Device testing exposed duplicate full-size pointer delivery. After removing the extra dispatch, a two-pointer UIAutomator gesture produced two presses and visibly zoomed the desktop in and out.
-
-## Validation
-
-The full Flutter suite with the native Lua host enabled passed 367 tests with 3 conditional skips. The ARM64 release build used SDK 36 and NDK 28.2.13676358. The upgrade was tested on a physical device. Checks across development builds included a saved Windows LAN session, portrait arrangement, edit/undo/cancel, landscape rotation, keyboard show/hide, preset round-trip and injected multi-touch. Automated tests cover additional joystick, stack and Lua interactions.
-
-The final on-device pass verified that returning from a search result kept the keyboard dismissed. In a Windows LAN session, the monitor moved clear of the pan exit and returned after panning. Pinch zoom in both directions, landscape keyboard show/hide, return to portrait and double-back exit were repeated on this build.
-
-In the zoomed session, eight 1.25-second local pans yielded 1,005 within-swipe SurfaceFlinger presentation intervals. The median was 8.31 ms, P95 was 8.42 ms and the maximum was 41.57 ms. Each sample used the layer's limited frame history. Remote video rate, application scrolling and WAN latency require separate measurements.
+[英文记录与历史提交](control-components-roadmap.en.md) · [当前版本记录](../CHANGELOG.md)

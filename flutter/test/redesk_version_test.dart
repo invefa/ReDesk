@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/mobile/pages/redesk_about.dart';
@@ -6,6 +7,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 void main() {
+  test('language preference overrides system locale and selects release notes', () {
+    addTearDown(() => setRdLanguage('zh-cn','zh_CN'));
+    setRdLanguage('en','zh_CN');
+    expect(rdText('软件更新'), 'Software update');
+    expect(rdText('my layout'), 'my layout');
+    expect(updateNotes({'body':'中文<!-- en -->English'},english:rdEnglish),'English');
+    setRdLanguage('zh-cn','en_US');
+    expect(rdText('软件更新'), '软件更新');
+    expect(updateNotes({'body':'中文<!-- en -->English'},english:rdEnglish),'中文');
+  });
+  test('update requires a matching package and SHA-256 from the release', () {
+    final version = Version.parse('1.9.0');
+    final file = 'ReDesk-1.9.0-x86_64.apk';
+    final asset = <String, dynamic>{'name': file, 'size': 512};
+    final release = {
+      'assets': [asset]
+    };
+    expect(updateRequest(release, version, Abi.androidX64), isNull);
+    asset['digest'] = 'sha256:abc';
+    expect(updateRequest(release, version, Abi.androidX64), isNull);
+    asset['digest'] = 'sha256:' + 'f' * 64;
+    expect(updateRequest(release, version, Abi.androidArm64), isNull);
+    expect(updateRequest(release, version, Abi.androidX64),
+        {'file': file, 'version': '1.9.0', 'size': 512, 'hash': 'f' * 64});
+  });
+  testWidgets('resume a completed download and request system confirmation',
+      (tester) async {
+    final calls = <String>[];
+    const channel = MethodChannel('redesk/update');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return {
+        'state': const {
+          'status': 'verify',
+          'verify': 'ready',
+          'install': 'permission'
+        }[call.method],
+        'version': '1.9.0'
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () => checkReDesk(context),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(calls, ['status', 'verify']);
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(calls.last, 'install');
+    expect(find.textContaining('授权后'), findsOneWidget);
+  });
+
   test('public releases supersede development builds in channel order', () {
     final versions = [
       '1.8.0-beta.4',

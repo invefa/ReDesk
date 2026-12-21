@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../ui/menu.dart';
 import '../widgets/rd_ui.dart';
 import 'dart:async';
@@ -42,7 +43,7 @@ class _DropDownAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RdMenu.button(context,
-          tooltip: '本机连接选项',
+          tooltip: rdText('本机连接选项'),
           icon: const Icon(Icons.more_horiz_rounded), itemBuilder: (context) {
         final server = gFFI.serverModel;
         final mode = server.approveMode;
@@ -188,8 +189,8 @@ class _ServerPageState extends State<ServerPage> {
                                       const SizedBox(height: 5),
                                       Text(
                                           serverModel.isStart
-                                              ? '被控服务已启动 · 已授权 ${serverModel.clients.where((c) => c.authorized).length} 台'
-                                              : '被控服务已关闭',
+                                              ? rdEnglish ? 'Authorized connections: ${serverModel.clients.where((c) => c.authorized).length}' : '被控服务已启动 · 已授权 ${serverModel.clients.where((c) => c.authorized).length} 台'
+                                              : rdText(rdText('被控服务已关闭')),
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall)
@@ -992,11 +993,11 @@ class _AccessCodeState extends State<_AccessCode> {
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined)),
           IconButton(
-              tooltip: '刷新',
+              tooltip: rdText('刷新'),
               onPressed: () => bind.mainUpdateTemporaryPassword(),
               icon: const Icon(Icons.refresh)),
           IconButton(
-              tooltip: '复制',
+              tooltip: rdText('复制'),
               onPressed: widget.onCopy,
               icon: const Icon(Icons.copy_outlined))
         ]

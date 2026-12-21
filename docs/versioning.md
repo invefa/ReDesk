@@ -1,5 +1,7 @@
 # ReDesk Android 版本与发布
 
+[English](versioning.en.md)
+
 [使用手册](README.md) · [版本记录](../CHANGELOG.md) · [构建环境](ANDROID.md) · [公开发行包](https://github.com/invefa/ReDesk/releases)
 
 ## 识别版本
@@ -34,7 +36,7 @@
 
 ## 日常构建
 
-按[构建说明](ANDROID.md)准备好原生库、桥接、Flutter 依赖和签名后，在 Windows 仓库根目录使用 PowerShell 7.2 以上版本运行 [redesk.ps1](../redesk.ps1)。脚本读取 Android 本地配置或环境中的 SDK，构建 ARM64 APK。安装时需让 ADB 选中一台设备。
+按[构建说明](ANDROID.md)准备好原生库、桥接、Flutter 依赖和签名后，在 Windows 仓库根目录使用 PowerShell 7.2 以上版本运行 [redesk.ps1](../redesk.ps1)。脚本读取 Android 本地配置或环境中的 SDK，日常构建生成 ARM64 APK，公开发布同时生成 ARM64 和 x86_64 两个包。安装时需让 ADB 选中一台设备。
 
 ```powershell
 ./redesk.ps1 build -Plan
@@ -45,17 +47,17 @@
 
 按需选择一条命令。`-Plan` 仅显示计划。每次 `install` 都会重新构建并覆盖安装。展示版使用独立包名和本地样例。产物及同名 `.sha256` 文件保存在 `build/`。脚本检查签名有效性、包名、架构、版本名和 Android 安装编号。覆盖安装还要求签名与旧包一致。
 
-[pubspec.yaml](../flutter/pubspec.yaml) 的 `version` 记录公开版本和构建号，例如 `1.8.0-beta.4+25`。日常构建通过 Flutter 参数覆盖这两个值。脚本取版本文件和 `.work/version/last-build` 中的较大编号再加一，同一工作区内串行打包。安装失败后已生成的包仍保有该编号。当前 Flutter 3.24.5 的 ARM64 分包会在构建号上加 2000，构建 26 对应 Android `versionCode=2026`。
+[pubspec.yaml](../flutter/pubspec.yaml) 的 `version` 记录公开版本和构建号，例如 `1.8.0-beta.4+25`。日常构建通过 Flutter 参数覆盖这两个值。脚本取版本文件和 `.work/version/last-build` 中的较大编号再加一，同一工作区内串行打包。安装失败后已生成的包仍保有该编号。当前 Flutter 3.24.5 的 ARM64 分包会在构建号上加 2000，x86_64 分包加 4000。构建 30 对应 Android 安装编号 2030 与 4030。
 
 计数器仅在本地生效。换电脑、清理工作区或多人打包时，先核对上次分发的最高编号，用 `-BuildNumber` 指定更大的值。公开发布由同一处统一分配编号。稳定版后默认目标为下一个修订版，开发新功能时可指定 `-Target 1.9.0`。
 
 ## 准备公开版本
 
-以下以 Beta 4 之后发布 Beta 5 为例。每次选择一个阶段，`rc` 和 `stable` 使用相同流程。
+以下以从 1.8.0 发布 1.9.0 为例。每次选择一个阶段，`rc` 和 `stable` 使用相同流程。
 
 ```powershell
 git fetch origin --tags
-./redesk.ps1 release beta -Plan
+./redesk.ps1 release stable -Target 1.9.0 -Plan
 ```
 
 将计划输出的完整版本（含 `+构建号`）写入 `flutter/pubspec.yaml`。把[未发布内容](../CHANGELOG.md)整理成面向用户的说明，标明兼容性变化、安装要求和已知限制。核对安装示例、隐私说明和截图适用范围，提交版本改动。
@@ -63,9 +65,9 @@ git fetch origin --tags
 在干净工作区运行下列命令。`-FromTag` 指向上一次公开版本，脚本从该标签读取基线，并校验当前提交的版本文件。若中途又生成开发包，重新分配更大的编号并更新提交。
 
 ```powershell
-./redesk.ps1 release beta -FromTag v1.8.0-beta.4
+./redesk.ps1 release stable -FromTag v1.8.0
 ```
 
-核对 `build/release-1.8.0-beta.5.md` 中的提交清单和校验值，整理发布说明。按[开发与测试](development.md)运行测试，验证从上一公开包覆盖升级、配置保留、连接、输入和断线恢复。记录未验证的项目。
+核对 `build/release-1.9.0.md` 中的提交清单和校验值，整理发布说明。按[开发与测试](development.md)运行测试，验证从上一公开包覆盖升级、配置保留、连接、输入和断线恢复。记录未验证的项目。
 
-确认发布后，在打包的同一提交上创建 `v1.8.0-beta.5` 标签，上传已验收的 APK 和校验文件。Beta、RC 勾选 GitHub 的预发布选项，稳定版关闭该选项。检查下载、校验值和两个更新通道。脚本只准备本地产物，创建标签和发布由维护者单独执行。
+确认发布后，在打包的同一提交上创建 `v1.9.0` 标签，上传已验收的两份 APK、校验文件和 `build/release.json`。清单从本次 CHANGELOG 的短句和 APK 摘要生成，供稳定通道备用查询。Beta、RC 勾选 GitHub 的预发布选项，稳定版关闭该选项。检查下载、校验值和两个更新通道。脚本只准备本地产物，创建标签和发布由维护者单独执行。

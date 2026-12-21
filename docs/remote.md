@@ -1,5 +1,7 @@
 # 远控操作
 
+[English](remote.en.md)
+
 [手册](README.md) · [控制布局](controls.md) · [故障排查](troubleshooting.md)
 
 ## 移动指针与拖动文件

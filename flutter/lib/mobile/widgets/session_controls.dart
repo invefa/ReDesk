@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../../common/widgets/screen_gestures.dart';
 import '../../models/gesture_model.dart';
 import '../ui/lua_language.dart';
@@ -105,7 +106,7 @@ Future<String?> _chooseAction(BuildContext context,
                                           style: RdStyle.panelTitle)),
                                   TextButton(
                                       onPressed: () => Navigator.pop(context),
-                                      child: const Text('完成'))
+                                      child: Text(rdText('完成')))
                                 ]),
                               RdSearchField(
                                   hint: '搜索动作或按键',
@@ -149,7 +150,7 @@ Future<String?> _chooseAction(BuildContext context,
                                                   ? null
                                                   : () =>
                                                       pick('text:' + literal),
-                                              child: const Text('添加文本键')),
+                                              child: Text(rdText('添加文本键'))),
                                           Wrap(
                                               spacing: 4,
                                               runSpacing: 4,
@@ -191,7 +192,7 @@ Future<String?> _chooseAction(BuildContext context,
                                                       pick(moveControl),
                                                   icon: const Icon(
                                                       Icons.open_with),
-                                                  label: const Text('移动当前组件')),
+                                                  label: Text(rdText('移动当前组件'))),
                                             for (final k in [
                                               'Ctrl+C',
                                               'Ctrl+V',
@@ -333,10 +334,10 @@ Future<String?> _chooseAction(BuildContext context,
                                           RdSection(
                                               '',
                                               [
-                                                const ListTile(
-                                                    title: Text('组合键'),
+                                                ListTile(
+                                                    title: Text(rdText('组合键')),
                                                     subtitle:
-                                                        Text('可先选择修饰键，再点按目标键')),
+                                                        Text(rdText('可先选择修饰键，再点按目标键'))),
                                                 Wrap(spacing: 6, children: [
                                                   for (final key in [
                                                     'Ctrl',
@@ -383,7 +384,7 @@ Future<String?> _chooseAction(BuildContext context,
                                 const SizedBox(height: 4),
                                 Row(children: [
                                   RdMultiSelect(
-                                      label: const Text('连续添加',
+                                      label: Text(rdText('连续添加'),
                                           style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w400)),
@@ -415,15 +416,15 @@ Future<bool> _allowMovement(BuildContext context, String? conflict) async {
   return await showDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
-                  title: const Text('允许自由移动？'),
+                  title: Text(rdText('允许自由移动？')),
                   content: Text('自由移动可能干扰' + conflict + '。也可以在「调整位置」中移动组件。'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(dialog, false),
-                        child: const Text('取消')),
+                        child: Text(rdText('取消'))),
                     FilledButton(
                         onPressed: () => Navigator.pop(dialog, true),
-                        child: const Text('仍然开启'))
+                        child: Text(rdText('仍然开启')))
                   ])) ??
       false;
 }
@@ -535,17 +536,17 @@ Future<void> editControlKey(
                 (mode == 1 ? icon != null : label.trim().isNotEmpty);
             final header = Row(children: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-              const Expanded(
+                  onPressed: () => Navigator.pop(ctx), child: Text(rdText('取消'))),
+              Expanded(
                   child: Center(
-                      child: Text('编辑控制组件',
+                      child: Text(rdText('编辑控制组件'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: RdStyle.panelTitle))),
               recovery,
               FilledButton(
                   onPressed: valid ? () => Navigator.pop(ctx, true) : null,
-                  child: const Text('保存'))
+                  child: Text(rdText('保存')))
             ]);
             Widget binding(String event, String title) {
               final value = style[event];
@@ -581,17 +582,17 @@ Future<void> editControlKey(
                       final replace = await showDialog<bool>(
                           context: ctx,
                           builder: (dialog) => AlertDialog(
-                                  title: const Text('改为长按移动？'),
+                                  title: Text(rdText('改为长按移动？')),
                                   content:
-                                      const Text('这会清除已绑定的长按拖动、另一指拖动和松开动作。'),
+                                      Text(rdText('这会清除已绑定的长按拖动、另一指拖动和松开动作。')),
                                   actions: [
                                     TextButton(
                                         onPressed: () => Navigator.pop(dialog),
-                                        child: const Text('取消')),
+                                        child: Text(rdText('取消'))),
                                     TextButton(
                                         onPressed: () =>
                                             Navigator.pop(dialog, true),
-                                        child: const Text('更改'))
+                                        child: Text(rdText('更改')))
                                   ]));
                       if (replace != true) return;
                     }
@@ -635,7 +636,7 @@ Future<void> editControlKey(
                         ListTile(
                             leading: Icon(layoutIcons[command] ??
                                 Icons.touch_app_outlined),
-                            title: const Text('绑定动作'),
+                            title: Text(rdText('绑定动作')),
                             subtitle: Text(_controlLabel(next, command),
                                 overflow: TextOverflow.ellipsis),
                             trailing: const Icon(Icons.chevron_right),
@@ -673,7 +674,7 @@ Future<void> editControlKey(
                         if (!standaloneControl(command) &&
                             owner?.axis != 'stack')
                           ListTile(
-                              title: const Text('自定义行为'),
+                              title: Text(rdText('自定义行为')),
                               subtitle: Text(style['program'] == null
                                   ? '动作序列、条件和脚本'
                                   : '已接管普通手势 · 点击试用或修改'),
@@ -697,9 +698,9 @@ Future<void> editControlKey(
                           RdExpandable('gestures',
                               tilePadding:
                                   const EdgeInsets.symmetric(horizontal: 16),
-                              title: const Text('更多手势'),
+                              title: Text(rdText('更多手势')),
                               subtitle: movesOnHold(style)
-                                  ? const Text('长按移动当前组件')
+                                  ? Text(rdText('长按移动当前组件'))
                                   : null,
                               children: [
                                 for (final item in const {
@@ -729,7 +730,7 @@ Future<void> editControlKey(
                               ]),
                         if (command == 'touchArea') ...[
                           ListTile(
-                              title: const Text('操作方式'),
+                              title: Text(rdText('操作方式')),
                               trailing: RdSelect(
                                   value: style['touchMode'] ?? 'touchpad',
                                   options: const {
@@ -739,7 +740,7 @@ Future<void> editControlKey(
                                   onChanged: (v) =>
                                       refresh(() => style['touchMode'] = v))),
                           RdSwitchTile(
-                              title: const Text('轻触左键'),
+                              title: Text(rdText('轻触左键')),
                               value: style['touchTap'] != false,
                               onChanged: (v) =>
                                   refresh(() => style['touchTap'] = v)),
@@ -796,7 +797,7 @@ Future<void> editControlKey(
                           [
                             if (!getWheel()) ...[
                               ListTile(
-                                  title: const Text('显示方式'),
+                                  title: Text(rdText('显示方式')),
                                   trailing: RdSelect(
                                       value: mode.toString(),
                                       options: const {
@@ -941,7 +942,7 @@ Future<void> editControlKey(
                                     label = '';
                                     textRevision++;
                                   }),
-                              child: const Text('恢复默认'))),
+                              child: Text(rdText('恢复默认')))),
                       RdSection('交互', [
                         for (final e in {
                           if (const {'Up', 'Left', 'Right', 'Down'}

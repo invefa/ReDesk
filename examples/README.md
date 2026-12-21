@@ -1,5 +1,7 @@
 # 可直接试用的示例
 
+[English](README.en.md)
+
 [控制布局](../docs/controls.md) · [Lua参考](../docs/scripting.md) · [返回手册](../docs/README.md)
 
 ## 导入预设

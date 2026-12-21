@@ -1,5 +1,7 @@
 # 故障排查
 
+[English](troubleshooting.en.md)
+
 [手册](README.md) · [反馈问题](https://github.com/invefa/ReDesk/issues/new/choose) · [安全问题](../SECURITY.md)
 
 ## 找不到设备或无法连接

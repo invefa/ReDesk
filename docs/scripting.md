@@ -1,5 +1,7 @@
 # 控制组件的Lua脚本
 
+[English](scripting.en.md)
+
 [手册](README.md) · [控制组件](controls.md) · [示例文件](../examples/README.md)
 
 要让一个按键在单击时复制、双击时粘贴，可以直接配置动作序列。需要按触点位置绘图、在几次操作间记录状态或计算下一步动作时，可以切到Lua脚本。

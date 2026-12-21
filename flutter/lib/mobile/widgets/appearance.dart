@@ -1,3 +1,4 @@
+import '../ui/strings.dart';
 import '../../models/control_pad_settings.dart';
 import 'package:flutter/material.dart';
 import 'rd_ui.dart';
@@ -8,7 +9,7 @@ class AppearancePage extends StatelessWidget {
   final VoidCallback onTheme;
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('外观与动效'), actions: [
+      appBar: AppBar(title: Text(rdText('外观与动效')), actions: [
         RdRecovery('外观与动效', {
           '主题色': RdSettingValue.style(ControlPadSettings.instance, 'accent'),
           for (final e in const {
@@ -30,7 +31,7 @@ class AppearancePage extends StatelessWidget {
               Listenable.merge([rdEffects, ControlPadSettings.instance]),
           builder: (context, _) {
             Widget toggle(String key, String label) => RdSwitchTile(
-                title: Text(label),
+                title: Text(rdText(label)),
                 value: rdEffects.enabled(key),
                 onChanged: (v) => rdEffects.set(key, v));
             final pad = ControlPadSettings.instance;
@@ -40,7 +41,7 @@ class AppearancePage extends StatelessWidget {
                 ListTile(
                     leading: Icon(Icons.color_lens_outlined,
                         size: 21, color: Theme.of(context).colorScheme.primary),
-                    title: const Text('主题色'),
+                    title: Text(rdText('主题色')),
                     trailing: RdSelect(
                         value: (pad.appearance['accent'] ?? 0).toString(),
                         options: const {
@@ -56,7 +57,7 @@ class AppearancePage extends StatelessWidget {
               RdSection('界面动效', [
                 toggle('motion', '开启动效'),
                 ListTile(
-                    title: const Text('动效程度'),
+                    title: Text(rdText('动效程度')),
                     trailing: RdSelect(
                         value: rdEffects.level,
                         options: const {
@@ -69,7 +70,7 @@ class AppearancePage extends StatelessWidget {
               ]),
               RdSection('组件编辑', [
                 ListTile(
-                    title: const Text('预览位置'),
+                    title: Text(rdText('预览位置')),
                     trailing: RdSelect(
                         value:
                             rdEffects.option('previewPlacement') as String? ??

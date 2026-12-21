@@ -240,8 +240,8 @@ void main() {
           await tester.pumpAndSettle();
         }
         if (label == '堆叠') {
-          await tester.drag(
-              find.byIcon(Icons.copy).first, const Offset(-32, 0));
+          await tester.dragFrom(tester.getCenter(find.byType(RdPreviewFrame)),
+              const Offset(-32, 0));
           await tester.pumpAndSettle();
           expect(find.textContaining('选中 · '), findsOneWidget);
           await tester.ensureVisible(find.text('抽牌'));

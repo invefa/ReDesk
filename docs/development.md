@@ -1,5 +1,7 @@
 # 开发与测试
 
+[English](development.en.md)
+
 [Android构建](ANDROID.md) · [贡献指南](../CONTRIBUTING.md) · [控制组件开发记录](control-components-roadmap.md)
 
 ## 开发包与公开版本

@@ -71,16 +71,21 @@ try {
     $package = 'me.invefa.redesk'
     $prefix = 'ReDesk'
     if ($Showcase) { $package += '.showcase'; $prefix += '-Showcase' }
-    $code = 2000 + $BuildNumber
-    $file = "$prefix-$name-arm64.apk"
-    $output = Join-Path $PSScriptRoot "build/$file"
-    Write-Output "$previous -> $name+$BuildNumber | $package | versionCode=$code | $file"
+    $targets = @([pscustomobject]@{Abi='arm64-v8a'; Platform='android-arm64'; Suffix='arm64'; Offset=2000})
+    if ($release) {
+        $targets += [pscustomobject]@{Abi='x86_64'; Platform='android-x64'; Suffix='x86_64'; Offset=4000}
+    }
+    foreach ($targetAbi in $targets) {
+        $file = "$prefix-$name-$($targetAbi.Suffix).apk"
+        $targetAbi | Add-Member -NotePropertyName Output -NotePropertyValue (Join-Path $PSScriptRoot "build/$file")
+        Write-Output "$previous -> $name+$BuildNumber | $package | versionCode=$($targetAbi.Offset + $BuildNumber) | $file"
+        if (!$Plan -and (Test-Path $targetAbi.Output)) { throw "Already built: $file. Archive it before rebuilding." }
+    }
     if ($FromTag -and $name -cne $prepared) { throw "Expected $name, found $prepared." }
     if ($Plan) { return }
     if ($release -and !$FromTag) {
         throw "Prepare version: $name+$BuildNumber and CHANGELOG.md, commit, then run ./redesk.ps1 release $Stage -FromTag v$previous"
     }
-    if (Test-Path $output) { throw "Already built: $file. Archive it before rebuilding." }
     $commit = Invoke-Checked git @('rev-parse','--short=10','HEAD')
     $changes = Invoke-Checked git @('status','--porcelain','--untracked-files=normal','--','.',':(exclude)flutter/android/build')
     if ($changes) {
@@ -101,18 +106,29 @@ try {
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (!$tools) { throw 'Missing Android build-tools.' }
     $time = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
-    $options = @('build','apk','--release','--no-pub','--split-per-abi','--target-platform','android-arm64',
+    $options = @('build','apk','--release','--no-pub','--split-per-abi','--target-platform',($targets.Platform -join ','),
         "--build-name=$name", "--build-number=$BuildNumber", "--dart-define=REDESK_BUILD=$BuildNumber",
         "--dart-define=REDESK_COMMIT=$commit", "--dart-define=REDESK_TIME=$time")
     if ($Showcase) { $options += @('-t','lib/showcase.dart') }
     Push-Location flutter
     try { Invoke-Checked $flutter $options } finally { Pop-Location }
-    $apk = 'flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk'
-    Invoke-Checked "$tools/apksigner.bat" @('verify',$apk) | Out-Null
-    $info = Invoke-Checked "$tools/aapt.exe" @('dump','badging',$apk)
-    if (!$info[0].StartsWith("package: name='$package' versionCode='$code' versionName='$name'")) { throw $info[0] }
-    if (!(($info -match '^native-code:') -match 'arm64-v8a')) { throw 'ARM64 libraries missing.' }
-    if ($Showcase -and ($info -match 'android.permission.INTERNET')) { throw 'Showcase requires offline manifest.' }
+    foreach ($targetAbi in $targets) {
+        $abi = $targetAbi.Abi
+        $apk = "flutter/build/app/outputs/flutter-apk/app-$abi-release.apk"
+        $targetAbi | Add-Member -NotePropertyName Source -NotePropertyValue (Resolve-Path $apk).Path
+        $code = $targetAbi.Offset + $BuildNumber
+        Invoke-Checked "$tools/apksigner.bat" @('verify',$apk) | Out-Null
+        $info = Invoke-Checked "$tools/aapt.exe" @('dump','badging',$apk)
+        if (!$info[0].StartsWith("package: name='$package' versionCode='$code' versionName='$name'")) { throw $info[0] }
+        if (!(($info -match '^native-code:') -match $abi)) { throw "Missing ABI: $abi" }
+        if ($Showcase -and ($info -match 'android.permission.INTERNET')) { throw 'Showcase requires offline manifest.' }
+        $zip = [IO.Compression.ZipFile]::OpenRead($targetAbi.Source)
+        try {
+            foreach ($lib in 'librustdesk.so','libredesk_control.so','libc++_shared.so','libflutter.so','libapp.so') {
+                if (!$zip.GetEntry("lib/$abi/$lib")) { throw "Missing library: $abi/$lib" }
+            }
+        } finally { $zip.Dispose() }
+    }
     if ($release) {
         $head = Invoke-Checked git @('rev-parse','--short=10','HEAD')
         if ($head -ne $commit -or (Invoke-Checked git @('status','--porcelain','--','.',':(exclude)flutter/android/build'))) {
@@ -122,12 +138,31 @@ try {
     New-Item -ItemType Directory -Force build | Out-Null
     $BuildNumber | Set-Content "$counter.tmp"
     Move-Item -Force -LiteralPath "$counter.tmp" -Destination $counter
-    [IO.File]::Copy((Resolve-Path $apk).Path, $output)
-    $digest = (Get-FileHash -Algorithm SHA256 $output).Hash.ToLowerInvariant()
-    "$digest  $file" | Set-Content "$output.sha256"
-    Write-Output "$output | $commit | $time"
+    $sums = foreach ($targetAbi in $targets) {
+        $output = $targetAbi.Output
+        [IO.File]::Copy($targetAbi.Source, $output)
+        $digest = (Get-FileHash -Algorithm SHA256 $output).Hash.ToLowerInvariant()
+        $line = "$digest  $([IO.Path]::GetFileName($output))"
+        $line | Set-Content "$output.sha256"
+        $line
+    }
+    Write-Output "$commit | $time"
+    Write-Output $sums
     if ($release) {
-        @("# ReDesk $name", '', "Source: $commit", "Build: $BuildNumber", "SHA256: $digest", '', $history) |
+        $changelog = Get-Content -Raw CHANGELOG.md
+        $section = $changelog -split '(?m)^## ' | Where-Object { $_.StartsWith("[$name]") } | Select-Object -First 1
+        $notes = ($section -split '\r?\n' | Where-Object { $_.StartsWith('- ') }) -join [Environment]::NewLine
+        $english = Get-Content -Raw CHANGELOG.en.md
+        $englishSection = $english -split '(?m)^## ' | Where-Object { $_.StartsWith("[$name]") } | Select-Object -First 1
+        $translation = ($englishSection -split '\r?\n' | Where-Object { $_.StartsWith('- ') }) -join [Environment]::NewLine
+        if ($translation) { $notes = @($notes, '<!-- en -->', $translation) -join [Environment]::NewLine }
+        $assets = foreach ($targetAbi in $targets) {
+            $item = Get-Item $targetAbi.Output
+            @{ name = $item.Name; size = $item.Length; digest = 'sha256:' + (Get-FileHash $item.FullName).Hash.ToLowerInvariant() }
+        }
+        @{ tag_name = "v$name"; prerelease = ($Stage -ne 'stable'); body = $notes; assets = @($assets) } |
+            ConvertTo-Json -Depth 4 | Set-Content build/release.json -Encoding utf8NoBOM
+        @("# ReDesk $name", '', $notes, '', "Source: $commit", "Build: $BuildNumber", 'SHA-256', $sums, '', $history) |
             Set-Content "build/release-$name.md"
         Write-Output "Review build/release-$name.md and tag $commit as v$name after acceptance."
     }
