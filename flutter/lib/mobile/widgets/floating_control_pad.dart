@@ -3429,6 +3429,7 @@ class _ControlDeckState extends State<_ControlDeck>
 
   Widget card(int i, double depth,
       {bool content = false,
+      double faceOpacity = 1,
       double hoverAmount = 0,
       int? blendTo,
       double mix = 0,
@@ -3487,7 +3488,9 @@ class _ControlDeckState extends State<_ControlDeck>
                                 ? Border.all(color: Colors.white24)
                                 : null),
                     child: content
-                        ? Center(child: widget.face(key))
+                        ? Opacity(
+                            opacity: faceOpacity,
+                            child: Center(child: widget.face(key)))
                         : const SizedBox.expand()))));
   }
 
@@ -3560,6 +3563,9 @@ class _ControlDeckState extends State<_ControlDeck>
                   opacity: visibility,
                   child: card(id, depth,
                       content: true,
+                      // The back of the deck should never show a clipped glyph.
+                      faceOpacity:
+                          (1 - sink) * (1 - math.min(rest, 1.0) * (1 - spread)),
                       lift: spread,
                       emphasis: emphasis,
                       accent: accent))));
@@ -3572,8 +3578,10 @@ class _ControlDeckState extends State<_ControlDeck>
             0,
             Opacity(
                 opacity: expansion,
-                child: card(back, i.toDouble(),
-                    blendTo: (back + 1) % count, mix: phase)));
+                child: Transform.translate(
+                    offset: origin,
+                    child: card(back, i.toDouble(),
+                        blendTo: (back + 1) % count, mix: phase))));
       }
     }
     if (style['stackIndicator'] != false) {
