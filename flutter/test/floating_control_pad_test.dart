@@ -777,6 +777,14 @@ void main() {
     Finder icon(IconData data) =>
         find.descendant(of: preview, matching: find.byIcon(data));
     expect(icon(Icons.copy), findsOneWidget);
+    await tester.tap(find.byTooltip('播放预览'));
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(icon(Icons.paste), findsOneWidget);
+    await tester.dragFrom(
+        tester.getCenter(icon(Icons.paste)), const Offset(35, 0));
+    await tester.pumpAndSettle();
     final startPoint = tester.getCenter(icon(Icons.copy));
     final hold = await tester.startGesture(startPoint);
     await tester.pump(const Duration(milliseconds: 750));
@@ -804,12 +812,14 @@ void main() {
     expect(find.byKey(const ValueKey('browse-card-0')), findsOneWidget);
     await secondHold.up();
     await tester.pumpAndSettle();
-    await tester.drag(icon(Icons.paste), const Offset(40, 0));
+    await tester.dragFrom(
+        tester.getCenter(icon(Icons.paste)), const Offset(40, 0));
     await tester.pumpAndSettle();
-    await tester.drag(icon(Icons.copy), const Offset(-40, 0));
+    await tester.dragFrom(
+        tester.getCenter(icon(Icons.copy)), const Offset(-40, 0));
     await tester.pumpAndSettle();
     expect(icon(Icons.paste), findsOneWidget);
-    await tester.tap(icon(Icons.paste));
+    await tester.tapAt(tester.getCenter(icon(Icons.paste)));
     await tester.pumpAndSettle();
     expect(find.text('编辑控制组件'), findsOneWidget);
     await tap('图标');
@@ -858,6 +868,59 @@ void main() {
     expect(fixed.points.every((p) => p.dx > fixed.center.dx), isTrue);
   });
 
+  test(
+      'changing shape restores previous options across save and undo snapshots',
+      () {
+    final layout = ControlLayout()..addEditingStack();
+    final p = layout.panels.single;
+    p.rearrange('fan', nested: false);
+    expect(p.foldable, isTrue);
+    expect(p.visible, isFalse);
+    p.style['arc'] = 120;
+    p.foldable = false;
+    p.visible = true;
+    p.rearrange('ring', nested: false);
+    expect(p.foldable, isTrue);
+    expect(p.style['arc'], isNull);
+    final restored = layout.copy().panels.single
+      ..rearrange('fan', nested: false);
+    expect(restored.foldable, isFalse);
+    expect(restored.style['arc'], 120);
+    restored.rearrange('stack', nested: false);
+    expect(restored.foldable, isFalse);
+    expect(restored.visible, isTrue);
+  });
+
+  testWidgets('undo to an empty group keeps the preview and redo available',
+      (tester) async {
+    final pad = ControlPadSettings.instance;
+    final original = pad.layout;
+    addTearDown(() => pad.saveLayout(original, reset: true));
+    await pad.saveLayout(
+        ControlLayout(panels: [ControlPanel(1, 'empty', axis: 'grid')]),
+        reset: true);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => showSessionControls(ctx, null),
+                    child: const Text('open'))))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder.last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('open'));
+    await tap(find.text('empty'));
+    await tap(find.byTooltip('重命名'));
+    await tester.enterText(find.byType(EditableText), 'changed');
+    await tap(find.text('确定'));
+    await tap(find.byTooltip('撤销'));
+    expect(find.byType(RdPreviewFrame), findsOneWidget);
+    await tap(find.byTooltip('重做'));
+    expect(find.text('changed'), findsOneWidget);
+  });
+
   testWidgets('editing nested groups stages changes until the outer save',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -883,6 +946,8 @@ void main() {
 
     await tap(find.text('open'));
     await tap(find.text('root'));
+    final preview = find.byType(RdPreviewFrame);
+    expect(preview, findsOneWidget);
     for (final save in [false, true]) {
       await tap(find.text('nested'));
       await tap(find.byTooltip('重命名'));
@@ -891,6 +956,7 @@ void main() {
       await tap(find.byTooltip('撤销'));
       expect(find.text('nested'), findsNWidgets(2));
       expect(find.text('renamed'), findsNothing);
+      expect(preview, findsNWidgets(2));
       await tap(find.byTooltip('重做'));
       await tap(find.text('保存'));
       expect(find.text('renamed'), findsOneWidget);
@@ -1104,54 +1170,53 @@ void main() {
     expect(find.byIcon(Icons.copy), findsOneWidget);
   });
 
-  testWidgets('rolling cards retrace their path and commit multiple steps',
-      (tester) async {
-    final settings = ControlPadSettings();
-    final layout = ControlLayout()..addEditingStack();
-    layout.panels.single.portrait = const Offset(.5, .5);
-    layout.panels.single.landscape = const Offset(.5, .5);
-    await settings.saveLayout(layout);
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: Stack(
-                children: [FloatingControlPad.preview(settings: settings)]))));
-    await tester.pumpAndSettle();
-    final origin = tester.getCenter(find.byIcon(Icons.copy));
-    final drag = await tester.startGesture(origin);
-    final pitch = settings.buttonSize + 5.0;
-    Future<void> move(double steps) async {
-      await drag.moveTo(origin - Offset(pitch * steps, 0));
+  for (final effect in ['linear', 'shift']) {
+    testWidgets(
+        '$effect commits one full step while still held, supports reversal',
+        (tester) async {
+      final settings = ControlPadSettings();
+      final layout = ControlLayout()..addEditingStack();
+      layout.panels.single
+        ..style = {'stackEffect': effect}
+        ..landscape = const Offset(.5, .5);
+      await settings.saveLayout(layout);
+      await tester.pumpWidget(MaterialApp(
+          home: Stack(
+              children: [FloatingControlPad.preview(settings: settings)])));
+      await tester.pumpAndSettle();
+      final origin = tester.getCenter(find.byIcon(Icons.copy));
+      final drag = await tester.startGesture(origin);
+      await drag.moveBy(const Offset(-27, 0));
       await tester.pump();
-    }
-
-    await move(1);
-    await tester.pumpAndSettle();
-    final left = find.byIcon(Icons.copy);
-    final extended = tester.getCenter(left);
-    await move(1.35);
-    final tucked = tester.getCenter(left);
-    expect(tucked.dx, greaterThan(extended.dx + pitch * .15));
-    expect(tucked.dy, greaterThan(extended.dy));
-    final layer = find.byKey(const ValueKey('rolling-card-0'));
-    expect(
-        tester
-            .widget<Opacity>(find
-                .descendant(of: layer, matching: find.byType(Opacity))
-                .first)
-            .opacity,
-        1);
-    expect(find.byKey(const ValueKey('deck-selection')), findsOneWidget);
-    await move(1.7);
-    expect(tester.getCenter(left).dx, greaterThan(tucked.dx));
-    expect(find.byIcon(Icons.undo), findsOneWidget);
-    await move(1.35);
-    expect(tester.getCenter(left), tucked);
-    await move(2);
-    await drag.up();
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.cut), findsOneWidget);
-    expect(find.byIcon(Icons.paste), findsNothing);
-  });
+      await tester.pump(const Duration(milliseconds: 75));
+      if (effect == 'shift') {
+        expect(find.byKey(const ValueKey('drawn-card')), findsOneWidget);
+      } else {
+        expect(tester.getCenter(find.byIcon(Icons.copy)).dy,
+            closeTo(origin.dy, .1));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.byIcon(Icons.paste)), origin);
+      if (effect == 'shift') {
+        expect(find.byKey(const ValueKey('deck-back-1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('deck-back-2')), findsOneWidget);
+      }
+      if (effect == 'linear') {
+        expect(find.byIcon(Icons.copy), findsOneWidget);
+        expect(find.byIcon(Icons.cut), findsOneWidget);
+        expect(find.byIcon(Icons.undo), findsNothing);
+      }
+      await drag.moveTo(origin - const Offset(50, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.byIcon(Icons.cut)), origin);
+      await drag.moveTo(origin - const Offset(8, 0));
+      await tester.pumpAndSettle();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.paste), findsOneWidget);
+      expect(find.byIcon(Icons.copy), findsNothing);
+    });
+  }
 
   testWidgets('hold to move commits only on release and keeps short taps',
       (tester) async {
@@ -1238,13 +1303,13 @@ void main() {
     expect(ffi.input.keys, ['Ctrl+V']);
   });
 
-  testWidgets('shift spreads from the stack and retracts on cancellation',
+  testWidgets('linear spreads from the stack and retracts on cancellation',
       (tester) async {
     final settings = ControlPadSettings();
     final layout = ControlLayout()..addMouseGroup();
     layout.panels.single
       ..axis = 'stack'
-      ..style = {'stackEffect': 'shift'};
+      ..style = {'stackEffect': 'linear'};
     await settings.saveLayout(layout);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -1283,13 +1348,15 @@ void main() {
       FloatingControlPad(ffi: ffi, settings: settings)
     ]))));
     await tester.pumpAndSettle();
-    await tester.drag(
-        find.byKey(const ValueKey('mouse-left')), const Offset(-80, 0));
+    await tester.dragFrom(
+        tester.getCenter(find.byKey(const ValueKey('mouse-left'))),
+        const Offset(-80, 0));
     await tester.pumpAndSettle();
     expect(ffi.input.mouseEvents, isEmpty);
     expect(ffi.input.taps, isEmpty);
     expect(find.byKey(const ValueKey('mouse-middle')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('mouse-middle')));
+    await tester
+        .tapAt(tester.getCenter(find.byKey(const ValueKey('mouse-middle'))));
     await tester.pumpAndSettle();
     expect(ffi.input.taps, [MouseButtons.wheel]);
   });
@@ -1748,6 +1815,12 @@ void main() {
 
     await tap('open');
     await tap('预设库');
+    await tap('极简');
+    expect(find.text('按住对比'), findsOneWidget);
+    await tester.tap(find.byTooltip('切换预览方向'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CloseButton).last);
+    await tester.pumpAndSettle();
     await tap('清空布局');
     await tap('确认');
     expect(pad.layout.keys, isEmpty);

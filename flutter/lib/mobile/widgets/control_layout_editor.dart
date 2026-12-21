@@ -25,6 +25,87 @@ Future<void> restoreControlLayout(
     await pad.saveLayout(ControlLayout.standard(), reset: true);
 }
 
+Future<bool> previewLayoutPreset(BuildContext context,
+    ControlPadSettings source, String name, ControlLayout layout,
+    {bool readOnly = false}) async {
+  final model = _groupDraft(source)..layout = layout.copy();
+  final current = _groupDraft(source);
+  var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+  var compare = false;
+  final result = await rdSheet<bool>(
+      context: context,
+      kind: RdSheetKind.editor,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+            final screen = MediaQuery.sizeOf(ctx);
+            final size = wide
+                ? Size(screen.longestSide, screen.shortestSide)
+                : Size(screen.shortestSide, screen.longestSide);
+            return SafeArea(
+                top: false,
+                child: Column(children: [
+                  Row(children: [
+                    CloseButton(onPressed: () => Navigator.pop(ctx)),
+                    Expanded(
+                        child: Text(compare ? '当前布局' : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RdStyle.panelTitle)),
+                    IconButton(
+                        tooltip: '切换预览方向',
+                        onPressed: () => update(() => wide = !wide),
+                        icon: const Icon(Icons.screen_rotation_outlined))
+                  ]),
+                  Expanded(
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: SizedBox.fromSize(
+                                  size: size,
+                                  child: MediaQuery(
+                                      data: MediaQuery.of(ctx).copyWith(
+                                          size: size,
+                                          padding: EdgeInsets.zero,
+                                          viewInsets: EdgeInsets.zero),
+                                      child: RdPreviewFrame(
+                                          child: Stack(children: [
+                                        FloatingControlPad.preview(
+                                            key: ValueKey((compare, wide)),
+                                            settings: compare ? current : model,
+                                            trace: (_) {})
+                                      ]))))))),
+                  Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Listener(
+                                onPointerDown: (_) =>
+                                    update(() => compare = true),
+                                onPointerUp: (_) =>
+                                    update(() => compare = false),
+                                onPointerCancel: (_) =>
+                                    update(() => compare = false),
+                                child: const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: Text('按住对比'))),
+                            if (readOnly)
+                              TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('完成'))
+                            else
+                              FilledButton(
+                                  onPressed: compare
+                                      ? null
+                                      : () => Navigator.pop(ctx, true),
+                                  child: const Text('应用布局'))
+                          ]))
+                ]));
+          }));
+  return result == true;
+}
+
 Widget _libraryItem(BuildContext context, ControlPadSettings pad, String name,
     {required bool component}) {
   final snapshot =
@@ -36,7 +117,7 @@ Widget _libraryItem(BuildContext context, ControlPadSettings pad, String name,
       if (context.mounted)
         ScaffoldMessenger.maybeOf(context)
             ?.showSnackBar(const SnackBar(content: Text('已添加到当前布局')));
-    } else if (await _confirmLayout(context, '应用「$name」？', '当前控制组件将被替换。')) {
+    } else if (await previewLayoutPreset(context, pad, name, snapshot)) {
       await pad.applyPreset(name);
     }
   }
@@ -381,6 +462,11 @@ Future<void> _layoutEditor(
                                               draft.layout.panels.add(
                                                   ControlPanel(id, item.$2,
                                                       axis: item.$1,
+                                                      visible: {
+                                                        'stack',
+                                                        'cross',
+                                                        'segments'
+                                                      }.contains(item.$1),
                                                       style: item.$1 == 'stack'
                                                           ? {
                                                               'stackEffect':
@@ -389,6 +475,7 @@ Future<void> _layoutEditor(
                                                           : {},
                                                       foldable: !{
                                                         'stack',
+                                                        'cross',
                                                         'segments'
                                                       }.contains(item.$1),
                                                       keys: []));
@@ -574,22 +661,36 @@ Future<void> _layoutEditor(
                                     settings: model, trace: trace)
                               ])
                           : null,
-                      child: Stack(children: [
-                        FloatingControlPad.preview(
-                            settings: model,
-                            onEdit: (id) {
-                              final child = layout.childOf(layout.key(id));
-                              if (child != null) {
-                                _editGroup(ctx, pad, ffi, child.id);
-                              } else {
-                                editControlKey(ctx, pad, id);
-                              }
-                            })
-                      ]));
+                      child: group.keys.isEmpty
+                          ? Center(
+                              child: TextButton.icon(
+                                  onPressed: add,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('添加成员')))
+                          : Stack(children: [
+                              Builder(
+                                  builder: (previewContext) =>
+                                      FloatingControlPad.preview(
+                                          key: previewContext
+                                              .findAncestorStateOfType<
+                                                  _ControlPreviewState>()
+                                              ?.player,
+                                          settings: model,
+                                          onEdit: (id) {
+                                            final child =
+                                                layout.childOf(layout.key(id));
+                                            if (child != null) {
+                                              _editGroup(
+                                                  ctx, pad, ffi, child.id);
+                                            } else {
+                                              editControlKey(ctx, pad, id);
+                                            }
+                                          }))
+                            ]));
                 }
 
                 return SizedBox(
-                    height: MediaQuery.sizeOf(ctx).height * .86,
+                    height: double.infinity,
                     child: Column(children: [
                       Padding(
                           padding: const EdgeInsets.symmetric(
@@ -975,18 +1076,12 @@ Future<void> _layoutEditor(
                               ],
                               if (tab == 1 && panel != null) ...[
                                 RdSection('排列', [
-                                  _ArrangementPicker(
+                                  RdArrangementPicker(
                                       panel.axis,
                                       (v) => change((p) {
-                                            if (p.axis == v) return;
-                                            p.axis = v;
-                                            if (v == 'stack') {
-                                              p.style.putIfAbsent(
-                                                  'stackEffect', () => 'shift');
-                                            }
-                                            if (movementConflict(v, p.style) !=
-                                                null) p.style.remove('movable');
-                                            p.style.remove('barMask');
+                                            p.rearrange(v,
+                                                nested: layout.childParents
+                                                    .containsKey(p.id));
                                           })),
                                   AnimatedSize(
                                       duration: rdEffects.time(200),
@@ -1197,14 +1292,44 @@ Future<void> _layoutEditor(
                                                     (v) => property(
                                                         'stackZoom', v),
                                                     unit: '%'),
+                                                if (style['stackEffect'] ==
+                                                    'linear')
+                                                  choice(
+                                                      '平移展开方式',
+                                                      style['spread'] ?? 'auto',
+                                                      const {
+                                                        'auto': '全部展开后收敛',
+                                                        'three': '直接展开三个',
+                                                        'all': '保持全部展开'
+                                                      },
+                                                      (v) => property(
+                                                          'spread', v)),
                                                 slider(
-                                                    '档位吸附',
-                                                    0,
-                                                    60,
-                                                    style['stackSnap'] ?? 20,
+                                                    '切换距离',
+                                                    6,
+                                                    40,
+                                                    style['stepStart'] ?? 12,
                                                     (v) => property(
-                                                        'stackSnap', v),
-                                                    unit: '%'),
+                                                        'stepStart', v)),
+                                                slider(
+                                                    '连续切换距离',
+                                                    20,
+                                                    96,
+                                                    style['stepDistance'] ?? 32,
+                                                    (v) => property(
+                                                        'stepDistance', v)),
+                                                slider(
+                                                    '切换时长',
+                                                    80,
+                                                    500,
+                                                    style['stepMs'] ??
+                                                        (style['stackEffect'] ==
+                                                                'linear'
+                                                            ? 150
+                                                            : 245),
+                                                    (v) =>
+                                                        property('stepMs', v),
+                                                    unit: ' ms'),
                                                 RdSwitchTile(
                                                     title: const Text('中心指示条'),
                                                     value: style[
@@ -1516,10 +1641,11 @@ Future<void> _layoutEditor(
                                                     preset.create(),
                                                     component: false))),
                                         onTap: () async {
-                                          if (await _confirmLayout(
+                                          if (await previewLayoutPreset(
                                               ctx,
-                                              '应用「' + preset.title + '」？',
-                                              '当前控制组件将被替换。'))
+                                              pad,
+                                              preset.title,
+                                              preset.create()))
                                             await pad.saveLayout(
                                                 preset.create(),
                                                 reset: true);
@@ -1648,7 +1774,7 @@ Future<void> _layoutEditor(
                                               }.contains(k))))
                                 ])
                             ]);
-                        return panel != null && keys.isNotEmpty
+                        return panel != null
                             ? previewGroup(panel, fields)
                             : fields;
                       }))
@@ -1662,7 +1788,7 @@ Future<void> _layoutOptions(
     BuildContext context, ControlPadSettings pad, bool feedback) async {
   var edit = !pad.locked;
   await rdSheet<void>(
-      kind: feedback ? RdSheetKind.quick : RdSheetKind.settings,
+      kind: RdSheetKind.settings,
       context: context,
       builder: (ctx) => StatefulBuilder(
           builder: (ctx, refresh) => ListenableBuilder(
@@ -1861,6 +1987,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
     {required bool edit, bool landing = false}) async {
   final prefix = landing ? "landing" : "outline";
   await rdSheet<void>(
+      kind: RdSheetKind.settings,
       context: context,
       builder: (ctx) => ListenableBuilder(
           listenable: pad,
@@ -2099,6 +2226,7 @@ Future<void> showBatchControls(
   }
 
   final accepted = await rdSheet<bool>(
+      kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
             final first = ids.isEmpty ? <String, dynamic>{} : style(ids.first);
@@ -2494,6 +2622,7 @@ Future<void> showAutoArrange(
   }
 
   final ok = await rdSheet<bool>(
+      kind: RdSheetKind.editor,
       context: context,
       builder: (ctx) => StatefulBuilder(
           builder: (ctx, refresh) => SafeArea(
@@ -2597,6 +2726,7 @@ class _ControlPreview extends StatefulWidget {
 }
 
 class _ControlPreviewState extends State<_ControlPreview> {
+  final player = GlobalKey<FloatingControlPadState>();
   bool collapsed = rdEffects.option('previewPlacement') == 'collapsed';
   bool testing = false;
   String trace = '';
@@ -2680,7 +2810,9 @@ class _ControlPreviewState extends State<_ControlPreview> {
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragUpdate:
                       typing ? null : (d) => resizeHeight(d.delta.dy),
-                  onTap: () => setState(() => collapsed = !collapsed),
+                  onTap: compact
+                      ? null
+                      : () => setState(() => collapsed = !collapsed),
                   child: SizedBox(
                       height: 34,
                       child: Row(children: [
@@ -2693,6 +2825,17 @@ class _ControlPreviewState extends State<_ControlPreview> {
                                 overflow: TextOverflow.ellipsis,
                                 style:
                                     Theme.of(context).textTheme.labelMedium)),
+                        if (!compact &&
+                            !active &&
+                            !collapsed &&
+                            widget.caption == null &&
+                            widget.child is! Center)
+                          IconButton(
+                              tooltip: '播放预览',
+                              icon: const Icon(Icons.play_arrow_rounded,
+                                  size: 20),
+                              onPressed: () =>
+                                  player.currentState?.playPreview()),
                         if (trial != null)
                           TextButton(
                               onPressed: () => setState(() {
@@ -2719,10 +2862,12 @@ class _ControlPreviewState extends State<_ControlPreview> {
                                           child:
                                               SizedBox.expand(child: content))
                                     ]))))),
-                        Icon(collapsed ? Icons.expand_more : Icons.expand_less,
-                            size: 18)
+                        if (!compact)
+                          Icon(
+                              collapsed ? Icons.expand_more : Icons.expand_less,
+                              size: 18)
                       ]))),
-              if (!collapsed) ...[
+              if (!collapsed && !compact) ...[
                 RdPreviewFrame(
                     child: SizedBox(
                         width: double.infinity,
@@ -2744,7 +2889,7 @@ class _ControlPreviewState extends State<_ControlPreview> {
               ]
             ]));
         final horizontal = side && !collapsed && !compact;
-        final panel = compact
+        final panel = box.maxHeight < 85
             ? const SizedBox.shrink()
             : SizedBox(width: horizontal ? width : null, child: preview);
         final right = placement == 'right';
@@ -2822,87 +2967,6 @@ class _ShapeFields extends StatelessWidget {
         slider('trackSpeed', '最大速度', 1, 40, 25, ' 次/秒'),
         slider('trackDeadZone', '中央死区', 0, 15, 3, ' dp')
       ]
-    ]);
-  }
-}
-
-class _ArrangementPicker extends StatelessWidget {
-  const _ArrangementPicker(this.axis, this.select);
-  final String axis;
-  final ValueChanged<String> select;
-  static const directions = ['auto', 'horizontal', 'vertical'];
-  static const kinds = {
-    'auto': ('条状', Icons.view_week_outlined),
-    'grid': ('网格', Icons.grid_view_rounded),
-    'cross': ('方向键', Icons.control_camera),
-    'segments': ('分段', Icons.view_column_rounded),
-    'ring': ('环形', Icons.blur_circular),
-    'fan': ('扇形', Icons.radar_rounded),
-    'stack': ('堆叠', Icons.layers_outlined)
-  };
-  @override
-  Widget build(BuildContext context) {
-    final bar = directions.contains(axis);
-    final kind = bar ? 'auto' : axis;
-    final current = kinds[kind]!;
-    return Column(children: [
-      ListTile(
-          title: const Text('排列形态'),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(current.$2, size: 18),
-            const SizedBox(width: 6),
-            Text(current.$1),
-            const Icon(Icons.expand_more, size: 18)
-          ]),
-          onTap: () async {
-            final value = await rdSheet<String>(
-                context: context,
-                builder: (ctx) => SafeArea(
-                    child: SingleChildScrollView(
-                        child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(children: [
-                              const Text('排列形态', style: RdStyle.panelTitle),
-                              const SizedBox(height: 12),
-                              LayoutBuilder(
-                                  builder: (_, box) => Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            for (final entry in kinds.entries)
-                                              SizedBox(
-                                                  width: (box.maxWidth - 24) /
-                                                      (box.maxWidth > 470
-                                                          ? 4
-                                                          : 3),
-                                                  child: RdMultiSelect(
-                                                      selected:
-                                                          entry.key == kind,
-                                                      onSelected: (_) =>
-                                                          Navigator.pop(
-                                                              ctx, entry.key),
-                                                      label: Column(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            Icon(entry.value.$2,
-                                                                size: 23),
-                                                            const SizedBox(
-                                                                height: 6),
-                                                            Text(entry.value.$1)
-                                                          ])))
-                                          ]))
-                            ])))));
-            if (context.mounted && value != null && value != kind)
-              select(value);
-          }),
-      if (bar)
-        Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: RdSegments(
-                options: const ['自动', '横向', '纵向'],
-                index: directions.indexOf(axis),
-                select: (i) => select(directions[i])))
     ]);
   }
 }

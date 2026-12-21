@@ -1356,6 +1356,7 @@ void showAbout(OverlayDialogManager dialogManager) {
       content: Wrap(direction: Axis.vertical, spacing: 12, children: [
         Text('Version: $version'),
         InkWell(
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
             onTap: () async {
               const url = 'https://rustdesk.com/';
               await launchUrl(Uri.parse(url));

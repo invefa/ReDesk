@@ -9,6 +9,30 @@ class LuaEntry {
 }
 
 final luaReference = [
+  const LuaEntry('变量', 'Event', '手势常量，兼容事件名称。',
+      'if event == Event.Tap then action(1) end'),
+  const LuaEntry('变量', 'Curve', '过渡曲线常量。', 'animate(160, Curve.EaseOut)'),
+  const LuaEntry('变量', 'Action', '按已绑定的动作名称执行。', 'action(Action.Copy)'),
+  const LuaEntry('参数', 'param.number(name, value, min, max)', '数字滑动条。',
+      'local speed = param.number("速度", 12, 1, 40)'),
+  const LuaEntry('参数', 'param.boolean(name, value)', '开关。',
+      'local reverse = param.boolean("反向", false)'),
+  const LuaEntry('参数', 'param.color(name, value)', 'ARGB 颜色。',
+      'local ink = param.color("颜色", 0xff65daab)'),
+  const LuaEntry('变量', 'dx', '本次移动的水平距离，单位 dp。', 'dx'),
+  const LuaEntry('变量', 'dy', '本次移动的垂直距离，单位 dp。', 'dy'),
+  const LuaEntry('变量', 'elapsed', '按下后经过的毫秒数。', 'elapsed'),
+  const LuaEntry('变量', 'width', '组件宽度，单位 dp。', 'width'),
+  const LuaEntry('变量', 'height', '组件高度，单位 dp。', 'height'),
+  const LuaEntry('动作', 'memory(name, value)', '按名称读写最多 16 个组件数值。省略第二个参数时读取。',
+      'memory("count", memory("count") + 1)'),
+  const LuaEntry('动作', 'after(ms)', '按住期间预约一次定时事件，需启用定时触发。', 'after(100)'),
+  const LuaEntry('绘制', 'line(x1, y1, x2, y2, stroke, color)', '按比例绘制线段。',
+      'line(0.1, 0.5, 0.9, 0.5, 0.04, 0xff65daab)'),
+  const LuaEntry('绘制', 'arc(x, y, radius, progress, stroke, color)',
+      '从顶部顺时针绘制进度弧。', 'arc(0.5, 0.5, 0.4, 0.75, 0.04, 0xff65daab)'),
+  const LuaEntry('文字', 'label(x, y, size, color, text)', '绘制文字，最多 96 字节。',
+      'label(0.1, 0.2, 12, 0xffffffff, "A")'),
   const LuaEntry('变量', 'event', '当前手势的名称。', 'event'),
   const LuaEntry('变量', 'x', '触点横坐标，从左到右为 0 到 1。', 'x'),
   const LuaEntry('变量', 'y', '触点纵坐标，从上到下为 0 到 1。', 'y'),
@@ -107,6 +131,10 @@ const luaMath = [
   'ult'
 ];
 const luaParameterHints = {
+  'line': ['起点 x', '起点 y', '终点 x', '终点 y', '线宽比例', '颜色'],
+  'arc': ['圆心 x', '圆心 y', '半径', '进度', '线宽比例', '颜色'],
+  'label': ['起点 x', '起点 y', '字号', '颜色', '文本'],
+  'after': ['延迟 · 16～60000 ms'],
   'action': ['动作编号，从 1 开始'],
   'remember': ['新的状态值'],
   'circle': ['圆心 x · 0～1', '圆心 y · 0～1', '半径 · 0～1', '颜色 · ARGB'],
@@ -348,13 +376,19 @@ class LuaDocument extends TextEditingController {
     }
   }
 
+  String? _tokenSource;
+  List<RegExpMatch> _tokens = [];
   @override
   TextSpan buildTextSpan(
       {required BuildContext context,
       TextStyle? style,
       required bool withComposing}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final tokens = _token.allMatches(text).toList();
+    if (_tokenSource != text) {
+      _tokenSource = text;
+      _tokens = _token.allMatches(text).toList();
+    }
+    final tokens = _tokens;
     final stack = <int>[];
     final pair = <int>{};
     for (final m in tokens) {
@@ -408,7 +442,21 @@ class LuaDocument extends TextEditingController {
                   ? (dark ? 0xffd9b3ff : 0xff8138a2)
                   : _functions.contains(v) || v == 'math'
                       ? (dark ? 0xff92c5ff : 0xff145cb7)
-                      : const {'x', 'y', 'state', 'event'}.contains(v)
+                      : const {
+                          'x',
+                          'y',
+                          'dx',
+                          'dy',
+                          'elapsed',
+                          'width',
+                          'height',
+                          'Event',
+                          'Action',
+                          'Curve',
+                          'param',
+                          'state',
+                          'event'
+                        }.contains(v)
                           ? (dark ? 0xff7bd7dc : 0xff006c75)
                           : double.tryParse(v) != null ||
                                   v.toLowerCase().startsWith('0x')

@@ -5,6 +5,45 @@ import 'package:flutter_hbb/mobile/ui/code_editor.dart';
 import 'package:flutter_hbb/mobile/ui/lua_language.dart';
 
 void main() {
+  testWidgets('wrapped Lua line numbers stay aligned with the editable caret',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final doc = LuaDocument(
+        'local x = 12345678901234567890\n-- 示例代码混排\nend\nanimate(160, 1)');
+    addTearDown(doc.dispose);
+    for (final width in [320.0, 390.0, 445.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpWidget(MaterialApp(
+          theme: ThemeData(
+              textTheme: const TextTheme(
+                  bodyLarge: TextStyle(letterSpacing: 1.4),
+                  titleMedium: TextStyle(letterSpacing: 1.4))),
+          home: RdCodeEditor(
+              full: true,
+              document: doc,
+              events: const {'tap'},
+              actions: const [],
+              check: () => null,
+              preview: (_) => const SizedBox())));
+      await tester.pumpAndSettle();
+      final field = tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .renderEditable;
+      double top(int offset) =>
+          field.getLocalRectForCaret(TextPosition(offset: offset)).top;
+      final start = tester.getTopLeft(find.text('1').first).dy;
+      var offset = 0;
+      for (final line in doc.text.split('\n').asMap().entries) {
+        final y =
+            tester.getTopLeft(find.text((line.key + 1).toString()).first).dy;
+        expect(y - start, closeTo(top(offset) - top(0), 1.1),
+            reason: 'width $width, line ${line.key + 1}');
+        offset += line.value.length + 1;
+      }
+    }
+  });
+
   test('formatting preserves long strings and undoes in one step', () {
     const original =
         'if x then\nlocal s = [[a\n  b\nend]]\nelse\nprint(1)\nend';
@@ -122,6 +161,32 @@ void main() {
           check: () => null,
           preview: (_) => const Text('试用中'))
     ]))));
+    await tester.enterText(find.byType(TextField), 'if event == Event.');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('全部候选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Event.Tap').last);
+    await tester.pumpAndSettle();
+    expect(doc.text, 'if event == Event.Tap');
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(find.byType(TextField), 'if event == Event.T');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Event.Tap'));
+    await tester.pumpAndSettle();
+    expect(doc.text, 'if event == Event.Tap');
+    await tester.enterText(
+        find.byType(TextField), 'local enabled = param.boolean("开关", true)');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('脚本参数'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开关'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(doc.text, contains('false'));
+    doc.undo();
+    await tester.pumpAndSettle();
+    expect(doc.text, contains('true'));
     await tester.enterText(find.byType(TextField), 'act');
     await tester.pumpAndSettle();
     await tester.tap(find.text('action(n)'));

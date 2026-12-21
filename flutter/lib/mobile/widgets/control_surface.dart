@@ -27,7 +27,8 @@ class _ControlSurfaceState extends State<ControlSurface>
   ControlFrame frame = ControlFrame(0);
   int? pointer;
   int? secondaryPointer;
-  Timer? hold, tap;
+  Timer? hold, tap, scheduled;
+  final clock = Stopwatch();
   int generation = 0;
   bool moved = false, held = false;
   Offset origin = Offset.zero;
@@ -52,6 +53,7 @@ class _ControlSurfaceState extends State<ControlSurface>
     generation++;
     hold?.cancel();
     tap?.cancel();
+    scheduled?.cancel();
     pointer = null;
     secondaryPointer = null;
     moved = false;
@@ -79,7 +81,8 @@ class _ControlSurfaceState extends State<ControlSurface>
     super.dispose();
   }
 
-  Future<void> send(String event, Offset point) async {
+  Future<void> send(String event, Offset point,
+      [Offset delta = Offset.zero]) async {
     if (!handles(event)) return;
     final size = context.size!;
     final steps = widget.program['steps'] as List;
@@ -87,10 +90,25 @@ class _ControlSurfaceState extends State<ControlSurface>
       final next = ControlFrame.evaluate(
           widget.program, event, widget.variable?.value ?? frame.state,
           log: widget.trace,
+          memory: frame.memory,
+          dx: delta.dx,
+          dy: delta.dy,
+          elapsed: clock.elapsedMilliseconds.toDouble(),
+          width: size.width,
+          height: size.height,
           x: (point.dx / size.width).clamp(0.0, 1.0),
           y: (point.dy / size.height).clamp(0.0, 1.0));
       setState(() => frame = next);
       widget.variable?.value = next.state;
+      if (next.timerMs != null &&
+          handles('timer') &&
+          event != 'cancel' &&
+          event != 'release') {
+        scheduled?.cancel();
+        scheduled = Timer(Duration(milliseconds: next.timerMs!), () {
+          if (mounted && pointer != null) send('timer', point);
+        });
+      }
       if (widget.trace != null) {
         final actions =
             next.actions.map((i) => steps[i]['command']).join(' → ');
@@ -117,7 +135,8 @@ class _ControlSurfaceState extends State<ControlSurface>
   }
 
   bool handles(String event) => widget.program['lua'] != null
-      ? (widget.program['events'] as List?)?.contains(event) ?? true
+      ? (widget.program['events'] as List?)?.contains(event) ??
+          !const {'down', 'cancel', 'timer'}.contains(event)
       : (widget.program['steps'] as List).any((step) => step['event'] == event);
   @override
   Widget build(BuildContext context) {
@@ -135,6 +154,10 @@ class _ControlSurfaceState extends State<ControlSurface>
           generation++;
           pointer = e.pointer;
           origin = e.localPosition;
+          clock
+            ..reset()
+            ..start();
+          send('down', origin);
           moved = held = false;
           if (handles('hold') || handles('release'))
             hold = Timer(widget.delay, () {
@@ -145,7 +168,7 @@ class _ControlSurfaceState extends State<ControlSurface>
         onPointerMove: (e) {
           if (secondaryPointer == e.pointer) {
             if (held && handles('secondDrag')) {
-              send('secondDrag', e.localPosition);
+              send('secondDrag', e.localPosition, e.localDelta);
             }
             return;
           }
@@ -153,13 +176,15 @@ class _ControlSurfaceState extends State<ControlSurface>
           if (!moved && (e.localPosition - origin).distance < 6) return;
           moved = true;
           hold?.cancel();
-          if (handles('move')) send('move', e.localPosition);
+          if (handles('move')) send('move', e.localPosition, e.localDelta);
         },
         onPointerCancel: (e) {
           if (secondaryPointer == e.pointer) {
             secondaryPointer = null;
           } else if (pointer == e.pointer) {
-            cancel(point: e.localPosition);
+            final explicit = handles('cancel');
+            cancel(point: e.localPosition, releaseHeld: !explicit);
+            if (explicit) send('cancel', e.localPosition);
           }
         },
         onPointerUp: (e) {
@@ -171,6 +196,7 @@ class _ControlSurfaceState extends State<ControlSurface>
           pointer = null;
           secondaryPointer = null;
           hold?.cancel();
+          scheduled?.cancel();
           final point = e.localPosition;
           if (moved || held) {
             generation++;
@@ -222,6 +248,40 @@ class _ScriptPaint extends CustomPainter {
     for (final shape in frame.shapes) {
       double value(int i) => shape[i].clamp(0.0, 1.0);
       final point = Offset(value(1) * size.width, value(2) * size.height);
+      final side = size.shortestSide;
+      if (shape.first == 9) {
+        final text = TextPainter(
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            text: TextSpan(
+                text: frame.labels[shape],
+                style: TextStyle(
+                    fontSize: shape[3].clamp(6.0, 64.0),
+                    color: Color(shape[4].clamp(0, 0xffffffff).toInt()))))
+          ..layout(maxWidth: size.width);
+        text.paint(canvas, point);
+        text.dispose();
+        continue;
+      }
+      if (shape.first == 6 || shape.first == 7) {
+        final stroke = Paint()
+          ..color = Color(shape[6].clamp(0, 0xffffffff).toInt())
+          ..strokeWidth = (value(5) * side).clamp(1.0, 64.0)
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+        if (shape.first == 6) {
+          canvas.drawLine(point,
+              Offset(value(3) * size.width, value(4) * size.height), stroke);
+        } else {
+          canvas.drawArc(
+              Rect.fromCircle(center: point, radius: value(3) * side),
+              -1.5707963,
+              value(4) * 6.2831853,
+              false,
+              stroke);
+        }
+        continue;
+      }
       final circle = shape.first == 2;
       final paint = Paint()
         ..color = Color(shape[circle ? 4 : 6].clamp(0, 0xffffffff).toInt());

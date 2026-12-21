@@ -48,7 +48,7 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
         _controlLabel(pad.layout, command);
   }
 
-  Future<void> choose(String name) async {
+  Future<void> choose(BuildContext anchor, String name) async {
     final options = {
       'default': '跟随默认设置',
       if (['hold', 'tapHold', 'tapDrag', 'holdDrag'].contains(name)) ...{
@@ -59,16 +59,8 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
       if (name != 'secondDrag') ...{'action': '选择动作', 'program': '动作序列与 Lua'},
       'off': '无操作'
     };
-    final choice = await rdSheet<String>(
-        context: context,
-        builder: (ctx) => SafeArea(
-                child: ListView(shrinkWrap: true, children: [
-              for (final entry in options.entries)
-                ListTile(
-                    dense: true,
-                    title: Text(entry.value),
-                    onTap: () => Navigator.pop(ctx, entry.key))
-            ])));
+    final choice = await rdAnchoredChoice(anchor, options,
+        selected: data[name] is Map ? 'program' : data[name] ?? 'default');
     if (!mounted || choice == null) return;
     if (choice == 'action') {
       final action =
@@ -152,11 +144,12 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                       child: Text(feedback, style: RdStyle.caption)))),
           RdSection('动作', [
             for (final entry in screenLabels.entries)
-              ListTile(
-                  title: Text(entry.value),
-                  subtitle: Text(label(entry.key)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => choose(entry.key))
+              Builder(
+                  builder: (anchor) => ListTile(
+                      title: Text(entry.value),
+                      subtitle: Text(label(entry.key)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => choose(anchor, entry.key)))
           ]),
           RdSection(
               '识别设置',
@@ -173,7 +166,14 @@ class _ScreenBindingsState extends State<ScreenBindingsPage> {
                         onChanged: (v) => save('strategy', v))),
                 slider(
                     'holdMs', '长按时长', pad.holdDelay.inMilliseconds, 150, 1200),
-                slider('interval', '连击间隔', 250, 100, 500),
+                slider(
+                    'interval',
+                    '连击间隔',
+                    data['double'] != null && data['double'] != 'repeat'
+                        ? 250
+                        : 150,
+                    100,
+                    500),
                 slider('slop', '移动容差', 10, 2, 18)
               ],
               inset: 14)

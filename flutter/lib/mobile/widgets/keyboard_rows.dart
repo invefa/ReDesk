@@ -508,7 +508,7 @@ Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
                     ]));
             return SafeArea(
                 child: SizedBox(
-                    height: MediaQuery.sizeOf(ctx).height * .78,
+                    height: double.infinity,
                     child: Column(children: [
                       RdSegments(
                           options: const ['竖屏预览', '横屏预览'],
@@ -537,7 +537,8 @@ Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
                                           padding: const EdgeInsets.all(4),
                                           decoration: BoxDecoration(
                                               color: RdStyle.overlaySurface
-                                                  .withOpacity(profile['opacity']),
+                                                  .withOpacity(
+                                                      profile['opacity']),
                                               borderRadius: dock == 'float'
                                                   ? RdStyle.controlRadius
                                                   : BorderRadius.zero),

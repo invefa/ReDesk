@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'mobile/ui/code_editor.dart';
-import 'mobile/ui/lua_language.dart';
-import 'mobile/widgets/control_surface.dart';
+import 'mobile/widgets/component_gallery.dart' show LuaExample;
 import 'mobile/widgets/floating_control_pad.dart';
 import 'mobile/widgets/quality_float.dart';
 import 'mobile/widgets/rd_ui.dart';
 import 'mobile/widgets/session_controls.dart';
 import 'mobile/widgets/session_recovery.dart';
 import 'models/control_pad_settings.dart';
-import 'models/control_program.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -120,8 +117,8 @@ class _ShowcaseState extends State<Showcase> with MonitorOptions {
                     () => open(const RecoverySettings()))
               ]),
               RdSection('开发与试用', [
-                RdTile(
-                    Icons.code_rounded, 'Lua 脚本', () => open(const _Example())),
+                RdTile(Icons.code_rounded, 'Lua 脚本',
+                    () => open(const LuaExample())),
                 RdTile(Icons.widgets_outlined, '组件库',
                     () => open(const RdPreview()))
               ]),
@@ -131,72 +128,4 @@ class _ShowcaseState extends State<Showcase> with MonitorOptions {
                       textAlign: TextAlign.center, style: RdStyle.caption))
             ]));
       }));
-}
-
-class _Example extends StatefulWidget {
-  const _Example();
-  @override
-  State<_Example> createState() => _ExampleState();
-}
-
-class _ExampleState extends State<_Example> {
-  final doc = LuaDocument('''-- 轻点切换复制和粘贴
-if event == "tap" then
-  action(state + 1)
-  remember(1 - state)
-  print(event, state)
-end
-
-if state == 1 then
-  circle(0.8, 0.2, 0.08, 0xff65daab)
-  transform(0, 0, 0.92, 0)
-end
-animate(160, 1)''');
-  final feedback = ValueNotifier<List<String>>([]);
-  late Map program = sample();
-  @override
-  void initState() {
-    super.initState();
-    doc.addListener(() {
-      if (program['lua'] != doc.text) program = sample();
-    });
-  }
-
-  Map sample() => {
-        'lua': doc.text,
-        'events': ['tap'],
-        'steps': [
-          {'command': '复制'},
-          {'command': '粘贴'}
-        ]
-      };
-  @override
-  void dispose() {
-    doc.dispose();
-    feedback.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RdCodeEditor(
-      full: true,
-      document: doc,
-      feedback: feedback,
-      actions: const ['复制', '粘贴'],
-      events: const {'tap'},
-      check: () {
-        try {
-          ControlFrame.evaluate(program, 'tap', 0);
-          return null;
-        } on FormatException catch (e) {
-          return e.message;
-        }
-      },
-      preview: (_) => Center(
-          child: ControlSurface(
-              program: program,
-              delay: const Duration(milliseconds: 350),
-              trace: (s) => feedback.value = [s, ...feedback.value.take(19)],
-              child: const SizedBox.square(
-                  dimension: 64, child: Icon(Icons.copy)))));
 }

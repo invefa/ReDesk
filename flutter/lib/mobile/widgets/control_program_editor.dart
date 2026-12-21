@@ -25,7 +25,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   String code = program['lua'] ?? _sampleScript;
   final events = <String>{
     ...((program['events'] as List?)?.cast<String>() ??
-        (current?['lua'] == null ? ['tap'] : controlEvents.keys))
+        (current?['lua'] == null ? ['tap'] : controlEvents.keys.take(6)))
   };
   final names = <String>{
     for (final key in preview.layout.allKeys)
@@ -642,9 +642,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                         .toSet());
                                                               })),
                                                 if (screen != null)
-                                                  const Text(
-                                                      '每次识别到画面手势时触发一次 tap 事件。',
-                                                      style: RdStyle.caption)
+                                                  Text('每次识别到画面手势时触发一次 tap 事件。',
+                                                      style: RdStyle.hint(ctx))
                                                 else
                                                   Wrap(
                                                       spacing: 6,

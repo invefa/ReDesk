@@ -1,3 +1,8 @@
+import '../ui/code_editor.dart';
+import '../ui/lua_language.dart';
+import '../../models/control_program.dart';
+import 'control_surface.dart';
+import 'session_controls.dart' show previewLayoutPreset;
 import 'package:flutter/material.dart';
 import '../../models/control_pad_settings.dart';
 import '../ui/input.dart';
@@ -14,13 +19,21 @@ const _catalog = {
     '单选': Icons.radio_button_checked,
     '多选': Icons.checklist_rounded,
     '滑动条': Icons.tune_rounded,
-    '输入框': Icons.text_fields
+    '输入框': Icons.text_fields,
+    '搜索框': Icons.search,
+    '自适应表单': Icons.view_list_outlined,
+    '精确数值': Icons.pin_outlined,
+    '代码编辑器': Icons.code_rounded
   },
   '导航与容器': {
     '分段选择': Icons.view_week_outlined,
     '列表与分组': Icons.view_agenda_outlined,
     '折叠区域': Icons.expand_more,
     '菜单': Icons.more_horiz,
+    '选项菜单': Icons.arrow_drop_down_circle_outlined,
+    '设置恢复': Icons.history,
+    '布局预览': Icons.dashboard_outlined,
+    '排列形态': Icons.grid_view_rounded,
     '抽屉': Icons.vertical_align_bottom,
     '弹窗': Icons.web_asset_outlined
   },
@@ -28,6 +41,9 @@ const _catalog = {
     '控制按键': Icons.mouse_outlined,
     '堆叠': Icons.layers_outlined,
     '扇形与环形': Icons.radar,
+    '网格与条状': Icons.grid_view,
+    '方向键': Icons.control_camera,
+    '分段组合': Icons.view_column,
     '滚轮与摇杆': Icons.gamepad_outlined,
     '连接监测': Icons.monitor_heart_outlined
   }
@@ -207,6 +223,7 @@ class _DetailState extends State<_Detail> {
   int index = 0, mask = 17, count = 4, interval = 240;
   double size = 44;
   final picked = {'Ctrl'};
+  String arrangement = 'auto';
   String status = '', effect = 'shift', shape = 'auto';
   final pad = ControlPadSettings();
   final trace = ValueNotifier('');
@@ -228,7 +245,20 @@ class _DetailState extends State<_Detail> {
   void configure() {
     final layout = ControlLayout();
     const center = Offset(.5, .5);
-    if (name == '堆叠' || name == '扇形与环形') {
+    if (name == '方向键') {
+      layout.addDirectionalPad();
+      final panel = layout.panels.single;
+      panel.landscape = panel.portrait = center;
+    } else if (name == '网格与条状' || name == '分段组合') {
+      layout.addEditingStack();
+      final panel = layout.panels.single;
+      panel.axis = name == '分段组合'
+          ? 'segments'
+          : index == 0
+              ? 'grid'
+              : 'horizontal';
+      panel.landscape = panel.portrait = center;
+    } else if (name == '堆叠' || name == '扇形与环形') {
       layout.addEditingStack();
       final panel = layout.panels.first;
       panel.portrait = panel.landscape = center;
@@ -241,7 +271,10 @@ class _DetailState extends State<_Detail> {
         'arc': 180,
         'heading': 270
       };
-      if (name == '扇形与环形') panel.axis = index == 0 ? 'fan' : 'ring';
+      if (name == '扇形与环形') {
+        panel.axis = index == 0 ? 'fan' : 'ring';
+        panel.foldable = true;
+      }
       if (count < 4) panel.keys.removeRange(count, 4);
       while (panel.keys.length < count) {
         panel.keys.add(ControlKey(
@@ -273,6 +306,7 @@ class _DetailState extends State<_Detail> {
 
   void edit(VoidCallback fn) => setState(() {
         fn();
+        if (name == '设置恢复') trace.value = size.toString();
         if (remote) configure();
       });
   void show(String v) => setState(() => status = v);
@@ -327,6 +361,60 @@ class _DetailState extends State<_Detail> {
         return multi();
       case '滑动条':
         return slider();
+      case '代码编辑器':
+        return const LuaExample(full: false);
+      case '布局预览':
+        return FilledButton.tonalIcon(
+          icon: const Icon(Icons.preview_outlined),
+          label: const Text('预览鼠标布局'),
+          onPressed: () async {
+            final layout = ControlLayout.standard(mouse: true);
+            final applied = await previewLayoutPreset(ctx, pad, '鼠标布局', layout);
+            if (applied && mounted) {
+              pad.layout = layout;
+              show('已应用到当前示例');
+            }
+          },
+        );
+      case '排列形态':
+        return RdArrangementPicker(
+            arrangement, (axis) => edit(() => arrangement = axis));
+      case '搜索框':
+        return RdSearchField(hint: '搜索组件', onChanged: (v) => show(v));
+      case '精确数值':
+        return RdNumberButton(
+            title: '按键大小',
+            value: size,
+            min: 32,
+            max: 64,
+            unit: ' dp',
+            onChanged: (v) => edit(() => size = v));
+      case '选项菜单':
+        return RdSelect(
+            value: index.toString(),
+            options: const {'0': '自动', '1': '横向', '2': '纵向'},
+            onChanged: (v) => edit(() => index = int.parse(v)));
+      case '设置恢复':
+        return Row(children: [
+          Expanded(child: slider()),
+          RdRecovery(
+              '示例',
+              {
+                '大小': RdSettingValue(() => size,
+                    (v) async => edit(() => size = (v as num).toDouble()),
+                    initial: 44.0)
+              },
+              sources: [trace],
+              draft: true)
+        ]);
+      case '自适应表单':
+        return const RdForm(
+            labels: ['名称', '快捷键'],
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              RdFormField(label: '名称', child: RdInput(hint: '复制')),
+              SizedBox(height: 10),
+              RdFormField(label: '快捷键', child: RdInput(hint: 'Ctrl+C'))
+            ]));
       case '输入框':
         return RdInput(
             hint: '设备名称',
@@ -435,7 +523,7 @@ class _DetailState extends State<_Detail> {
                                   : '本地试用')
                           : s,
                       textAlign: TextAlign.center,
-                      style: RdStyle.caption))),
+                      style: RdStyle.hint(context)))),
         if (status.isNotEmpty) Center(child: Text(status)),
         if (name == '控制按键' || name == '滚轮与摇杆' || name == '扇形与环形')
           RdSection(
@@ -449,6 +537,10 @@ class _DetailState extends State<_Detail> {
                 slider()
               ],
               inset: 12),
+        if (name == '网格与条状')
+          RdSection('排列', [
+            segment(['网格', '条状'])
+          ]),
         if (name == '堆叠')
           RdSection(
               '排列与行为',
@@ -459,7 +551,8 @@ class _DetailState extends State<_Detail> {
                         value: effect,
                         options: const {
                           'draw': '抽叠',
-                          'shift': '循环抽叠',
+                          'shift': '抽牌',
+                          'linear': '平移',
                           'flip': '翻转',
                           'fade': '淡切'
                         },
@@ -525,4 +618,77 @@ class _DetailState extends State<_Detail> {
                     : ['均衡', '高清', '流畅'])[index]))
           ]),
       ]);
+}
+
+class LuaExample extends StatefulWidget {
+  const LuaExample({super.key, this.full = true});
+  final bool full;
+  @override
+  State<LuaExample> createState() => _LuaExampleState();
+}
+
+class _LuaExampleState extends State<LuaExample> {
+  final doc = LuaDocument('''-- 轻点切换复制和粘贴
+local ink = param.color("指示灯", 0xff65daab)
+local size = param.number("缩放", 92, 60, 100)
+local light = param.boolean("显示指示灯", true)
+if event == Event.Tap then
+  action(state + 1)
+  remember(1 - state)
+  print(event, state)
+end
+
+if state == 1 then
+  if light then circle(0.8, 0.2, 0.08, ink) end
+  transform(0, 0, size / 100, 0)
+end
+animate(160, 1)''');
+  final feedback = ValueNotifier<List<String>>([]);
+  late Map program = sample();
+  @override
+  void initState() {
+    super.initState();
+    doc.addListener(() {
+      if (program['lua'] != doc.text) program = sample();
+    });
+  }
+
+  Map sample() => {
+        'lua': doc.text,
+        'events': ['tap'],
+        'steps': [
+          {'command': 'Ctrl+C'},
+          {'command': 'Ctrl+V'}
+        ]
+      };
+  @override
+  void dispose() {
+    doc.dispose();
+    feedback.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RdCodeEditor(
+      full: widget.full,
+      document: doc,
+      feedback: feedback,
+      actions: const ['复制', '粘贴'],
+      steps: program['steps'],
+      events: const {'tap'},
+      check: () {
+        try {
+          ControlFrame.evaluate(program, 'tap', 0);
+          return null;
+        } on FormatException catch (e) {
+          return e.message;
+        }
+      },
+      preview: (_) => Center(
+          child: ControlSurface(
+              program: program,
+              delay: const Duration(milliseconds: 350),
+              trace: (s) => feedback.value = [s, ...feedback.value.take(19)],
+              child: const SizedBox.square(
+                  dimension: 64, child: Icon(Icons.copy)))));
 }

@@ -48,7 +48,8 @@ class _CodeLabState extends State<_CodeLab> {
             [
               for (final action in editor.actions) {'command': action}
             ]
-      }, event, before, x: x, y: y, log: log.add);
+      }, event, before,
+          x: x, y: y, memory: frame?.memory ?? const {}, log: log.add);
       timer.stop();
       final result = frame!;
       final commands = result.actions.map((i) => editor.actions[i]).join(' → ');

@@ -60,7 +60,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ScreenBindingsPage()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('在这里试用手势'));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
     expect(find.textContaining('单击 · 左键'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

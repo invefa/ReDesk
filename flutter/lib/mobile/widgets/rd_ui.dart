@@ -314,24 +314,17 @@ Future<T?> rdSheet<T>(
     bool isScrollControlled = true,
     bool useSafeArea = true}) {
   final colors = Theme.of(context).colorScheme;
-  final dark = colors.brightness == Brightness.dark;
   return showModalBottomSheet<T>(
       sheetAnimationStyle: rdEffects.animation,
       context: context,
       useSafeArea: useSafeArea,
       isScrollControlled: isScrollControlled,
       showDragHandle: false,
-      clipBehavior: Clip.antiAlias,
-      backgroundColor: colors.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(borderRadius: RdStyle.sheetRadius),
-      builder: (ctx) => CustomPaint(
-          foregroundPainter: dark
-              ? _SheetOutline(
-                  MediaQuery.sizeOf(ctx).width,
-                  useSafeArea
-                      ? MediaQueryData.fromView(View.of(ctx)).padding
-                      : EdgeInsets.zero)
-              : null,
+      enableDrag: kind == RdSheetKind.quick,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (ctx) => _SheetFrame(
+          kind: kind,
           child: Theme(
               data: Theme.of(ctx).copyWith(
                   visualDensity: VisualDensity.compact,
@@ -352,23 +345,139 @@ Future<T?> rdSheet<T>(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 4, vertical: 2),
                       labelPadding: const EdgeInsets.symmetric(horizontal: 5))),
-              child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      vertical:
-                          MediaQuery.orientationOf(ctx) == Orientation.landscape
-                              ? 4
-                              : 8),
-                  child: kind == RdSheetKind.quick
-                      ? Builder(builder: builder)
-                      : SizedBox(
-                          height: MediaQuery.sizeOf(ctx).height *
-                              (MediaQuery.orientationOf(ctx) ==
-                                      Orientation.landscape
-                                  ? .94
-                                  : kind == RdSheetKind.editor
-                                      ? .83
-                                      : .76),
-                          child: Builder(builder: builder))))));
+              child: Builder(builder: builder))));
+}
+
+class _SheetFrame extends StatefulWidget {
+  const _SheetFrame({required this.kind, required this.child});
+  final RdSheetKind kind;
+  final Widget child;
+  @override
+  State<_SheetFrame> createState() => _SheetFrameState();
+}
+
+class _SheetFrameState extends State<_SheetFrame> {
+  final ratios = <Orientation, double>{};
+  final previous = <Orientation, double>{};
+  double? start;
+  double initial = 0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, box) {
+        final orientation = MediaQuery.orientationOf(ctx);
+        final wide = orientation == Orientation.landscape;
+        final quick = widget.kind == RdSheetKind.quick;
+        final base = wide
+            ? .96
+            : widget.kind == RdSheetKind.editor
+                ? .83
+                : .76;
+        final pref = 'sheet-${widget.kind.name}-${orientation.name}';
+        final ratio = ratios[orientation] ??
+            (rdEffects.option(pref) as num?)?.toDouble() ??
+            base;
+        final maxHeight = box.maxHeight;
+        final minimum =
+            (wide ? 270.0 : 330.0).clamp(maxHeight * .48, maxHeight);
+        final height = (ratio * maxHeight).clamp(minimum, maxHeight);
+        final keyboard = MediaQuery.viewInsetsOf(ctx).bottom;
+        final full = !quick && (height >= maxHeight - 1 || keyboard > 0);
+        final colors = Theme.of(ctx).colorScheme;
+        void save(double value) {
+          setState(() => ratios[orientation] = value);
+          rdEffects.set(pref, value);
+        }
+
+        void toggle() {
+          if (!full) previous[orientation] = ratio;
+          save(full ? previous[orientation] ?? base : 1.0);
+        }
+
+        void begin(Offset p) {
+          start = p.dy;
+          initial = height;
+        }
+
+        void move(Offset p) {
+          if (start == null || maxHeight == 0) return;
+          setState(() => ratios[orientation] =
+              (initial + start! - p.dy).clamp(minimum, maxHeight) / maxHeight);
+        }
+
+        void finish() {
+          start = null;
+          var value = ratios[orientation] ?? ratio;
+          for (final stop in [1.0, base, .5]) {
+            if ((value - stop).abs() * maxHeight <= 12) {
+              value = stop;
+              break;
+            }
+          }
+          save(value);
+        }
+
+        return Material(
+            color: colors.surfaceContainerLow,
+            borderRadius: full ? BorderRadius.zero : RdStyle.sheetRadius,
+            clipBehavior: Clip.antiAlias,
+            child: CustomPaint(
+                foregroundPainter: !full && colors.brightness == Brightness.dark
+                    ? _SheetOutline(MediaQuery.sizeOf(ctx).width,
+                        MediaQueryData.fromView(View.of(ctx)).padding)
+                    : null,
+                child: quick
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(vertical: wide ? 4 : 8),
+                        child: widget.child)
+                    : SizedBox(
+                        height: full ? maxHeight : height,
+                        child: Stack(fit: StackFit.expand, children: [
+                          Padding(
+                              padding: EdgeInsets.only(
+                                  top: wide ? 6 : 9, bottom: wide ? 0 : 4),
+                              child: widget.child),
+                          if (keyboard == 0)
+                            Align(
+                                alignment: Alignment.topCenter,
+                                child: Semantics(
+                                    key: const ValueKey("sheet-grip"),
+                                    label: '调整抽屉高度',
+                                    button: true,
+                                    onTap: toggle,
+                                    onIncrease: () =>
+                                        save((ratio + .1).clamp(.5, 1.0)),
+                                    onDecrease: () =>
+                                        save((ratio - .1).clamp(.5, 1.0)),
+                                    child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onDoubleTap: toggle,
+                                        onVerticalDragStart: (d) =>
+                                            begin(d.globalPosition),
+                                        onVerticalDragUpdate: (d) =>
+                                            move(d.globalPosition),
+                                        onVerticalDragEnd: (_) => finish(),
+                                        onLongPressStart: (d) =>
+                                            begin(d.globalPosition),
+                                        onLongPressMoveUpdate: (d) =>
+                                            move(d.globalPosition),
+                                        onLongPressEnd: (_) => finish(),
+                                        child: SizedBox(
+                                            width: 140,
+                                            height: 24,
+                                            child: Align(
+                                                alignment: Alignment.topCenter,
+                                                child: Container(
+                                                    width: 32,
+                                                    height: 3,
+                                                    margin: const EdgeInsets.only(
+                                                        top: 4),
+                                                    decoration: BoxDecoration(
+                                                        color: colors
+                                                            .onSurfaceVariant
+                                                            .withOpacity(.36),
+                                                        borderRadius: BorderRadius.circular(3))))))))
+                        ]))));
+      });
 }
 
 class RdFrameChoice extends StatelessWidget {

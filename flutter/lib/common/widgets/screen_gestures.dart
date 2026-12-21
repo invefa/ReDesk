@@ -17,7 +17,7 @@ String screenKey(bool touch) => touch ? 'touchBindings' : 'mouseBindings';
 Map screenBindings(bool touch) =>
     rdEffects.option(screenKey(touch)) as Map? ?? const {};
 
-/// Single taps are resolved on up. Only an exclusive binding delays delivery.
+/// A combined gesture consumes the first tap unless instant mode is explicit.
 class ScreenGestureRecognizer extends OneSequenceGestureRecognizer {
   ScreenGestureRecognizer({super.supportedDevices});
   late Map settings;
@@ -32,8 +32,14 @@ class ScreenGestureRecognizer extends OneSequenceGestureRecognizer {
   bool get exclusive =>
       settings['strategy'] == 'exclusive' ||
       settings['strategy'] != 'instant' &&
-          settings.containsKey('double') &&
-          settings['double'] != 'repeat';
+          (settings['tapHold'] != 'off' ||
+              settings['tapDrag'] != 'off' ||
+              settings.containsKey('double') && settings['double'] != 'repeat');
+  int get interval =>
+      settings['interval'] as int? ??
+      (settings['double'] != null && settings['double'] != 'repeat'
+          ? 250
+          : 150);
   @override
   String get debugDescription => 'remote screen gestures';
   void fire(String name, Offset point, [Offset delta = Offset.zero]) =>
@@ -145,8 +151,7 @@ class ScreenGestureRecognizer extends OneSequenceGestureRecognizer {
           fire('tap', previous);
           sent = true;
         }
-        pending = Timer(
-            Duration(milliseconds: settings['interval'] as int? ?? 250), flush);
+        pending = Timer(Duration(milliseconds: interval), flush);
       }
     }
     if (points.remove(e.pointer) != null) stopTrackingPointer(e.pointer);

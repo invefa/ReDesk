@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'theme.dart';
+import 'controls.dart';
 
 class RdMultiSelect extends StatelessWidget {
   const RdMultiSelect(
@@ -113,5 +114,88 @@ class RdCheckbox extends StatelessWidget {
                 onTap: () => onChanged!(value != true),
                 child: SizedBox.square(
                     dimension: 44, child: Center(child: mark))));
+  }
+}
+
+class RdArrangementPicker extends StatefulWidget {
+  const RdArrangementPicker(this.axis, this.select, {super.key});
+  final String axis;
+  final ValueChanged<String> select;
+  @override
+  State<RdArrangementPicker> createState() => _ArrangementState();
+}
+
+class _ArrangementState extends State<RdArrangementPicker> {
+  bool expanded = false;
+  String get axis => widget.axis;
+  ValueChanged<String> get select => widget.select;
+  static const directions = ['auto', 'horizontal', 'vertical'];
+  static const kinds = {
+    'auto': ('条状', Icons.view_week_outlined),
+    'grid': ('网格', Icons.grid_view_rounded),
+    'cross': ('方向键', Icons.control_camera),
+    'segments': ('分段', Icons.view_column_rounded),
+    'ring': ('环形', Icons.blur_circular),
+    'fan': ('扇形', Icons.radar_rounded),
+    'stack': ('堆叠', Icons.layers_outlined)
+  };
+  @override
+  Widget build(BuildContext context) {
+    final bar = directions.contains(axis);
+    final kind = bar ? 'auto' : axis;
+    final current = kinds[kind]!;
+    return Column(children: [
+      ListTile(
+          title: const Text('排列形态'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(current.$2, size: 18),
+            const SizedBox(width: 6),
+            Text(current.$1),
+            const Icon(Icons.expand_more, size: 18)
+          ]),
+          onTap: () => setState(() => expanded = !expanded)),
+      AnimatedSize(
+          duration: RdStyle.motion,
+          alignment: Alignment.topCenter,
+          child: !expanded
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+                  child: LayoutBuilder(builder: (_, box) {
+                    final columns = (box.maxWidth /
+                            MediaQuery.textScalerOf(context).scale(90))
+                        .floor()
+                        .clamp(2, 4);
+                    return Wrap(spacing: 10, runSpacing: 12, children: [
+                      for (final entry in kinds.entries)
+                        SizedBox(
+                            width:
+                                (box.maxWidth - 10 * (columns - 1)) / columns,
+                            child: RdMultiSelect(
+                                selected: entry.key == kind,
+                                onSelected: (_) {
+                                  setState(() => expanded = false);
+                                  if (entry.key != kind) select(entry.key);
+                                },
+                                label: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(entry.value.$2, size: 24),
+                                          const SizedBox(height: 8),
+                                          Text(entry.value.$1)
+                                        ]))))
+                    ]);
+                  }))),
+      if (bar)
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: RdSegments(
+                options: const ['自动', '横向', '纵向'],
+                index: directions.indexOf(axis),
+                select: (i) => select(directions[i])))
+    ]);
   }
 }

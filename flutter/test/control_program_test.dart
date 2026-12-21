@@ -455,6 +455,71 @@ void main() {
         ControlFrame.evaluate(pad.layout.key(0).style['program'], 'tap', 0);
     expect(frame.actions.map((i) => steps[i]['command']), ['right', 'left']);
   }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+  test(
+      'cached scripts isolate globals and receive motion, memory, timers and named actions',
+      () {
+    final program = {
+      'steps': steps,
+      'lua': '''
+      if leaked then action(999) end
+      leaked = true
+      if event == Event.Move then
+        memory("距离",memory("距离")+dx)
+        remember(memory("距离"))
+        action(Action.Left)
+        animate(120,Curve.EaseOut)
+        line(0,0,1,1,.05,0xff123456)
+        arc(.5,.5,.3,.8,.06,0xff123456)
+        label(0,0,14,0xffffffff,"你好")
+        after(60)
+      end
+    '''
+    };
+    final first = ControlFrame.evaluate(program, 'move', 0, dx: 8);
+    expect(first.state, 8);
+    expect(first.timerMs, 60);
+    expect(first.labels.values.single, '你好');
+    expect(first.shapes, hasLength(3));
+    expect(first.actions, [0]);
+    expect(first.curve, 1);
+    expect(
+        ControlFrame.evaluate(program, 'move', 0, dx: 2, memory: first.memory)
+            .state,
+        10);
+    expect(ControlFrame.evaluate(program, 'move', 0, dx: 3).state, 3);
+    expect(
+        () => ControlFrame.evaluate(
+            {'steps': steps, 'lua': 'Event.Tap=1'}, 'tap', 0),
+        throwsFormatException);
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+
+  testWidgets('held timers stop after release and cancel', (tester) async {
+    final output = <String>[];
+    final program = {
+      'events': ['down', 'timer', 'cancel'],
+      'steps': steps,
+      'lua': 'if event == Event.Down or event == Event.Timer then after(50) end'
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: ControlSurface(
+            program: program,
+            delay: const Duration(milliseconds: 300),
+            trace: output.add,
+            child: const SizedBox.expand())));
+    for (final cancel in [false, true]) {
+      final gesture = await tester.startGesture(const Offset(80, 80));
+      await tester.pump(const Duration(milliseconds: 125));
+      expect(output.where((s) => s.contains('定时触发')), hasLength(2));
+      if (cancel) {
+        await gesture.cancel();
+      } else {
+        await gesture.up();
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(output.where((s) => s.contains('定时触发')), hasLength(2));
+      output.clear();
+    }
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
   test('native Lua bounds and drawing', () {
     ControlFrame run(String lua) =>
         ControlFrame.evaluate({'steps': steps, 'lua': lua}, 'tap', 0);

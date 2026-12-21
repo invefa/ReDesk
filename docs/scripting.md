@@ -58,9 +58,31 @@ circle(state, 0.5, 0.08, 0xff65daab)
 
 在「脚本接口」展开绘图或变换函数，点「调整参数」试颜色、尺寸和动画，再插入代码。编辑菜单提供「整理缩进」，可一次撤销。用系统返回离开自定义行为后，再打开同一组件可选择恢复草稿。应用在本地最多保留五份，点「取消」丢弃本次编辑，点「完成」后还需保存组件。
 
+## 开发版脚本参数与事件
+
+在「关于」连续轻点七次应用图标，打开「UI 组件库 → 代码编辑器」，即可本地试用。输入 `Event.`、`Action.`、`Curve.` 或 `param.` 查看候选。动作名称对应当前绑定的列表，例如绑定 Ctrl+C 后可用 `Action.Copy`。事件常量与原来的名称相等，`Event.Tap` 等同于 `"tap"`。
+
+以下示例需勾选「按下」「定时触发」和「松开」。点工具栏的「脚本参数」可以调整数值、开关和颜色。应用后会更新源码中的字面值，支持撤销。
+
+```lua
+local interval = param.number("间隔", 100, 50, 500)
+local ink = param.color("指示颜色", 0xff65daab)
+local enabled = param.boolean("显示进度", true)
+if event == Event.Down or event == Event.Timer then
+  local progress = (elapsed % 1000) / 1000
+  if enabled then arc(0.5, 0.5, 0.4, progress, 0.05, ink) end
+  after(interval)
+end
+```
+
+- `down` 在主指按下时触发，`cancel` 可单独处理触摸取消。`after(ms)` 在按住期间安排一次 `timer`，间隔为 16～60000 毫秒，再次调用会替换预约。松手、取消或应用离开前台会停止计时。
+- `dx`、`dy` 是本次移动的增量，`width`、`height` 是组件大小，单位均为 dp。`elapsed` 为按下后的毫秒数。
+- `memory("名称", 数值)` 为当前组件记录状态，`memory("名称")` 读取，初值为 0。最多 16 项，每个名称最多 48 个 UTF-8 字节。
+- `line(x1,y1,x2,y2,stroke,color)` 绘制线段，`arc(x,y,r,progress,stroke,color)` 从顶部顺时针绘制进度弧。线宽按组件短边计算。`label(x,y,size,color,text)` 绘制最多 96 个 UTF-8 字节的文字。
+
 ## 函数参考
 
-下表中的参数均为有限数值。六个函数都没有返回值。绘图以本次事件输出为准，超出组件矩形的部分会裁掉。颜色使用`0xAARRGGBB`，例如`0xff65daab`为不透明绿色。
+下表列出的六个基础函数均接收有限数值，没有返回值。绘图以本次事件输出为准，超出组件矩形的部分会裁掉。颜色使用`0xAARRGGBB`，例如`0xff65daab`为不透明绿色。
 
 | 调用 | 参数和效果 |
 | --- | --- |

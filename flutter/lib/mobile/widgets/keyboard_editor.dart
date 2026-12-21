@@ -286,7 +286,7 @@ Future<void> showKeyboardEditor(
                 child: SafeArea(
                     top: false,
                     child: SizedBox(
-                        height: MediaQuery.sizeOf(context).height * .83,
+                        height: double.infinity,
                         child: Column(children: [
                           Row(children: [
                             TextButton(
@@ -374,238 +374,265 @@ Future<void> showKeyboardEditor(
                                                       data[slot] =
                                                           profiles.length - 1;
                                                     })),
-                                            RdMenu.button(context,
-                                                tooltip: '布局操作',
-                                                icon: const Icon(
-                                                    Icons.more_horiz,
-                                                    size: 20),
-                                                onSelected: (action) async {
-                                                  if (action == 'rename') {
-                                                    var name = profile['name']
-                                                        as String;
-                                                    final result = await showDialog<
-                                                            String>(
-                                                        context: context,
-                                                        builder: (ctx) =>
-                                                            AlertDialog(
-                                                                title:
-                                                                    const Text(
-                                                                        '重命名布局'),
-                                                                content: RdInput(
-                                                                    initialValue:
-                                                                        name,
-                                                                    autofocus:
-                                                                        true,
-                                                                    onChanged:
-                                                                        (v) =>
-                                                                            name =
-                                                                                v,
-                                                                    onSubmitted: (v) =>
-                                                                        Navigator.pop(
-                                                                            ctx,
-                                                                            v)),
-                                                                actions: [
-                                                                  TextButton(
-                                                                      onPressed: () =>
-                                                                          Navigator.pop(
-                                                                              ctx),
-                                                                      child: const Text(
-                                                                          '取消')),
-                                                                  TextButton(
-                                                                      onPressed: () =>
-                                                                          Navigator.pop(
-                                                                              ctx,
-                                                                              name),
-                                                                      child: const Text(
-                                                                          '保存'))
-                                                                ]));
-                                                    if (context.mounted &&
-                                                        result != null &&
-                                                        result
-                                                            .trim()
-                                                            .isNotEmpty)
-                                                      refresh(() =>
-                                                          profile['name'] =
-                                                              result.trim());
-                                                    return;
-                                                  }
-                                                  if (action == 'library') {
-                                                    final library = [
-                                                      ...panelData(
-                                                              ControlPadSettings())[
-                                                          'profiles'],
-                                                      panelPreset('终端', [
-                                                        [
-                                                          'Esc',
-                                                          'Tab',
-                                                          'Ctrl+C',
-                                                          'Ctrl+D',
-                                                          'Ctrl+R',
-                                                          'Up',
-                                                          'Down'
-                                                        ],
-                                                        [
-                                                          'text:|',
-                                                          'text:~',
-                                                          'text:->',
-                                                          'text:&&',
-                                                          'text:/'
-                                                        ]
-                                                      ]),
-                                                      panelPreset('数字', [
-                                                        [
-                                                          'Numpad7',
-                                                          'Numpad8',
-                                                          'Numpad9',
-                                                          'NumDiv'
-                                                        ],
-                                                        [
-                                                          'Numpad4',
-                                                          'Numpad5',
-                                                          'Numpad6',
-                                                          'NumMul'
-                                                        ],
-                                                        [
-                                                          'Numpad1',
-                                                          'Numpad2',
-                                                          'Numpad3',
-                                                          'NumSub'
-                                                        ],
-                                                        [
-                                                          'Numpad0',
-                                                          'NumDot',
-                                                          'NumAdd',
-                                                          'Enter'
-                                                        ]
-                                                      ]),
-                                                      panelPreset('字符', [
-                                                        [
-                                                          'text:{',
-                                                          'text:}',
-                                                          'text:[',
-                                                          'text:]',
-                                                          'text:(',
-                                                          'text:)'
-                                                        ],
-                                                        [
-                                                          'text:=>',
-                                                          'text:->',
-                                                          'text:::',
-                                                          'text:==',
-                                                          'text:!='
-                                                        ]
-                                                      ]),
-                                                      panelPreset('完整键盘', [
-                                                        for (final line in [
-                                                          '1234567890',
-                                                          'QWERTYUIOP',
-                                                          'ASDFGHJKL',
-                                                          'ZXCVBNM'
-                                                        ])
-                                                          line.split(''),
-                                                        [
-                                                          'Ctrl',
-                                                          'Alt',
-                                                          'Shift',
-                                                          'Space',
-                                                          'Backspace',
-                                                          'Enter'
-                                                        ]
-                                                      ])
-                                                    ];
-                                                    final chosen =
-                                                        await rdSheet<int>(
-                                                            context: context,
-                                                            builder: (ctx) =>
-                                                                ListView(
-                                                                    shrinkWrap:
-                                                                        true,
-                                                                    children: [
+                                            Builder(
+                                                builder:
+                                                    (anchor) =>
+                                                        RdMenu.button(anchor,
+                                                            tooltip: '布局操作',
+                                                            icon: const Icon(
+                                                                Icons
+                                                                    .more_horiz,
+                                                                size: 20),
+                                                            onSelected:
+                                                                (action) async {
+                                                              if (action ==
+                                                                  'rename') {
+                                                                var name = profile[
+                                                                        'name']
+                                                                    as String;
+                                                                final result = await showDialog<
+                                                                        String>(
+                                                                    context:
+                                                                        context,
+                                                                    builder: (ctx) =>
+                                                                        AlertDialog(
+                                                                            title: const Text(
+                                                                                '重命名布局'),
+                                                                            content: RdInput(
+                                                                                initialValue: name,
+                                                                                autofocus: true,
+                                                                                onChanged: (v) => name = v,
+                                                                                onSubmitted: (v) => Navigator.pop(ctx, v)),
+                                                                            actions: [
+                                                                              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+                                                                              TextButton(onPressed: () => Navigator.pop(ctx, name), child: const Text('保存'))
+                                                                            ]));
+                                                                if (context
+                                                                        .mounted &&
+                                                                    result !=
+                                                                        null &&
+                                                                    result
+                                                                        .trim()
+                                                                        .isNotEmpty)
+                                                                  refresh(() =>
+                                                                      profile['name'] =
+                                                                          result
+                                                                              .trim());
+                                                                return;
+                                                              }
+                                                              if (action ==
+                                                                  'library') {
+                                                                final library =
+                                                                    [
+                                                                  ...panelData(
+                                                                          ControlPadSettings())[
+                                                                      'profiles'],
+                                                                  panelPreset(
+                                                                      '终端', [
+                                                                    [
+                                                                      'Esc',
+                                                                      'Tab',
+                                                                      'Ctrl+C',
+                                                                      'Ctrl+D',
+                                                                      'Ctrl+R',
+                                                                      'Up',
+                                                                      'Down'
+                                                                    ],
+                                                                    [
+                                                                      'text:|',
+                                                                      'text:~',
+                                                                      'text:->',
+                                                                      'text:&&',
+                                                                      'text:/'
+                                                                    ]
+                                                                  ]),
+                                                                  panelPreset(
+                                                                      '数字', [
+                                                                    [
+                                                                      'Numpad7',
+                                                                      'Numpad8',
+                                                                      'Numpad9',
+                                                                      'NumDiv'
+                                                                    ],
+                                                                    [
+                                                                      'Numpad4',
+                                                                      'Numpad5',
+                                                                      'Numpad6',
+                                                                      'NumMul'
+                                                                    ],
+                                                                    [
+                                                                      'Numpad1',
+                                                                      'Numpad2',
+                                                                      'Numpad3',
+                                                                      'NumSub'
+                                                                    ],
+                                                                    [
+                                                                      'Numpad0',
+                                                                      'NumDot',
+                                                                      'NumAdd',
+                                                                      'Enter'
+                                                                    ]
+                                                                  ]),
+                                                                  panelPreset(
+                                                                      '字符', [
+                                                                    [
+                                                                      'text:{',
+                                                                      'text:}',
+                                                                      'text:[',
+                                                                      'text:]',
+                                                                      'text:(',
+                                                                      'text:)'
+                                                                    ],
+                                                                    [
+                                                                      'text:=>',
+                                                                      'text:->',
+                                                                      'text:::',
+                                                                      'text:==',
+                                                                      'text:!='
+                                                                    ]
+                                                                  ]),
+                                                                  panelPreset(
+                                                                      '完整键盘', [
+                                                                    for (final line
+                                                                        in [
+                                                                      '1234567890',
+                                                                      'QWERTYUIOP',
+                                                                      'ASDFGHJKL',
+                                                                      'ZXCVBNM'
+                                                                    ])
+                                                                      line.split(
+                                                                          ''),
+                                                                    [
+                                                                      'Ctrl',
+                                                                      'Alt',
+                                                                      'Shift',
+                                                                      'Space',
+                                                                      'Backspace',
+                                                                      'Enter'
+                                                                    ]
+                                                                  ])
+                                                                ];
+                                                                final choice =
+                                                                    await rdAnchoredChoice(
+                                                                        anchor,
+                                                                        {
                                                                       for (var i =
                                                                               0;
                                                                           i <
                                                                               library
                                                                                   .length;
                                                                           i++)
-                                                                        ListTile(
-                                                                            title:
-                                                                                Text(library[i]['name']),
-                                                                            trailing: const Icon(Icons.add, size: 18),
-                                                                            onTap: () => Navigator.pop(ctx, i))
-                                                                    ]));
-                                                    if (context.mounted &&
-                                                        chosen != null)
-                                                      refresh(() {
-                                                        profiles.add(
-                                                            library[chosen]);
-                                                        data[slot] =
-                                                            profiles.length - 1;
-                                                      });
-                                                    return;
-                                                  }
-                                                  refresh(() {
-                                                    if (action == 'copy') {
-                                                      final copy = jsonDecode(
-                                                          jsonEncode(profile));
-                                                      copy['name'] += ' 副本';
-                                                      profiles.add(copy);
-                                                      data[slot] =
-                                                          profiles.length - 1;
-                                                    } else if (action ==
-                                                        'defaults') {
-                                                      data[slot] =
-                                                          profiles.length;
-                                                      profiles.addAll(panelData(
-                                                              ControlPadSettings())[
-                                                          'profiles']);
-                                                    } else if (action ==
-                                                            'delete' &&
-                                                        profiles.length > 1) {
-                                                      profiles.removeAt(index);
-                                                      for (final k in [
-                                                        'portrait',
-                                                        'landscape'
-                                                      ]) {
-                                                        if (data[k] >= index) {
-                                                          data[k] = (data[k] -
-                                                                  1)
-                                                              .clamp(
-                                                                  0,
-                                                                  profiles.length -
-                                                                      1);
-                                                        }
-                                                      }
-                                                    }
-                                                  });
-                                                },
-                                                itemBuilder: (context) => [
-                                                      RdMenu.option(context,
-                                                          'rename', '重命名',
-                                                          icon: Icons
-                                                              .edit_outlined),
-                                                      RdMenu.option(context,
-                                                          'library', '预设库',
-                                                          icon: Icons
-                                                              .library_add_outlined),
-                                                      RdMenu.option(context,
-                                                          'copy', '复制布局',
-                                                          icon: Icons
-                                                              .copy_outlined),
-                                                      RdMenu.option(context,
-                                                          'defaults', '添加默认预设',
-                                                          icon: Icons
-                                                              .library_add_outlined),
-                                                      if (profiles.length >
-                                                          1) ...[
-                                                        const PopupMenuDivider(
-                                                            height: 6),
-                                                        RdMenu.option(context,
-                                                            'delete', '删除布局',
-                                                            icon: Icons
-                                                                .delete_outline,
-                                                            danger: true)
-                                                      ]
-                                                    ])
+                                                                        '$i': library[i]['name']
+                                                                            as String
+                                                                    });
+                                                                final chosen =
+                                                                    int.tryParse(
+                                                                        choice ??
+                                                                            '');
+                                                                if (context
+                                                                        .mounted &&
+                                                                    chosen !=
+                                                                        null)
+                                                                  refresh(() {
+                                                                    profiles.add(
+                                                                        library[
+                                                                            chosen]);
+                                                                    data[slot] =
+                                                                        profiles.length -
+                                                                            1;
+                                                                  });
+                                                                return;
+                                                              }
+                                                              refresh(() {
+                                                                if (action ==
+                                                                    'copy') {
+                                                                  final copy =
+                                                                      jsonDecode(
+                                                                          jsonEncode(
+                                                                              profile));
+                                                                  copy['name'] +=
+                                                                      ' 副本';
+                                                                  profiles.add(
+                                                                      copy);
+                                                                  data[slot] =
+                                                                      profiles.length -
+                                                                          1;
+                                                                } else if (action ==
+                                                                    'defaults') {
+                                                                  data[slot] =
+                                                                      profiles
+                                                                          .length;
+                                                                  profiles.addAll(
+                                                                      panelData(
+                                                                              ControlPadSettings())[
+                                                                          'profiles']);
+                                                                } else if (action ==
+                                                                        'delete' &&
+                                                                    profiles.length >
+                                                                        1) {
+                                                                  profiles
+                                                                      .removeAt(
+                                                                          index);
+                                                                  for (final k
+                                                                      in [
+                                                                    'portrait',
+                                                                    'landscape'
+                                                                  ]) {
+                                                                    if (data[
+                                                                            k] >=
+                                                                        index) {
+                                                                      data[
+                                                                          k] = (data[k] -
+                                                                              1)
+                                                                          .clamp(
+                                                                              0,
+                                                                              profiles.length - 1);
+                                                                    }
+                                                                  }
+                                                                }
+                                                              });
+                                                            },
+                                                            itemBuilder:
+                                                                (context) => [
+                                                                      RdMenu.option(
+                                                                          context,
+                                                                          'rename',
+                                                                          '重命名',
+                                                                          icon:
+                                                                              Icons.edit_outlined),
+                                                                      RdMenu.option(
+                                                                          context,
+                                                                          'library',
+                                                                          '预设库',
+                                                                          icon:
+                                                                              Icons.library_add_outlined),
+                                                                      RdMenu.option(
+                                                                          context,
+                                                                          'copy',
+                                                                          '复制布局',
+                                                                          icon:
+                                                                              Icons.copy_outlined),
+                                                                      RdMenu.option(
+                                                                          context,
+                                                                          'defaults',
+                                                                          '添加默认预设',
+                                                                          icon:
+                                                                              Icons.library_add_outlined),
+                                                                      if (profiles
+                                                                              .length >
+                                                                          1) ...[
+                                                                        const PopupMenuDivider(
+                                                                            height:
+                                                                                6),
+                                                                        RdMenu.option(
+                                                                            context,
+                                                                            'delete',
+                                                                            '删除布局',
+                                                                            icon:
+                                                                                Icons.delete_outline,
+                                                                            danger: true)
+                                                                      ]
+                                                                    ]))
                                           ])
                                     ])),
                                 SingleChildScrollView(

@@ -61,6 +61,7 @@ class RdMenu {
           String? tooltip,
           BoxConstraints constraints = bounds}) =>
       PopupMenuButton<String>(
+          clipBehavior: Clip.antiAlias,
           popUpAnimationStyle: rdEffects.animation,
           icon: icon,
           child: child,
@@ -101,8 +102,8 @@ Future<String?> rdAnchoredChoice(
     final rowHeight = 24 + media.textScaler.scale(14);
     final fullHeight = choices.length * rowHeight + 8;
     final up = below < fullHeight && above > below;
-    final height = fullHeight
-        .clamp(0.0, (up ? above : below).clamp(0.0, double.infinity));
+    final height =
+        fullHeight.clamp(0.0, (up ? above : below).clamp(0.0, double.infinity));
     final width = (parent.size.width - 16).clamp(0.0, 212.0);
     final x = (anchor.right - width).clamp(
         8.0, (parent.size.width - width - 8).clamp(8.0, double.infinity));
@@ -130,11 +131,11 @@ Future<String?> rdAnchoredChoice(
                       itemExtent: rowHeight,
                       itemCount: keys.length,
                       controller: controller ??= ScrollController(
-                          initialScrollOffset: (keys.indexOf(selected ?? '') *
-                                      rowHeight -
-                                  height / 2 +
-                                  rowHeight / 2)
-                              .clamp(0.0, fullHeight - height)),
+                          initialScrollOffset:
+                              (keys.indexOf(selected ?? '') * rowHeight -
+                                      height / 2 +
+                                      rowHeight / 2)
+                                  .clamp(0.0, fullHeight - height)),
                       itemBuilder: (_, i) => InkWell(
                           borderRadius: RdStyle.controlRadius,
                           onTap: () => close(keys[i]),
@@ -148,7 +149,8 @@ Future<String?> rdAnchoredChoice(
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 14))),
                                 if (keys[i] == selected)
-                                  Icon(Icons.check, size: 17,
+                                  Icon(Icons.check,
+                                      size: 17,
                                       color: Theme.of(ctx).colorScheme.primary)
                               ])))))))
     ]);

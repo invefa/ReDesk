@@ -135,13 +135,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     const down = ('down', MouseButtons.left);
     const up = ('up', MouseButtons.left);
-    expect(ffi.input.clicks, [down, up, down]);
+    expect(ffi.input.clicks, [down]);
     await finger.moveBy(const Offset(24, 0));
     await tester.pump();
-    expect(ffi.input.clicks, [down, up, down]);
+    expect(ffi.input.clicks, [down]);
     await finger.cancel();
     await tester.pump();
-    expect(ffi.input.clicks, [down, up, down, up]);
+    expect(ffi.input.clicks, [down, up]);
   });
 
   // The handle draws its own arrow, and the canvas draws the peer cursor from

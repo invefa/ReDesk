@@ -84,6 +84,7 @@ class ControlPanel {
   ControlPanel(this.id, this.name,
       {this.keys = const [],
       this.axis = 'auto',
+      this.arrangements = const {},
       this.dock = 'free',
       this.visible = true,
       this.foldable = true,
@@ -95,6 +96,62 @@ class ControlPanel {
       this.landscape});
   final int id;
   String name, axis, dock;
+  Map<String, dynamic> arrangements;
+  static const modes = {
+    'auto',
+    'horizontal',
+    'vertical',
+    'grid',
+    'cross',
+    'segments',
+    'ring',
+    'fan',
+    'stack'
+  };
+  static const placementOptions = {
+    'heading',
+    'directions',
+    'arc',
+    'radius',
+    'perPage',
+    'distribution',
+    'autoArc',
+    'barMask',
+    'slide',
+    'fuse',
+    'movable'
+  };
+
+  void rearrange(String next, {required bool nested}) {
+    if (next == axis) return;
+    final old = Map.of(style)
+      ..removeWhere((k, _) => !placementOptions.contains(k));
+    arrangements = {
+      ...arrangements,
+      axis: {
+        'foldable': foldable,
+        'visible': visible,
+        'dismiss': dismiss,
+        'gap': gap,
+        'style': old
+      }
+    };
+    axis = next;
+    final saved = arrangements.remove(next) as Map?;
+    style = Map.of(style)..removeWhere((k, _) => placementOptions.contains(k));
+    if (saved != null) style.addAll(Map<String, dynamic>.from(saved['style']));
+    gap = saved?['gap'] ?? gap;
+    if (!nested) {
+      foldable =
+          saved?['foldable'] ?? !{'stack', 'segments', 'cross'}.contains(next);
+      visible = saved?['visible'] ?? !foldable;
+      dismiss = saved?['dismiss'] ?? false;
+    }
+    if (axis == 'stack') style.putIfAbsent('stackEffect', () => 'shift');
+    if (saved == null && movementConflict(axis, style) != null)
+      style.remove('movable');
+  }
+
   List<ControlKey> keys;
   bool visible, dismiss, snap, foldable;
   int gap;
@@ -104,6 +161,7 @@ class ControlPanel {
         'id': id,
         'name': name,
         'axis': axis,
+        if (arrangements.isNotEmpty) 'arrangements': arrangements,
         'dock': dock,
         'visible': visible,
         'foldable': foldable,
@@ -386,6 +444,7 @@ class ControlLayout {
     final clone = ControlPanel(nextId, source.name + ' 副本',
         keys: [],
         axis: source.axis,
+        arrangements: source.arrangements,
         dock: 'free',
         foldable: source.foldable,
         visible: source.visible,
@@ -443,6 +502,7 @@ class ControlLayout {
       panels.add(ControlPanel(ids[p.id]!, p.name,
           keys: p.keys.map(clone).toList(),
           axis: p.axis,
+          arrangements: p.arrangements,
           dock: p.dock,
           foldable: p.foldable,
           visible: p.visible,
@@ -562,6 +622,10 @@ class ControlLayout {
               ].contains(e.value),
             'stackAxis' => const ['x', 'y', 'both', 'any'].contains(e.value),
             'stackZoom' => e.value is int && e.value >= 0 && e.value <= 20,
+            'stepStart' => e.value is int && e.value >= 6 && e.value <= 40,
+            'stepDistance' => e.value is int && e.value >= 20 && e.value <= 96,
+            'stepMs' => e.value is int && e.value >= 80 && e.value <= 500,
+            'spread' => const ['all', 'three', 'auto'].contains(e.value),
             'stackSnap' => e.value is int && e.value >= 0 && e.value <= 60,
             'stackIndicator' ||
             'stackHighlight' ||
@@ -611,6 +675,7 @@ class ControlLayout {
         final p = ControlPanel(id(item), item['name'],
             keys: parseKeys(item['keys']),
             axis: item['axis'],
+            arrangements: item['arrangements'] ?? const {},
             dock: item['dock'],
             visible: item['visible'],
             foldable: item['foldable'] ?? false,
@@ -620,19 +685,22 @@ class ControlLayout {
             style: style(item),
             portrait: point(item['portrait']),
             landscape: point(item['landscape']));
+        for (final entry in p.arrangements.entries) {
+          final mode = entry.value as Map;
+          if (!ControlPanel.modes.contains(entry.key) ||
+              mode['visible'] is! bool ||
+              mode['foldable'] is! bool ||
+              mode['dismiss'] is! bool ||
+              mode['gap'] is! int ||
+              mode['gap'] < 0 ||
+              mode['gap'] > 16 ||
+              !style(mode).keys.every(ControlPanel.placementOptions.contains)) {
+            throw const FormatException();
+          }
+        }
         if (p.style.containsKey('program') ||
             p.name.trim().isEmpty ||
-            ![
-              'auto',
-              'horizontal',
-              'vertical',
-              'cross',
-              'grid',
-              'segments',
-              'ring',
-              'stack',
-              'fan'
-            ].contains(p.axis) ||
+            !ControlPanel.modes.contains(p.axis) ||
             !['free', 'anchor', 'bottom', 'top', 'left', 'right']
                 .contains(p.dock) ||
             p.gap < 0 ||

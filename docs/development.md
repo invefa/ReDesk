@@ -33,6 +33,12 @@ Windows下将`REDESK_CONTROL_LIB`设为主机编译出的DLL绝对路径。手�
 
 [Android UI checks](../.github/workflows/android-checks.yml)检查输入控件和表单测试。涉及真实输入法、方向切换、远端画面和多指触控的改动，还需在对应环境复测。
 
+## UI 组件库
+
+在「设置 → 关于 ReDesk」连续点七次应用图标，打开「UI 组件库」。通过右上角菜单切换窄屏和放大文字，在目录顶部切换明暗主题。进入「代码编辑器」可以修改本地示例，展开候选或全屏运行模拟。进入「布局预览」可以切换方向并按住对比。示例操作不向远程设备发送输入。
+
+新增通用控件时，在 [组件目录](../flutter/lib/mobile/widgets/component_gallery.dart) 加入可操作的示例，并更新 [组件测试](../flutter/test/rd_controls_test.dart)，检查普通宽度和 320 dp 放大文字下的显示。
+
 ## 文档素材
 
 在已准备好 Android 构建环境的 `flutter/` 目录运行以下命令，生成可与日常版并装的「ReDesk 展示」。
@@ -41,6 +47,6 @@ Windows下将`REDESK_CONTROL_LIB`设为主机编译出的DLL绝对路径。手�
 flutter build apk --release -t lib/showcase.dart --split-per-abi --target-platform android-arm64
 ```
 
-将 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` 另存为 `ReDesk-Showcase-arm64.apk`，后续构建会复用同一输出路径。展示版使用独立包名 `me.invefa.redesk.showcase` 和本地样例，已移除联网权限。右上角切换明暗主题，在首页滑动或长按快捷键即可演示堆叠。在「Lua 脚本 → 试用 → 模拟」中连续点「执行一次」，可观察复制与粘贴交替触发。
+将 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` 另存为 `ReDesk-Showcase-arm64.apk`，后续构建会复用同一输出路径。展示版使用独立包名 `me.invefa.redesk.showcase` 和本地样例，已移除联网权限。右上角切换明暗主题，在首页滑动或长按快捷键即可演示堆叠。在「Lua 脚本 → 试用 → 模拟」中点「执行一次」，再点「沿用本次状态」后重新执行，可观察复制与粘贴交替触发。
 
 首页使用应用自带的[图标](../flutter/assets/redesk_mark.png)和[界面局部](assets/)。保持界面原有色彩，裁掉系统栏、输入法、任务切换界面和设备标识，清除图片元数据。演示脚本只使用示例动作，录制堆叠时可用`FloatingControlPad.preview`，避免向真实电脑发送输入。

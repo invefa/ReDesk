@@ -26,10 +26,29 @@ extension _CodeTools on _CodeState {
     final rest = doc.text.substring(end);
     final items = <Widget>[];
     void offer(String title, String text, int length, {int? cursor}) {
-      items.add(TextButton(
-          onPressed: () =>
-              insert(text, start: doc.caret - length, end: end, cursor: cursor),
-          child: Text(title, style: const TextStyle(fontSize: 12))));
+      final snapshot = doc.value;
+      final start = doc.caret - length;
+      void apply() {
+        if (doc.value == snapshot)
+          insert(text, start: start, end: end, cursor: cursor);
+      }
+
+      _offers[title] = apply;
+      items.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(36, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  backgroundColor:
+                      Theme.of(context).colorScheme.primary.withOpacity(.07),
+                  side: BorderSide(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withOpacity(.32))),
+              onPressed: apply,
+              child: Text(title, style: const TextStyle(fontSize: 12)))));
     }
 
     final event =
@@ -49,6 +68,31 @@ extension _CodeTools on _CodeState {
     }
     if (code.isNotEmpty && code.endsWith(' ') && !before.endsWith(' '))
       return [];
+    final member =
+        RegExp(r'\b(Event|Curve|Action|param)\.(\w*)$').firstMatch(code);
+    if (member != null) {
+      final typed = member[2]!;
+      final values = switch (member[1]) {
+        'Event' => [
+            for (final key in controlEvents.keys)
+              key[0].toUpperCase() + key.substring(1)
+          ],
+        'Curve' => ['Linear', 'EaseOut', 'EaseInOut'],
+        'Action' => [
+            for (final step in widget.steps ?? const [])
+              actionAlias(step['command'])
+          ],
+        _ => ['number', 'boolean', 'color']
+      };
+      for (final value in values.toSet()) {
+        if (!value.startsWith(typed) ||
+            !RegExp(r'^[A-Za-z_]\w*$').hasMatch(value)) continue;
+        final call = member[1] == 'param' && !rest.startsWith('(');
+        offer('${member[1]}.$value', call ? '$value()' : value, typed.length,
+            cursor: call ? value.length + 1 : null);
+      }
+      return items;
+    }
     final mathPrefix = RegExp(r'\bmath\.(\w*)$').firstMatch(code)?[1];
     if (mathPrefix != null) {
       for (final name in luaMath.where((s) => s.startsWith(mathPrefix))) {
@@ -71,7 +115,7 @@ extension _CodeTools on _CodeState {
           child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text('动作 $slot · ' + widget.actions[slot - 1],
-                  style: RdStyle.caption))));
+                  style: RdStyle.hint(context)))));
     }
     final call = RegExp(r'(\w+)\(([^()]*)$').firstMatch(code);
     if (call != null) {
@@ -81,7 +125,7 @@ extension _CodeTools on _CodeState {
         items.add(Center(
             child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(entry.signature, style: RdStyle.caption))));
+                child: Text(entry.signature, style: RdStyle.hint(context)))));
       final hints = luaParameterHints[call[1]];
       if (hints != null && args.length <= hints.length) {
         items.add(Center(
@@ -225,13 +269,17 @@ extension _CodeTools on _CodeState {
     return [
       if (widget.full)
         button('返回编辑页', Icons.fullscreen_exit, () => Navigator.pop(context)),
+      if (doc.text.contains('param.'))
+        button('脚本参数', Icons.tune_rounded, editParameters),
       button('撤销', Icons.undo, doc.canUndo ? () => doc.undo() : null),
       button('重做', Icons.redo, doc.canRedo ? () => doc.undo(redo: true) : null),
       button('缩进', Icons.keyboard_tab, () => doc.lines('缩进')),
       button('取消缩进', Icons.format_indent_decrease, () => doc.lines('取消缩进')),
       button('注释', Icons.code, () => doc.lines('注释')),
       button('插入片段', Icons.add_box_outlined, () => reference(snippets: true)),
-      button('编辑工具', Icons.more_horiz, menu),
+      Builder(
+          builder: (anchor) =>
+              button('编辑工具', Icons.more_horiz, () => menu(anchor))),
       for (final match in colors)
         IconButton(
             tooltip: '修改 ' + match[0]!,
@@ -257,32 +305,23 @@ extension _CodeTools on _CodeState {
     ];
   }
 
-  Future<void> menu() async {
-    final op = await rdSheet<String>(
-        context: context,
-        builder: (ctx) => SafeArea(
-            child: SingleChildScrollView(
-                child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Wrap(spacing: 8, runSpacing: 6, children: [
-                      for (final title in [
-                        '检查代码',
-                        '整理缩进',
-                        '查找替换',
-                        '跳转行',
-                        '复制行',
-                        '删除行',
-                        '上移',
-                        '下移',
-                        '脚本接口',
-                        '收藏选区',
-                        '编辑设置'
-                      ])
-                        RdMultiSelect(
-                            label: Text(title),
-                            selected: false,
-                            onSelected: (_) => Navigator.pop(ctx, title))
-                    ])))));
+  Future<void> menu(BuildContext anchor) async {
+    final op = await rdAnchoredChoice(anchor, {
+      for (final title in const [
+        '检查代码',
+        '整理缩进',
+        '查找替换',
+        '跳转行',
+        '复制行',
+        '删除行',
+        '上移',
+        '下移',
+        '脚本接口',
+        '收藏选区',
+        '编辑设置'
+      ])
+        title: title
+    });
     if (!mounted || op == null) return;
     switch (op) {
       case '整理缩进':

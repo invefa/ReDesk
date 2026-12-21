@@ -7,6 +7,7 @@ import 'package:flex_color_picker/flex_color_picker.dart'
 import '../../models/control_program.dart';
 import 'effects.dart';
 import 'lua_language.dart';
+import 'menu.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/control_surface.dart';
 part 'code_tools.dart';
@@ -122,6 +123,43 @@ class _CodeState extends State<RdCodeEditor> {
   }
 
   List<double> _lineOffsets = const [];
+  final Map<String, Size> _measurements = {};
+  (double, double, TextScaler)? _metrics;
+  double _contentWidth = 0;
+  String? _measuredSource;
+  final _offers = <String, VoidCallback>{};
+  Future<void> chooseCompletion(BuildContext anchor) async {
+    final snapshot = doc.value;
+    final choices = Map.of(_offers);
+    final result = await rdAnchoredChoice(
+        anchor, {for (final name in choices.keys) name: name});
+    if (mounted && doc.value == snapshot && result != null)
+      choices[result]?.call();
+  }
+
+  List<Widget> _suggestions = [];
+  TextEditingValue? _suggestedValue;
+  List<Widget> completions() {
+    if (_suggestedValue != doc.value) {
+      _suggestedValue = doc.value;
+      _offers.clear();
+      _suggestions = suggestions();
+    }
+    return _suggestions;
+  }
+
+  @override
+  void didUpdateWidget(RdCodeEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _suggestedValue = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _suggestedValue = null;
+  }
+
   void message(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -229,6 +267,7 @@ class _CodeState extends State<RdCodeEditor> {
       Row(children: [
         Expanded(
             child: InkWell(
+                borderRadius: const BorderRadius.all(Radius.circular(12)),
                 onTap: () => setState(() => collapsed = !collapsed),
                 child: const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -271,7 +310,7 @@ class _CodeState extends State<RdCodeEditor> {
         final compact = box.maxHeight < 155;
         final colors = Theme.of(ctx).colorScheme;
         final actions = focus.hasFocus && rdEffects.enabled('codeHints')
-            ? suggestions()
+            ? completions()
             : <Widget>[];
         return Material(
             color: colors.onSurface.withOpacity(.045),
@@ -281,34 +320,49 @@ class _CodeState extends State<RdCodeEditor> {
               Expanded(child: field()),
               if (!compact && error != null)
                 InkWell(
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
                     onTap: () => validate(report: true),
                     child: Text(error!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: colors.error))),
               if (!compact && actions.isNotEmpty)
-                SizedBox(
-                    height: 34,
-                    child: ListView(
-                        scrollDirection: Axis.horizontal, children: actions))
+                TextFieldTapRegion(
+                    child: SizedBox(
+                        height: 36,
+                        child: Row(children: [
+                          Expanded(
+                              child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  children: actions)),
+                          if (_offers.length > 1)
+                            Builder(
+                                builder: (anchor) => IconButton(
+                                    tooltip: '全部候选',
+                                    icon:
+                                        const Icon(Icons.expand_less, size: 19),
+                                    onPressed: () => chooseCompletion(anchor)))
+                        ])))
               else if (!compact)
-                Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(
-                              '第 ' +
-                                  doc.line.toString() +
-                                  ' 行，第 ' +
-                                  doc.column.toString() +
-                                  ' 列',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: RdStyle.caption)),
-                      Text(doc.text.length.toString() + ' / 8192',
-                          style: RdStyle.caption)
-                    ])),
+                SizedBox(
+                    height: 36,
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 3),
+                        child: Row(children: [
+                          Expanded(
+                              child: Text(
+                                  '第 ' +
+                                      doc.line.toString() +
+                                      ' 行，第 ' +
+                                      doc.column.toString() +
+                                      ' 列',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: RdStyle.hint(ctx))),
+                          Text(doc.text.length.toString() + ' / 8192',
+                              style: RdStyle.hint(ctx))
+                        ]))),
               if (box.maxHeight >= 76)
                 TextFieldTapRegion(
                     child: SizedBox(
@@ -320,8 +374,15 @@ class _CodeState extends State<RdCodeEditor> {
       });
   Widget field() => LayoutBuilder(builder: (ctx, box) {
         final colors = Theme.of(ctx).colorScheme;
+        // TextField otherwise merges the theme's tracking into just the
+        // editable text. A single extra wrap would offset every later number.
+        const caretWidth = 2.0;
         final style = TextStyle(
+            inherit: false,
             fontFamily: 'monospace',
+            fontWeight: FontWeight.normal,
+            textBaseline: TextBaseline.alphabetic,
+            letterSpacing: 0,
             fontSize: font,
             height: 1.55,
             color: colors.onSurface);
@@ -329,33 +390,51 @@ class _CodeState extends State<RdCodeEditor> {
         final gutter =
             rdEffects.enabled('codeLines') ? scaler.scale(font) * 3.4 : 8.0;
         final visible = math.max(1.0, box.maxWidth - gutter - 6);
-        final measures = <String, Size>{};
-        final painter = TextPainter(
-            textDirection: TextDirection.ltr,
-            textScaler: scaler,
-            strutStyle:
-                StrutStyle.fromTextStyle(style, forceStrutHeight: true));
-        double width = visible, y = 0;
-        final rows = doc.text.split('\n');
-        final stops = <double>[];
-        for (final row in rows) {
-          stops.add(y);
-          final size = measures.putIfAbsent(row, () {
-            painter.text =
-                TextSpan(text: row.isEmpty ? ' ' : row, style: style);
-            painter.layout(maxWidth: wrap ? visible : double.infinity);
-            return painter.size;
-          });
-          y += size.height;
-          width = math.max(width, size.width + 6);
+        // RenderEditable reserves a one-pixel gap beside the caret.
+        final lineWidth = math.max(1.0, visible - caretWidth - 1);
+        final metrics = (wrap ? lineWidth : double.infinity, font, scaler);
+        if (_metrics != metrics) {
+          _metrics = metrics;
+          _measurements.clear();
+          _measuredSource = null;
         }
-        painter.dispose();
-        _lineOffsets = stops;
+        if (_measuredSource != doc.text) {
+          _measuredSource = doc.text;
+          final painter = TextPainter(
+              textDirection: TextDirection.ltr,
+              textScaler: scaler,
+              strutStyle:
+                  StrutStyle.fromTextStyle(style, forceStrutHeight: true));
+          final rows = doc.text.split('\n');
+          final active = rows.toSet();
+          _measurements.removeWhere((row, _) => !active.contains(row));
+          _lineOffsets = [];
+          double offset = 0;
+          _contentWidth = 0;
+          for (final row in rows) {
+            _lineOffsets.add(offset);
+            final size = _measurements.putIfAbsent(row, () {
+              painter.text =
+                  TextSpan(text: row.isEmpty ? ' ' : row, style: style);
+              painter.layout(maxWidth: metrics.$1);
+              return painter.size;
+            });
+            offset += size.height;
+            _contentWidth = math.max(_contentWidth, size.width + 6);
+          }
+          painter.dispose();
+          _lineOffsets.add(offset);
+        }
+        final stops = _lineOffsets;
+        final width = math.max(visible, _contentWidth);
+        final y = stops.last;
         final index = doc.line - 1;
         final activeHeight =
             (index + 1 < stops.length ? stops[index + 1] : y) - stops[index];
         Widget editor = TextField(
             controller: doc,
+            cursorWidth: caretWidth,
+            textDirection: TextDirection.ltr,
             focusNode: focus,
             scrollController: scroll,
             maxLines: null,
@@ -401,7 +480,7 @@ class _CodeState extends State<RdCodeEditor> {
                               height: activeHeight,
                               child: ColoredBox(
                                   color: colors.primary.withOpacity(.075))),
-                          for (int i = 0; i < stops.length; i++)
+                          for (int i = 0; i < stops.length - 1; i++)
                             if (rdEffects.enabled('codeLines') &&
                                 stops[i] >= dy - 48 &&
                                 stops[i] < dy + box.maxHeight)

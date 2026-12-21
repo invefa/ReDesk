@@ -43,6 +43,7 @@ mixin class MonitorOptions {
     }
 
     rdSheet<void>(
+        kind: RdSheetKind.settings,
         context: context,
         builder: (ctx) => SafeArea(
             top: false,

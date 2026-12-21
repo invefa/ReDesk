@@ -552,6 +552,11 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final previous = oldWidget.settings ?? ControlPadSettings.instance;
     if (previous != _settings) {
       _clearVariables();
+      if (widget.ffi == null) {
+        _visibility.clear();
+        _anchors.clear();
+        _pages.clear();
+      }
       previous.removeListener(_onSettingsChanged);
       _settings.addListener(_onSettingsChanged);
       _generation = _settings.generation;
@@ -630,6 +635,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     WidgetsBinding.instance.removeObserver(this);
     _releaseAll();
     _clearVariables();
+    _demo?.cancel();
     _wheelOffset.dispose();
     _clearBlockedRects();
     super.dispose();
@@ -1613,6 +1619,42 @@ class FloatingControlPadState extends State<FloatingControlPad>
   }
 
   final _deckSelection = <int, int>{};
+  final _previewDeck = GlobalKey<_ControlDeckState>();
+  Timer? _demo;
+  void playPreview() {
+    if (widget.ffi != null) return;
+    _demo?.cancel();
+    final deck = _previewDeck.currentState;
+    if (deck != null) {
+      deck.demonstrate();
+      return;
+    }
+    final group = _settings.layout.panels.firstOrNull;
+    if (widget.previewSlot == null && group != null && group.foldable) {
+      final wasOpen = _open(group);
+      setState(() => _visibility[group.id] = !wasOpen);
+      _demo = Timer(rdEffects.time(650), () {
+        if (mounted) setState(() => _visibility.remove(group.id));
+      });
+      return;
+    }
+    final slot = widget.previewSlot ?? group?.keys.firstOrNull?.id;
+    if (slot == null) return;
+    if (_isWheel(slot)) {
+      _wheelSlot = slot;
+      _wheelOffset.value = -30;
+      _demo = Timer(rdEffects.time(480), () {
+        _wheelSlot = null;
+        _wheelOffset.value = null;
+      });
+    } else {
+      _endFeedback(-1);
+      _pressFeedback(-1, slot);
+      _demo = Timer(
+          _settings.holdDelay + rdEffects.time(320), () => _endFeedback(-1));
+    }
+  }
+
   void _stackAction(ControlKey key, BuildContext ctx) {
     if (widget.ffi == null || !_settings.locked) {
       widget.trace?.call(key.command);
@@ -1870,36 +1912,37 @@ class FloatingControlPadState extends State<FloatingControlPad>
                                             return _ControlDeck(
                                                 delay: _settings.holdDelay,
                                                 initialIndex:
-                                                    (_deckSelection[panel.id] ??
-                                                            0) %
+                                                    (_deckSelection[panel.id] ?? 0) %
                                                         deck.length,
                                                 onSelected: (i) {
                                                   _deckSelection[panel.id] = i;
                                                   widget.trace?.call('选中 · ' +
                                                       deck[i].command);
                                                 },
-                                                key: ValueKey(panel.id),
+                                                key: widget.ffi == null &&
+                                                        widget.onEdit != null &&
+                                                        _settings.layout.panels
+                                                                .first.id ==
+                                                            panel.id
+                                                    ? _previewDeck
+                                                    : ValueKey(panel.id),
                                                 cards: deck,
                                                 style: style,
                                                 side: side,
                                                 enabled: _settings.locked,
                                                 pressFeedback:
-                                                    _settings.appearance[
-                                                            'pressFeedback'] !=
+                                                    _settings.appearance['pressFeedback'] !=
                                                         false,
                                                 corner: Offset(
-                                                    rect.center.dx <
-                                                            viewport.width / 2
+                                                    rect.center.dx < viewport.width / 2
                                                         ? 1
                                                         : -1,
-                                                    rect.center.dy <
-                                                            viewport.height / 2
+                                                    rect.center.dy < viewport.height / 2
                                                         ? 1
                                                         : -1),
-                                                face: (key) => _buildButton(
-                                                    key.id, ctx, grouped: true),
-                                                activate: (key) =>
-                                                    _stackAction(key, ctx));
+                                                face: (key) =>
+                                                    _buildButton(key.id, ctx, grouped: true),
+                                                activate: (key) => _stackAction(key, ctx));
                                           final button = _buildButton(k.id, ctx,
                                               grouped: true);
                                           return GestureDetector(
@@ -3004,11 +3047,14 @@ class _ControlDeckState extends State<_ControlDeck>
   @override
   void didUpdateWidget(_ControlDeck old) {
     super.didUpdateWidget(old);
-    if (old.side != widget.side ||
+    if (old.style['stackEffect'] != style['stackEffect'] ||
+        old.side != widget.side ||
         old.enabled != widget.enabled ||
         old.cards.length != count ||
         List.generate(count, (i) => i)
             .any((i) => old.cards[i].id != widget.cards[i].id)) {
+      demo?.cancel();
+      releasing = false;
       dismiss();
       reveal.reset();
       returning.stop();
@@ -3035,6 +3081,7 @@ class _ControlDeckState extends State<_ControlDeck>
   @override
   void dispose() {
     disposing = true;
+    demo?.cancel();
     dismiss();
     returning.dispose();
     reveal.dispose();
@@ -3043,10 +3090,11 @@ class _ControlDeckState extends State<_ControlDeck>
     super.dispose();
   }
 
-  double dragBase = 0;
-  double pairSide = 0;
   int tickStep = 0;
+  double lastTrigger = 0;
+  int capacityEachSide = 1;
   int lastTick = 0;
+  bool releasing = false;
 
   void select(int i) {
     if (i == index) return;
@@ -3056,28 +3104,58 @@ class _ControlDeckState extends State<_ControlDeck>
       unawaited(HapticFeedback.selectionClick());
   }
 
+  Timer? demo;
+  void demonstrate() {
+    if (!widget.enabled || count < 2) return;
+    startDrag();
+    final signForStep = at(1) == null ? -1 : 1;
+    final distance = -signForStep *
+        sign *
+        (rolling
+            ? (style['stepStart'] as int? ?? 12).toDouble()
+            : widget.side * .68);
+    update(DragUpdateDetails(
+        globalPosition: Offset.zero,
+        delta: vertical ? Offset(0, distance) : Offset(distance, 0)));
+    demo = Timer(rdEffects.time(480), () => settle(signForStep));
+  }
+
   void startDrag() {
+    demo?.cancel();
     if (browser != null) dismiss();
-    if (rolling && reveal.value > 0) {
-      // Catch an unfinished return at its current position and orientation.
-      motion.stop();
-      destination = null;
-      accumulated = Offset.zero;
-      dragBase = motion.value;
-    } else {
-      interrupt();
-      shiftOrigin = Offset.zero;
-      dragBase = 0;
-      pairSide = 0;
-    }
-    tickStep = dragBase.round();
-    if (rolling) {
-      reveal.duration = rdEffects.time(180);
-      reveal.forward();
-    }
+    interrupt();
+    tickStep = 0;
+    lastTrigger = 0;
+    releasing = false;
+    shiftOrigin = Offset.zero;
+  }
+
+  void prepareLine() {
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final source = context.findRenderObject() as RenderBox;
+    final p = box
+        .globalToLocal(source.localToGlobal(source.size.center(Offset.zero)));
+    final area = usableArea(box);
+    final start = vertical ? area.top : area.left;
+    final end = vertical ? area.bottom : area.right;
+    final here = vertical ? p.dy : p.dx;
+    final slots = math.max(0, ((end - start) / pitch / 2).floor());
+    capacityEachSide = math.min(count ~/ 2, slots);
+    final reach = (style['spread'] == 'three'
+            ? math.min(1, capacityEachSide)
+            : capacityEachSide) *
+        pitch;
+    final delta = start + reach <= end - reach
+        ? here.clamp(start + reach, end - reach) - here
+        : (start + end) / 2 - here;
+    shiftOrigin = vertical ? Offset(0, delta) : Offset(delta, 0);
+    reveal.duration = rdEffects.time(260);
+    reveal.forward(from: 0);
   }
 
   void interrupt() {
+    demo?.cancel();
+    releasing = false;
     reveal.reset();
     returning.stop();
     returningCard = false;
@@ -3092,17 +3170,26 @@ class _ControlDeckState extends State<_ControlDeck>
   }
 
   void settle(int step) {
-    if (browser != null) return;
+    if (browser != null || (rolling && releasing)) return;
     final next = at(step);
     destination = step == 0 ? null : next;
-    if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
-      final duration = rdEffects.time(280);
-      motion.animateTo(destination == null ? 0 : step.toDouble(),
-          duration: rdEffects.time(150), curve: Curves.easeOutCubic);
-      reveal
-          .animateBack(0, duration: duration, curve: Curves.easeInOut)
+    if (rolling) {
+      releasing = true;
+      motion
+          .animateTo(step.toDouble(),
+              duration: rdEffects.time(105), curve: Curves.easeOutCubic)
           .then((_) {
-        if (mounted) interrupt();
+        if (!mounted) return;
+        if (linear && reveal.value > 0) {
+          reveal
+              .animateBack(0,
+                  duration: rdEffects.time(155), curve: Curves.easeInOut)
+              .then((_) {
+            if (mounted) interrupt();
+          });
+        } else {
+          interrupt();
+        }
       });
       return;
     }
@@ -3137,37 +3224,29 @@ class _ControlDeckState extends State<_ControlDeck>
       gestureAxis ??= accumulated.dy.abs() > accumulated.dx.abs();
     travel = -(vertical ? accumulated.dy : accumulated.dx) * sign;
     if (rolling) {
-      if (motion.value == 0) {
-        final box = Overlay.of(context).context.findRenderObject() as RenderBox;
-        final source = context.findRenderObject() as RenderBox;
-        final p = box.globalToLocal(
-            source.localToGlobal(source.size.center(Offset.zero)));
-        final area = usableArea(box);
-        final low = (vertical ? area.top : area.left) + pitch;
-        final high = (vertical ? area.bottom : area.right) - pitch;
-        final here = vertical ? p.dy : p.dx;
-        final delta = low <= high
-            ? here.clamp(low, high) - here
-            : (low + high) / 2 - here;
-        shiftOrigin = vertical ? Offset(0, delta) : Offset(delta, 0);
-      }
-      if (pairSide == 0 && travel != 0) pairSide = travel.sign;
-      var steps = dragBase + travel / pitch;
+      if (linear && reveal.value == 0 && !reveal.isAnimating) prepareLine();
+      final threshold = (style['stepStart'] ?? 12).toDouble();
+      final repeat = (style['stepDistance'] ?? 32).toDouble();
+      final delta = travel - lastTrigger;
+      final distance = tickStep == 0 ? threshold : repeat;
+      if (delta.abs() < distance) return;
+      final direction = delta.sign.toInt();
+      final steps = 1 + ((delta.abs() - distance) / repeat).floor();
+      var next = tickStep + direction * steps;
       if (style['stackLoop'] == false)
-        steps = steps.clamp(-index.toDouble(), (count - 1 - index).toDouble());
-      final nearest = steps.round();
-      if (nearest != tickStep) {
-        tickStep = nearest;
-        final now = DateTime.now().millisecondsSinceEpoch;
-        if (style['stackTick'] == true && now - lastTick >= 55) {
-          lastTick = now;
-          unawaited(HapticFeedback.selectionClick());
-        }
+        next = next.clamp(-index, count - index - 1);
+      if (next == tickStep) return;
+      lastTrigger +=
+          direction * (distance + ((next - tickStep).abs() - 1) * repeat);
+      tickStep = next;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (style['stackTick'] == true && now - lastTick >= 55) {
+        lastTick = now;
+        unawaited(HapticFeedback.selectionClick());
       }
-      final snap = (style['stackSnap'] ?? 20) / 100;
-      final capture = (travel.abs() / (pitch * .25)).clamp(0.0, 1.0);
-      motion.value = steps -
-          math.sin(steps * 2 * math.pi) * snap * capture / (2 * math.pi);
+      motion.animateTo(next.toDouble(),
+          duration: rdEffects.time(style['stepMs'] ?? (linear ? 150 : 245)),
+          curve: Curves.easeOutCubic);
       return;
     }
     if (anyDirection) travel = accumulated.distance;
@@ -3182,11 +3261,7 @@ class _ControlDeckState extends State<_ControlDeck>
       return;
     }
     if (rolling) {
-      final velocity = d.velocity.pixelsPerSecond;
-      final speed = -(vertical ? velocity.dy : velocity.dx) * sign;
-      final projected = (speed * .045 / pitch).clamp(-.25, .25);
-      final step = (motion.value + projected).round();
-      settle(at(step) == null ? motion.value.round() : step);
+      settle(tickStep);
       return;
     }
     final speed = -(vertical
@@ -3509,109 +3584,107 @@ class _ControlDeckState extends State<_ControlDeck>
     final axis = vertical ? const Offset(0, 1) : const Offset(1, 0);
     final normal = vertical ? const Offset(1, 0) : const Offset(0, 1);
     final layers = <Widget>[];
-    final used = <int>{};
-    final expansion = Curves.easeOutCubic.transform(reveal.value);
     final accent = Theme.of(context).colorScheme.primary;
     final phase = progress - progress.floor();
+    final pulse = math.sin(phase * math.pi);
+    final expansion =
+        linear ? Curves.easeOutCubic.transform(reveal.value) : 1.0;
     final origin = shiftOrigin * expansion;
-    final spacing = (style['stackGap'] ?? 3) * widget.side / 44;
-    final limit = (style['stackDepth'] as int? ?? 3) - 1;
-    final depthCount = math.min(math.max(0, count - 3), limit);
-    // Keep the same four members throughout each interval. The two outer
-    // cards pass behind the centre; only their depth determines paint order.
-    final base = progress.floor();
-    final steps = [base, base + 1, base - 1, base + 2]
-      ..sort((a, b) => (a - progress).abs().compareTo((b - progress).abs()));
-    for (final step in steps) {
-      final id = at(step);
-      if (id == null || !used.add(id)) continue;
-      final distance = step - progress;
-      final radius = distance.abs();
-      final rear = (radius - 1).clamp(0.0, 1.0);
-      // Pull the outgoing side card a little farther, then tuck it behind
-      // the stationary deck. Reverse the same path when the finger reverses.
-      final fold = ((rear - .08) / .72).clamp(0.0, 1.0);
-      final under = linear ? rear : Curves.easeInOut.transform(fold);
-      final edge =
-          linear ? 0.0 : .09 * (1 - (rear - .10).abs() / .10).clamp(0.0, 1.0);
-      final singleRear =
-          count == 3 && style['stackLoop'] != false && radius > 1;
-      final pair = count == 2 && style['stackLoop'] != false;
-      final crossing = (phase - .5).abs() * 2;
-      final rearSlot =
-          Curves.easeInOut.transform(((crossing - .16) / .84).clamp(0.0, 1.0));
-      final slot = pair
-          ? radius * pairSide
-          : singleRear
-              ? (phase < .5 ? -1 : 1) * rearSlot
-              : radius <= 1
-                  ? distance
-                  : distance.sign * (1 + edge - under);
-      final spread = expansion;
-      final rest = pair
-          ? radius
-          : distance >= 0
-              ? math.min(distance, 2.0)
-              : math.min(-distance * 2, 2.0);
-      final sink = singleRear ? 1 - rearSlot : under;
-      final depth =
-          rest * (1 - spread) + (math.min(radius, 1.0) + sink) * spread;
-      final dip = singleRear ? 1 - crossing : rear;
-      final bend = linear
+    if (linear) {
+      // The strip is clipped at its ends. Cards never loop behind the centre.
+      final spread = style['spread'];
+      final extra = spread == 'all'
+          ? 1.0
+          : spread == 'three'
+              ? 0.0
+              : 1 -
+                  Curves.easeInOut
+                      .transform(((reveal.value - .52) / .48).clamp(0.0, 1.0));
+      final reach = capacityEachSide == 0
           ? 0.0
-          : widget.side *
-              (pair
-                  ? .12 * (1 - crossing) * (id == index ? 1 : -1)
-                  : .19 * (dip / .22).clamp(0.0, 1.0) * (1 - sink));
-      final emphasis = spread * (1 - radius).clamp(0.0, 1.0);
-      final hidden = (rest - limit).clamp(0.0, 1.0);
-      final rearFade = count > 4 || style['stackLoop'] == false ? under : 0.0;
-      final visibility = (1 - hidden * (1 - spread)) *
-          (1 - rearFade) *
-          (1 - under * (1 - spread));
-      final offset = axis * (slot * pitch * sign) +
-          normal * bend +
-          deckCorner * (sink * spacing * (depthCount > 0 ? 1.3 : 0));
-      layers.insert(
-          0,
-          Transform.translate(
-              key: ValueKey('rolling-card-$id'),
-              offset: origin + offset * spread,
-              child: Opacity(
-                  opacity: visibility,
-                  child: card(id, depth,
-                      content: true,
-                      // The back of the deck should never show a clipped glyph.
-                      faceOpacity:
-                          (1 - sink) * (1 - math.min(rest, 1.0) * (1 - spread)),
-                      lift: spread,
-                      emphasis: emphasis,
-                      accent: accent))));
-    }
-    // A large deck keeps a stable stack while its two rear cards exchange.
-    if (depthCount > 0) {
-      for (var i = 1; i <= depthCount; i++) {
-        final back = (index + base + 1 + i) % count;
+          : 1 + (capacityEachSide - 1) * (releasing ? 0 : extra);
+      final first = (progress - reach).floor();
+      final last = (progress + reach).ceil();
+      // Even decks need one extra slot on one side while fully spread.
+      // Wrap it between steps, never on the selected step.
+      final centre = progress + (count.isEven ? .5 : 0);
+      final steps = [for (int n = first; n <= last; n++) n]
+        ..sort((a, b) => (a - centre).abs().compareTo((b - centre).abs()));
+      final used = <int>{};
+      for (final n in steps) {
+        final id = at(n);
+        if (id == null || !used.add(id)) continue;
+        final d = n - progress;
+        final radius = d.abs();
+        final emphasis = (1 - radius).clamp(0.0, 1.0);
+        // The same member can enter at the opposite end of a short loop.
+        // Let it disappear at the wrap point instead of jumping across.
+        final wrapFade = style['stackLoop'] != false
+            ? (count - (n - centre).abs() * 2).clamp(0.0, 1.0)
+            : 1.0;
+        final opacity = (reach + 1 - radius).clamp(0.0, 1.0) * wrapFade;
+        if (opacity == 0) continue;
         layers.insert(
             0,
-            Opacity(
-                opacity: expansion,
-                child: Transform.translate(
-                    offset: origin +
-                        deckCorner *
-                            (linear ? 0 : 1.6 * (1 - (phase - .5).abs() * 2)),
-                    child: card(back, i.toDouble(),
-                        blendTo: (back + 1) % count, mix: phase))));
+            Transform.translate(
+                key: ValueKey('rolling-card-$id'),
+                offset: origin + axis * (d * pitch * sign * expansion),
+                child: Opacity(
+                    opacity: opacity * (emphasis + (1 - emphasis) * expansion),
+                    child: card(id, 0,
+                        content: true,
+                        lift: expansion,
+                        emphasis: emphasis * expansion,
+                        accent: accent))));
+      }
+    } else {
+      // Draw the incoming card from behind. Change paint order only at
+      // maximum separation, when neither face occludes the other.
+      final forward = tickStep >= progress;
+      final base = forward ? progress.floor() : progress.ceil();
+      final dir = forward ? 1 : -1;
+      final t = (progress - base).abs();
+      final current = at(base) ?? index;
+      final incoming = at(base + dir);
+      final depth = math.min(count, style['stackDepth'] as int? ?? 3);
+      for (var n = depth - 1; n >= 1; n--) {
+        final slot = n == 2 ? -1 : n;
+        final back = card((current + slot) % count, n.toDouble(),
+            blendTo: ((incoming ?? current) + slot) % count, mix: t);
+        layers.add(KeyedSubtree(
+            key: ValueKey('deck-back-$n'),
+            child: n == depth - 1 && count == depth
+                ? Opacity(opacity: 1 - pulse, child: back)
+                : back));
+      }
+      final front = card(current, t,
+          content: true, faceOpacity: 1 - t, emphasis: 1 - t, accent: accent);
+      if (incoming == null || t == 0) {
+        layers.add(front);
+      } else {
+        final arc = math.sin(t * math.pi);
+        final offset = axis * (-dir * sign * arc * pitch) +
+            normal * (arc * widget.side * .13);
+        final pulled = Transform.translate(
+            key: ValueKey('drawn-card'),
+            offset: offset,
+            child: card(incoming, (1 - t) * (depth - 1),
+                content: true,
+                faceOpacity: (t * 3).clamp(0.0, 1.0),
+                emphasis: t,
+                accent: accent));
+        layers.addAll(t < .5 ? [pulled, front] : [front, pulled]);
       }
     }
     if (style['stackIndicator'] != false) {
+      final length = 14.0 + 6 * pulse;
       layers.add(Transform.translate(
           key: const ValueKey('deck-selection'),
           offset: origin + normal * (widget.side * .5 + 5),
           child: Center(
               child: Container(
-                  width: vertical ? 3 : 14,
-                  height: vertical ? 14 : 3,
+                  width: vertical ? 3 : length,
+                  height: vertical ? length : 3,
                   decoration: BoxDecoration(
                       color: accent.withOpacity(expansion),
                       borderRadius: BorderRadius.circular(2))))));
@@ -3623,7 +3696,11 @@ class _ControlDeckState extends State<_ControlDeck>
 
   Widget frame(BuildContext ctx, Widget? child) {
     if (browser != null) return const SizedBox.expand();
-    if (rolling && (reveal.value > 0 || reveal.isAnimating)) {
+    if (rolling &&
+        (motion.value != 0 ||
+            motion.isAnimating ||
+            reveal.value > 0 ||
+            reveal.isAnimating)) {
       return rollingFrame();
     }
     final raw = motion.value;
@@ -3780,7 +3857,7 @@ class _ControlDeckState extends State<_ControlDeck>
         onPointerCancel: (_) {
           setState(() => pressing = false);
           canceled = true;
-          if (rolling && (reveal.value > 0 || reveal.isAnimating)) settle(0);
+          if (rolling) settle(0);
         },
         child: Semantics(
             label:

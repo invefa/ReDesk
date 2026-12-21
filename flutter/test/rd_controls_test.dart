@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_hbb/mobile/widgets/display_panel.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,47 @@ import 'package:flutter_hbb/mobile/pages/redesk_about.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 
 void main() {
+  testWidgets('sheet grip resizes and toggles fullscreen without losing state',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    addTearDown(() => rdEffects.set('sheet-settings-portrait', null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (ctx) => TextButton(
+                    onPressed: () => rdSheet<void>(
+                        context: ctx,
+                        kind: RdSheetKind.settings,
+                        builder: (_) => const Column(children: [TextField()])),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final grip = find.byKey(const ValueKey('sheet-grip'));
+    final y = tester.getTopLeft(grip).dy;
+    final drag = await tester.startGesture(tester.getCenter(grip));
+    await tester.pump(const Duration(milliseconds: 600));
+    await drag.moveBy(const Offset(0, -26));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -54));
+    await drag.up();
+    await tester.pumpAndSettle();
+    final changed = tester.getTopLeft(grip).dy;
+    expect(changed, lessThan(y));
+    Future<void> twice() async {
+      await tester.tap(grip);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(grip);
+      await tester.pumpAndSettle();
+    }
+
+    await twice();
+    expect(tester.getTopLeft(grip).dy, closeTo(0, 1));
+    await twice();
+    expect(tester.getTopLeft(grip).dy, closeTo(changed, 1));
+  });
+
   testWidgets('seven logo taps reveal a reusable and hideable gallery',
       (tester) async {
     const page = MaterialApp(home: Scaffold(body: AboutBrand('test')));
@@ -72,52 +114,103 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
-  testWidgets('gallery opens all local examples without connecting',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 740);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: RdPreview()));
-    for (final label in [
-      '按钮',
-      '开关',
-      '单选',
-      '多选',
-      '滑动条',
-      '输入框',
-      '分段选择',
-      '列表与分组',
-      '折叠区域',
-      '菜单',
-      '抽屉',
-      '弹窗',
-      '控制按键',
-      '堆叠',
-      '扇形与环形',
-      '滚轮与摇杆',
-      '连接监测'
-    ]) {
-      final item = find.text(label);
-      if (item.evaluate().isEmpty)
-        await tester.scrollUntilVisible(item, 180,
-            scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(item);
-      await tester.pumpAndSettle();
-      await tester.tap(item);
-      await tester.pumpAndSettle();
-      expect(find.byType(RdPreviewFrame), findsOneWidget, reason: label);
-      if (label == '滚轮与摇杆') {
-        await tester.drag(
-            find.bySemanticsLabel('Scroll').first, const Offset(0, -28));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('摇杆'));
-        await tester.pumpAndSettle();
+  for (final narrow in [false, true]) {
+    testWidgets(
+        'gallery opens all local examples without connecting, narrow: $narrow',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 740);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: RdPreview()));
+      if (narrow) {
+        for (final choice in ['窄屏预览', '放大文字']) {
+          await tester.tap(find.byTooltip('组件库选项'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(choice));
+          await tester.pumpAndSettle();
+        }
       }
-      await tester.tap(find.byType(BackButton).first);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull, reason: label);
-    }
-  });
+      for (final label in [
+        '按钮',
+        '开关',
+        '单选',
+        '多选',
+        '滑动条',
+        '输入框',
+        '搜索框',
+        '自适应表单',
+        '精确数值',
+        '代码编辑器',
+        '布局预览',
+        '排列形态',
+        '选项菜单',
+        '设置恢复',
+        '分段选择',
+        '列表与分组',
+        '折叠区域',
+        '菜单',
+        '抽屉',
+        '弹窗',
+        '控制按键',
+        '堆叠',
+        '扇形与环形',
+        '方向键',
+        '网格与条状',
+        '分段组合',
+        '滚轮与摇杆',
+        '连接监测'
+      ]) {
+        final item = find.text(label);
+        if (item.evaluate().isEmpty)
+          await tester.scrollUntilVisible(item, 180,
+              scrollable: find.byType(Scrollable).first);
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(find.byType(RdPreviewFrame), findsOneWidget, reason: label);
+        if (label == '布局预览') {
+          await tester.tap(find.text('预览鼠标布局'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('切换预览方向'));
+          await tester.pumpAndSettle();
+          final hold =
+              await tester.startGesture(tester.getCenter(find.text('按住对比')));
+          await tester.pump();
+          expect(find.text('当前布局'), findsOneWidget);
+          await hold.up();
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('应用布局'));
+          await tester.pumpAndSettle();
+          expect(find.text('已应用到当前示例'), findsOneWidget);
+        }
+        if (label == '代码编辑器' &&
+            Platform.environment.containsKey('REDESK_CONTROL_LIB')) {
+          await tester.tap(find.byTooltip('全屏编辑'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('试用'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('模拟'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('执行一次'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('状态 0.0 → 1.0'), findsOneWidget);
+          await tester.tap(find.byTooltip('返回编辑页'));
+          await tester.pumpAndSettle();
+        }
+        if (label == '滚轮与摇杆') {
+          await tester.drag(
+              find.bySemanticsLabel('Scroll').first, const Offset(0, -28));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('摇杆'));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byType(BackButton).first);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: label);
+      }
+    });
+  }
   testWidgets('recovery groups slider changes and restores only owned settings',
       (tester) async {
     final size = ValueNotifier<int>(38);

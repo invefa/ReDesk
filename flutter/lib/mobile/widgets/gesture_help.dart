@@ -169,6 +169,8 @@ class _GestureHelpState extends State<GestureHelp> {
                               },
                             ),
                             InkWell(
+                              borderRadius:
+                                  const BorderRadius.all(Radius.circular(12)),
                               onTap: () async {
                                 await _virtualMouseMode.toggleVirtualMouse();
                                 // Exit relative mouse mode when virtual mouse is hidden
@@ -258,6 +260,8 @@ class _GestureHelpState extends State<GestureHelp> {
                                     },
                                   ),
                                   InkWell(
+                                    borderRadius: const BorderRadius.all(
+                                        Radius.circular(12)),
                                     onTap: () async {
                                       await _virtualMouseMode
                                           .toggleVirtualJoystick();
@@ -296,6 +300,8 @@ class _GestureHelpState extends State<GestureHelp> {
                                         },
                                       ),
                                       InkWell(
+                                        borderRadius: const BorderRadius.all(
+                                            Radius.circular(12)),
                                         onTap: () {
                                           widget.inputModel!
                                               .toggleRelativeMouseMode();

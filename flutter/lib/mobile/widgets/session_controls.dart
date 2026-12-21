@@ -12,6 +12,7 @@ import 'floating_control_pad.dart'
     show
         ControlHold,
         FloatingControlPad,
+        FloatingControlPadState,
         layoutIcons,
         ControlLanding,
         ControlOutlinePainter,
@@ -93,7 +94,7 @@ Future<String?> _chooseAction(BuildContext context,
                 child: SafeArea(
                     top: false,
                     child: SizedBox(
-                        height: MediaQuery.sizeOf(context).height * .82,
+                        height: double.infinity,
                         child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: Column(children: [
@@ -392,7 +393,7 @@ Future<String?> _chooseAction(BuildContext context,
                                   const Spacer(),
                                   if (added > 0)
                                     Text('已添加 $added 个',
-                                        style: const TextStyle(fontSize: 12))
+                                        style: RdStyle.hint(context))
                                 ])
                               ]
                             ])))));
@@ -1139,6 +1140,9 @@ class _KeyTrialState extends State<_KeyTrial> {
             child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: FloatingControlPad.preview(
+                    key: context
+                        .findAncestorStateOfType<_ControlPreviewState>()
+                        ?.player,
                     settings: widget.settings,
                     previewSlot: widget.slot,
                     trace: (value) {

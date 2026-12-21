@@ -10,6 +10,8 @@ class RdStyle {
   static const compactRow = 48.0;
   static const caption =
       TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.w400);
+  static TextStyle hint(BuildContext context) =>
+      caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
   static const contentInset = 16.0;
   static const rowHeight = 55.0;
   static const groupRadius = BorderRadius.all(Radius.circular(16));
@@ -68,7 +70,10 @@ ThemeData rdMobileTheme(ThemeData theme, {int? seed}) {
         decoration: BoxDecoration(
             color: ink.withOpacity(.94), borderRadius: RdStyle.controlRadius)),
     dividerColor: border,
-    textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
+    textTheme: theme.textTheme
+        .apply(bodyColor: ink, displayColor: ink)
+        .copyWith(
+            bodySmall: theme.textTheme.bodySmall?.copyWith(color: secondary)),
     appBarTheme: theme.appBarTheme.copyWith(
         backgroundColor: page,
         foregroundColor: ink,

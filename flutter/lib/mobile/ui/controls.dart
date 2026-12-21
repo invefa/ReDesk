@@ -195,6 +195,9 @@ class RdSegments extends StatelessWidget {
                                 selected: i == index,
                                 child: TextButton(
                                     style: TextButton.styleFrom(
+                                        shape: const RoundedRectangleBorder(
+                                            borderRadius:
+                                                RdStyle.controlRadius),
                                         foregroundColor: i == index
                                             ? colors.primary
                                             : colors.onSurfaceVariant,

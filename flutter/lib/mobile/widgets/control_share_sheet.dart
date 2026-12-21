@@ -24,7 +24,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                     padding: EdgeInsets.fromLTRB(
                         0, 0, 0, MediaQuery.viewInsetsOf(ctx).bottom),
                     child: SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .78,
+                        height: double.infinity,
                         child: Column(children: [
                           Padding(
                               padding:
@@ -71,8 +71,27 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                       style: Theme.of(ctx)
                                           .listTileTheme
                                           .subtitleTextStyle),
+                                  if (saveTo != null && !share.component)
+                                    Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: TextButton.icon(
+                                            icon: const Icon(
+                                                Icons.preview_outlined),
+                                            label: const Text('预览布局'),
+                                            onPressed: () {
+                                              FocusScope.of(ctx).unfocus();
+                                              previewLayoutPreset(
+                                                  ctx,
+                                                  saveTo,
+                                                  name.isEmpty
+                                                      ? share.name
+                                                      : name,
+                                                  share.layout,
+                                                  readOnly: true);
+                                            })),
                                   if (saveTo != null)
-                                    const Text('保存后可在预设中手动应用。'),
+                                    Text('保存后可在预设中手动应用。',
+                                        style: RdStyle.hint(ctx)),
                                   if (scripts.isNotEmpty)
                                     Text('含 ' +
                                         scripts.length.toString() +

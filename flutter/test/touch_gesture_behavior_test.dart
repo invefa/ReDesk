@@ -305,8 +305,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('default tap is sent on up and a second tap adds only one click',
-      (tester) async {
+  testWidgets('instant mode sends each tap on up', (tester) async {
+    rdEffects.set('touchBindings', {'strategy': 'instant'});
+    addTearDown(() => rdEffects.set('touchBindings', null));
     final ffi = _Ffi();
     await _pumpRegion(tester, settingsFor(_Store()), ffi);
     for (int i = 1; i <= 2; i++) {
@@ -318,6 +319,17 @@ void main() {
     expect(ffi.input.taps.length, 4);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('automatic single tap waits only for the combination window',
+      (tester) async {
+    final ffi = _Ffi();
+    await _pumpRegion(tester, settingsFor(_Store()), ffi);
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump(const Duration(milliseconds: 149));
+    expect(ffi.input.taps, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(ffi.input.taps, [MouseButtons.left, MouseButtons.left]);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('tap then hold releases the held button once on cancel',
       (tester) async {
     final ffi = _Ffi();
@@ -326,6 +338,7 @@ void main() {
     final hold = await tester.startGesture(const Offset(300, 300));
     await tester.pump(const Duration(milliseconds: 400));
     expect(ffi.input.mouseEvents, [('down', MouseButtons.left)]);
+    expect(ffi.input.taps, isEmpty);
     await hold.cancel();
     await tester.pump();
     expect(ffi.input.mouseEvents,
