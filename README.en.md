@@ -2,13 +2,13 @@
 <h1 align="center">ReDesk</h1>
 <p align="center"><strong>Remote desktop controls built for touch</strong></p>
 <p align="center">
-  <a href="https://github.com/invefa/ReDesk/releases"><img alt="Pre-release" src="https://img.shields.io/github/v/release/invefa/ReDesk?include_prereleases&label=preview&color=215fc4"></a>
+  <a href="https://github.com/invefa/ReDesk/releases"><img alt="Stable release" src="https://img.shields.io/github/v/release/invefa/ReDesk?label=stable&color=215fc4"></a>
   <a href="https://github.com/invefa/ReDesk/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/invefa/ReDesk/total?color=215fc4"></a>
   <a href="https://github.com/invefa/ReDesk/actions/workflows/android-checks.yml"><img alt="Android UI checks" src="https://github.com/invefa/ReDesk/actions/workflows/android-checks.yml/badge.svg"></a>
   <a href="LICENCE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-46556d"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/invefa/ReDesk/releases"><strong>Download APK</strong></a> ·
+  <a href="https://github.com/invefa/ReDesk/releases/latest"><strong>Download APK</strong></a> ·
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="docs/README.md">Handbook</a> ·
   <a href="docs/scripting.md">Lua API</a> ·

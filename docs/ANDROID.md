@@ -9,7 +9,7 @@ Windows 日常试装和发布准备请使用[版本与发布](versioning.md)中�
 先进入准备存放仓库的目录。下列命令使用Bash，克隆后在仓库根目录执行。
 
 ```bash
-git clone --recursive --branch v1.8.0-beta.4 https://github.com/invefa/ReDesk.git
+git clone --recursive --branch v1.8.0 https://github.com/invefa/ReDesk.git
 cd ReDesk
 cargo install cargo-expand --version 1.0.95 --locked
 cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked

@@ -2,13 +2,13 @@
 <h1 align="center">ReDesk</h1>
 <p align="center"><strong>为触控设计的远程桌面客户端</strong></p>
 <p align="center">
-  <a href="https://github.com/invefa/ReDesk/releases"><img alt="Pre-release" src="https://img.shields.io/github/v/release/invefa/ReDesk?include_prereleases&label=preview&color=215fc4"></a>
+  <a href="https://github.com/invefa/ReDesk/releases"><img alt="Stable release" src="https://img.shields.io/github/v/release/invefa/ReDesk?label=stable&color=215fc4"></a>
   <a href="https://github.com/invefa/ReDesk/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/invefa/ReDesk/total?color=215fc4"></a>
   <a href="https://github.com/invefa/ReDesk/actions/workflows/android-checks.yml"><img alt="Android UI checks" src="https://github.com/invefa/ReDesk/actions/workflows/android-checks.yml/badge.svg"></a>
   <a href="LICENCE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-46556d"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/invefa/ReDesk/releases"><strong>下载应用</strong></a> ·
+  <a href="https://github.com/invefa/ReDesk/releases/latest"><strong>下载应用</strong></a> ·
   <a href="docs/getting-started.md">快速开始</a> ·
   <a href="docs/README.md">使用手册</a> ·
   <a href="docs/scripting.md">脚本开发</a> ·
@@ -22,7 +22,7 @@ ReDesk是一款基于[RustDesk](https://github.com/rustdesk/rustdesk)独立开�
 
 ## 连接你的电脑
 
-1. 从[发布页](https://github.com/invefa/ReDesk/releases)下载Android ARM64预览版APK，在手机上安装。
+1. 从[发布页](https://github.com/invefa/ReDesk/releases)下载Android ARM64正式版APK，在手机上安装。
 2. 在电脑上打开RustDesk。如果使用自建服务，在手机「设置 → 网络与服务器 → ID/中继服务器」填入对应地址和公钥。
 3. 在手机「设备」页点加号，输入电脑的设备ID。由电脑端接受请求，或输入连接密码。
 

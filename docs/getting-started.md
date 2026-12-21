@@ -4,21 +4,21 @@
 
 ## 安装Android客户端
 
-在[发布页](https://github.com/invefa/ReDesk/releases)展开目标版本的Assets，下载文件名以`-arm64.apk`结尾的安装包。当前预览面向ARM64手机。x86_64设备可在[历史版本](https://github.com/invefa/ReDesk/releases/tag/v1.8.0-beta.1)找到相应构建，功能以该版本说明为准。
+在[发布页](https://github.com/invefa/ReDesk/releases)展开目标版本的Assets，下载文件名以`-arm64.apk`结尾的安装包。当前正式版面向ARM64手机。x86_64设备可在[历史版本](https://github.com/invefa/ReDesk/releases/tag/v1.8.0-beta.1)找到相应构建，功能以该版本说明为准。
 
 需要核对下载内容时，在文件所在目录运行下列命令之一，将输出与该版本发布说明中的SHA-256逐位比较。
 
 ```powershell
-Get-FileHash ./ReDesk-1.8.0-beta.4-arm64.apk -Algorithm SHA256
+Get-FileHash ./ReDesk-1.8.0-arm64.apk -Algorithm SHA256
 ```
 
 ```sh
-sha256sum ReDesk-1.8.0-beta.4-arm64.apk
+sha256sum ReDesk-1.8.0-arm64.apk
 ```
 
-上面的命令以 Beta 4 为例，请替换成实际下载的文件名。新版可在「设置 → 关于 ReDesk」查看更新通道，轻点版本号展开构建详情，长按复制到问题反馈中。参见[版本与发布](versioning.md)。
+上面的命令以 1.8.0 为例，请替换成实际下载的文件名。新版可在「设置 → 关于 ReDesk」查看更新通道，轻点版本号展开构建详情，长按复制到问题反馈中。参见[版本与发布](versioning.md)。
 
-从beta.3升级到beta.4可以直接打开新APK覆盖安装。若系统提示签名冲突，先确认安装来源。自行签名的构建无法直接覆盖官方预览包。卸载会移除本地数据，升级前可在「设置 → 操作偏好」复制配置并妥善保存。
+从官方 Beta 4 升级到 1.8.0可以直接打开新APK覆盖安装。若系统提示签名冲突，先确认安装来源。自行签名的构建无法直接覆盖官方安装包。卸载会移除本地数据，升级前可在「设置 → 操作偏好」复制配置并妥善保存。
 
 ## 连到电脑
 
