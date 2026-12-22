@@ -436,18 +436,23 @@ class QualityPanel extends StatelessWidget {
                     Expanded(child: body)
                   ])))),
       Align(
-          alignment: compact ? Alignment.centerRight : Alignment.topRight,
+          alignment: Alignment.topRight,
           child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Material(
                   type: MaterialType.transparency,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    action(
-                        locked ? '解锁位置' : '锁定位置',
-                        locked ? Icons.lock_outline : Icons.lock_open_rounded,
-                        onLock),
-                    if (!compact) action('监测设置', Icons.tune, onSettings)
-                  ]))))
+                  child: Row(
+                      textDirection: TextDirection.ltr,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!compact) action('监测设置', Icons.tune, onSettings),
+                        action(
+                            locked ? '解锁位置' : '锁定位置',
+                            locked
+                                ? Icons.lock_outline
+                                : Icons.lock_open_rounded,
+                            onLock),
+                      ]))))
     ]);
   }
 }

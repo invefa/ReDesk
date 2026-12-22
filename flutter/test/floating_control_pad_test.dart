@@ -526,6 +526,8 @@ void main() {
       await tester.pumpAndSettle();
       final window = find.byType(QualityPanel);
       final bounds = tester.getRect(window);
+      final lockCenter = bounds.topRight + const Offset(-16, 16);
+      expect(tester.getCenter(find.byIcon(Icons.lock_outline)), lockCenter);
       expect(find.byIcon(Icons.tune), compact ? findsNothing : findsOneWidget);
       expect(find.text('等待采样'), compact ? findsNothing : findsOneWidget);
       final point = bounds.bottomLeft + const Offset(35, -12);
@@ -555,6 +557,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.lock_outline));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.lock_open_rounded), findsOneWidget);
+      expect(tester.getCenter(find.byIcon(Icons.lock_open_rounded)), lockCenter);
       expect(down.length, 4);
       await tester.dragFrom(point, const Offset(-45, 70));
       await tester.pumpAndSettle();
