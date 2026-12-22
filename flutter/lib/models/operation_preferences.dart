@@ -121,7 +121,26 @@ class OperationPreferences {
     return result;
   }
 
-  String export() => jsonEncode({'redesk': 1, 'options': snapshot()});
+  static const _backupKey = 'redesk-previous-preferences';
+  static const maxCharacters = 524288;
+  String get backup => _read(_backupKey);
+  String export() => _encode(snapshot());
+
+  String _encode(Map<String, String> values) {
+    final text = jsonEncode({'redesk': 1, 'options': values});
+    if (text.length > maxCharacters) throw const FormatException();
+    return text;
+  }
+
+  Map<String, String> changes(String text) {
+    final old = snapshot();
+    final next = _validate(text, old);
+    return {
+      for (final e in next.entries)
+        if (old[e.key] != e.value) e.key: e.value
+    };
+  }
+
   bool _restoring = false;
   Future<void> restore(String text) async {
     if (_restoring) throw StateError('配置正在导入');
@@ -133,13 +152,13 @@ class OperationPreferences {
     }
   }
 
-  Future<void> _restore(String text) async {
-    if (text.length > 524288 || _peer != null) throw const FormatException();
+  Map<String, String> _validate(String text, Map<String, String> old) {
+    if (text.length > maxCharacters || _peer != null)
+      throw const FormatException();
     final data = jsonDecode(text);
     if (data is! Map || data['redesk'] != 1 || data['options'] is! Map)
       throw const FormatException();
     final next = Map<String, String>.from(data['options']);
-    final old = snapshot();
     if (next.isEmpty) throw const FormatException();
     for (final e in next.entries) {
       if (!old.containsKey(e.key)) throw const FormatException();
@@ -212,10 +231,20 @@ class OperationPreferences {
         }
       }
     }
+    return next;
+  }
+
+  Future<void> _restore(String text) async {
+    final old = snapshot();
+    final next = _validate(text, old);
+    next.removeWhere((key, value) => old[key] == value);
+    if (next.isEmpty) return;
+    final previous = backup;
+    final undo = _encode({for (final key in next.keys) key: old[key]!});
+    await _write(_backupKey, undo);
     final written = <String>[];
     try {
       for (final e in next.entries) {
-        if (e.value == old[e.key]) continue;
         await _write(e.key, e.value);
         written.add(e.key);
       }
@@ -224,6 +253,7 @@ class OperationPreferences {
       for (final key in written.reversed) {
         await _write(key, old[key]!);
       }
+      await _write(_backupKey, previous);
       reload();
       rethrow;
     }

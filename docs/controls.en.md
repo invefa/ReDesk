@@ -25,4 +25,6 @@ Controls inherit defaults until you override size, opacity or borders. Check the
 
 A control preset adds one control or group. A layout preset replaces the arrangement after you apply it. Rotate the preview and hold to compare with the current layout first. Preferences include global controls, keyboard and gestures. Importing preferences replaces these settings.
 
+Use Settings > Preferences and backups to transfer preferences through the clipboard or a .redesk file. Review the change counts and preview a changed layout before importing. ReDesk keeps one local backup of replaced settings. Restoring the backup also saves the values it replaces.
+
 Review the actions and scripts before using a shared preset. [Try these examples](../examples/README.en.md). If every toolbar is gone, press Back twice and open layout settings from the lower left of the exit dialog. You can also edit the layout from the home screen.

@@ -92,6 +92,7 @@ class _RdSettingsIndexState extends State<RdSettingsIndex> {
   final query = TextEditingController();
   final searchFocus = FocusNode();
   static const keywords = {
+    '配置与备份': '导入 导出 剪贴板 复制操作配置 恢复 import export clipboard backup',
     '画面与显示': '缩放 平移 指针跟随 键盘避让 余量',
     '鼠标与触控': '点击 长按 滚动 手势 触摸',
     '键盘与输入': '快捷键 扩展键盘 输入法 布局',

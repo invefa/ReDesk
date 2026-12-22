@@ -3,8 +3,7 @@ import '../widgets/session_recovery.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import '../widgets/quality_float.dart' show MonitorOptions;
 import '../widgets/appearance.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
-import '../../models/operation_preferences.dart';
+import 'preferences_page.dart';
 import 'redesk_about.dart';
 import '../widgets/rd_ui.dart';
 import '../widgets/session_controls.dart';
@@ -400,28 +399,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                         Icons.extension_outlined, '第三方服务', () => open('第三方服务'))
                 ]),
                 RdSection('操作偏好', [
-                  RdTile(Icons.content_copy_outlined, '复制操作配置', () async {
-                    await Clipboard.setData(ClipboardData(
-                        text: OperationPreferences.instance.export()));
-                    showToast(rdText('已复制控制布局、键盘和手势配置'));
-                  }),
-                  RdTile(Icons.content_paste_outlined, '从剪贴板导入', () async {
-                    final text =
-                        (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-                    if (text == null || !mounted) {
-                      showToast(rdText('剪贴板中没有配置'));
-                      return;
-                    }
-                    final ok = await rdConfirm(context, '导入操作配置？',
-                        '将覆盖全局控制布局、键盘和手势设置。', confirm: '导入');
-                    if (!ok || !mounted) return;
-                    try {
-                      await OperationPreferences.instance.restore(text);
-                      showToast(rdText('已导入操作配置'));
-                    } catch (_) {
-                      showToast(rdText('导入失败，请检查配置内容'));
-                    }
-                  })
+                  RdTile(Icons.settings_backup_restore_rounded, '配置与备份',
+                      () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => const PreferencesPage())))
                 ]),
                 RdSection('其他', [
                   if (!incomingOnly)

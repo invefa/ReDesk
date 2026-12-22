@@ -3,6 +3,47 @@ import 'package:flutter_hbb/models/operation_preferences.dart';
 import 'package:flutter_hbb/models/control_pad_settings.dart';
 
 void main() {
+  test(
+      'preview is read-only and restoring a backup touches just the changed keys',
+      () async {
+    final store = {'pad-button-size': '44', 'keyboard-margin': '12'};
+    final prefs = OperationPreferences()
+      ..configure((k) => store[k] ?? '', (k, v) async {
+        store[k] = v;
+      });
+    const source =
+        '{"redesk":1,"options":{"pad-button-size":"52","keyboard-margin":"12"}}';
+    expect(prefs.changes(source), {'pad-button-size': '52'});
+    expect(prefs.backup, isEmpty);
+    await prefs.restore(source);
+    final backup = prefs.backup;
+    expect(prefs.changes(backup), {'pad-button-size': '44'});
+    await prefs.restore(source);
+    expect(prefs.backup, backup);
+    store['keyboard-margin'] = '24';
+    await prefs.restore(backup);
+    expect(store['keyboard-margin'], '24');
+    expect(store['pad-button-size'], '44');
+    expect(prefs.changes(prefs.backup), {'pad-button-size': '52'});
+  });
+
+  test('failed restore rolls back changes and preserves the earlier backup',
+      () async {
+    final store = {'pad-button-size': '44', 'keyboard-margin': '12'};
+    final prefs = OperationPreferences()
+      ..configure((k) => store[k] ?? '', (k, v) async {
+        if (k == 'keyboard-margin') throw StateError('write failed');
+        store[k] = v;
+      });
+    await prefs.restore('{"redesk":1,"options":{"pad-button-size":"50"}}');
+    final previous = Map.of(store);
+    await expectLater(
+        prefs.restore(
+            '{"redesk":1,"options":{"pad-button-size":"52","keyboard-margin":"25"}}'),
+        throwsStateError);
+    expect(store, previous);
+  });
+
   test('preset libraries are shared across independent devices', () async {
     final store = <String, String>{};
     final prefs = OperationPreferences()

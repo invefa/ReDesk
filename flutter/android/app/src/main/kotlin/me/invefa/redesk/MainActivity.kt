@@ -515,7 +515,20 @@ class MainActivity : FlutterActivity() {
                                 temporary = temporaryFile
                                 contentResolver.openInputStream(uri)?.use { input ->
                                     FileOutputStream(temporaryFile).use { output ->
-                                        input.copyTo(output)
+                                        val limit = arguments?.get("maxBytes") as? Int
+                                        if (limit == null) {
+                                            input.copyTo(output)
+                                        } else {
+                                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                            var remaining = limit
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                require(count <= remaining) { "File too large" }
+                                                output.write(buffer, 0, count)
+                                                remaining -= count
+                                            }
+                                        }
                                     }
                                 } ?: throw IllegalStateException("Unable to open the selected document")
                                 if (!overwrite) {
