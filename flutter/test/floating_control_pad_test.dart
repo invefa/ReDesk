@@ -578,18 +578,18 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
         width: 150, height: 120,
         child: QualityPanel(compact: false, locked: false,
-            metric: 'queue', onLock: () {}, onSettings: () {},
-            samples: const [(timeMs: 1000, latency: 20, videoFps: 50,
+            config:MonitorConfig({}), charts:const [14], onLock: () {}, onSettings: () {},
+            samples: const [VideoSample(timeMs: 1000, latency: 20, videoFps: 50,
               renderFps: 45, queueMs: 2.5, conversionMs: 4.0)],
             rows: [for (var i = 0; i < 14; i++) QualityMetric(i, null)])))));
     await tester.pumpAndSettle();
     final lock = tester.getRect(find.byIcon(Icons.lock_open_rounded));
-    expect(find.text('2.5 ms'), findsOneWidget);
+    expect(find.textContaining('2.5 ms',findRichText:true), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, -240));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byIcon(Icons.lock_open_rounded)), lock);
     expect(tester.getRect(find.byType(ListView)).top, greaterThanOrEqualTo(lock.bottom));
-    expect(find.text('2.5 ms'), findsOneWidget);
+    expect(find.textContaining('2.5 ms',findRichText:true), findsOneWidget);
     expect(find.text('绘制间隔').hitTestable(), findsOneWidget);
   });
 

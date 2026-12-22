@@ -4205,27 +4205,58 @@ class QualityMonitorData {
   String? chroma;
 }
 
-typedef VideoSample = ({
-  int timeMs,
-  int? latency,
-  int? videoFps,
-  int renderFps,
-  double? queueMs,
-  double? conversionMs,
-});
+class VideoSample {
+  const VideoSample({
+    required this.timeMs,
+    this.latency,
+    this.videoFps,
+    this.renderFps,
+    this.queueMs,
+    this.conversionMs,
+    this.receiveKB,
+    this.bitrate,
+    this.convertedFps,
+    this.gestureMs,
+    this.dispatchMs,
+    this.intervalMs,
+  });
+  final int timeMs;
+  final int? latency, videoFps, renderFps, convertedFps;
+  final double? queueMs, conversionMs, receiveKB, bitrate, gestureMs, dispatchMs, intervalMs;
+
+  static double? receiveRate(String? speed) {
+    if (speed == null) return null;
+    final match = RegExp(r'^([0-9.]+)\s*([kKmM]?)B/s$').firstMatch(speed.trim());
+    if (match == null) return null;
+    final n = double.tryParse(match[1]!);
+    if (n == null || !n.isFinite) return null;
+    return switch (match[2]!.toLowerCase()) {
+      'm' => n * 1024,
+      'k' => n,
+      _ => n / 1024
+    };
+  }
+}
 
 class VideoFrameStats {
   VideoFrameStats({Stopwatch? clock}) : _clock = clock ?? Stopwatch();
   final Stopwatch _clock;
   int _windowStart = 0, _queued = 0;
   final _history = <VideoSample>[];
-  List<VideoSample> get history => List.unmodifiable(_history);
+  List<VideoSample> get history => recent(60);
+  List<VideoSample> recent(int seconds) {
+    if (_history.isEmpty) return const [];
+    final first = _history.last.timeMs - seconds * 1000;
+    return List.unmodifiable(_history.skipWhile((s) => s.timeMs < first));
+  }
+  bool _hasInput = false;
   double? queueMs;
   int _converted = 0, _painted = 0, _micros = 0;
   int? convertedFps, paintedFps;
   double? conversionMs;
   double? gestureMs, dispatchMs, paintIntervalMs;
   void input(int gesture, int dispatch) {
+    _hasInput = true;
     gestureMs = gesture / 1000;
     dispatchMs = dispatch / 1000;
   }
@@ -4250,6 +4281,7 @@ class VideoFrameStats {
     _clock.stop();
     _clock.reset();
     _history.clear();
+    _hasInput = false;
     _windowStart = _queued = 0;
     queueMs = null;
     _generation = _lastPaint = 0;
@@ -4259,7 +4291,7 @@ class VideoFrameStats {
     conversionMs = gestureMs = dispatchMs = paintIntervalMs = null;
   }
 
-  void sample({int? latency, int? videoFps}) {
+  void sample({int? latency, int? videoFps, double? receiveKB, double? bitrate}) {
     final now = _clock.elapsedMicroseconds;
     final elapsed = now - _windowStart;
     // Status messages may arrive in bursts. Keep accumulating across short windows.
@@ -4271,9 +4303,15 @@ class VideoFrameStats {
       conversionMs = _converted == 0 ? null : _micros / _converted / 1000;
       queueMs = _converted == 0 ? null : _queued / _converted / 1000;
       final time = now ~/ 1000;
-      _history.removeWhere((point) => time - point.timeMs > 60000);
-      _history.add((
+      _history.removeWhere((point) => time - point.timeMs > 120000);
+      _history.add(VideoSample(
         timeMs: time,
+        receiveKB: receiveKB,
+        bitrate: bitrate,
+        convertedFps: convertedFps,
+        gestureMs: _hasInput ? gestureMs : null,
+        dispatchMs: _hasInput ? dispatchMs : null,
+        intervalMs: paintIntervalMs,
         latency: latency,
         videoFps: videoFps,
         renderFps: paintedFps!,
@@ -4281,6 +4319,7 @@ class VideoFrameStats {
         conversionMs: conversionMs
       ));
     }
+    _hasInput = false;
     _windowStart = now;
     _clock.start();
     _converted = _painted = _micros = _queued = 0;
@@ -4333,9 +4372,7 @@ class QualityMonitorModel with ChangeNotifier {
           final currentDisplay = pi.currentDisplay;
           if (currentDisplay != kAllDisplayValue) {
             final fps2 = fps[currentDisplay.toString()];
-            if (fps2 != null) {
-              _data.fps = fps2.toString();
-            }
+            _data.fps = fps2?.toString();
           } else if (fps.isNotEmpty) {
             final fpsList = [];
             for (var i = 0; i < pi.displays.length; i++) {
@@ -4365,7 +4402,10 @@ class QualityMonitorModel with ChangeNotifier {
           show &&
           evt['fps'] is String &&
           (evt['fps'] as String).isNotEmpty) {
-        frames.sample(latency: int.tryParse(_data.delay ?? ''),
+        frames.sample(
+            receiveKB: VideoSample.receiveRate(_data.speed),
+            bitrate: int.tryParse(_data.targetBitrate ?? '')?.toDouble(),
+            latency: int.tryParse(_data.delay ?? ''),
             videoFps: int.tryParse(_data.fps ?? ''));
       }
       notifyListeners();

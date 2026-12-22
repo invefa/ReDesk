@@ -27,7 +27,13 @@ Display settings can follow the pointer while typing. Clearance defaults to 12 d
 
 The retry timer pauses by default while the app is in the background or the network is down. Under Background retries, choose whether to keep counting in the background, restart the timer on return, or require a manual retry after returning.
 
-The standard monitor shows a 60-second timeline above the readings. Choose a metric in monitor settings. Compact mode shows only readings and the lock button. Switch between latency, video FPS, render FPS, time queued before conversion and conversion time. The last two metrics are averages per sample on the phone. Freezing the graph keeps the current view while sampling continues. Turning the monitor off clears the history.
+In Settings > Connection monitor, enable metrics with their switches and drag the handles to reorder them. Tap Value to show a chart. Charts appear above numeric rows, preserving the order within each group. Connection type, codec, chroma and resolution are text only.
+
+Charts share a 10, 30, 60 or 120 second window. Adjust height, grid lines, fill and value colors under Values and charts. Choose Curve > Chart settings to change a metric’s color or set a fixed upper limit. The readout still shows the actual value when the line reaches that limit. Freeze the graph in Connection info to compare samples while monitoring continues.
+
+Queue and conversion times are averages per sample on the phone. Gesture and dispatch times use the last input in each interval. Gaps indicate missing samples. Turning off monitoring clears history.
+
+Compact mode shows values and the lock button. Enable Separate compact metrics to choose a different set and order, initially latency and FPS. Switch back to standard mode to restore your charts.
 
 Connection recovery controls the retry window, maximum interval, retry on resume and keyboard restoration. When locked, all touches pass through to the remote screen except on the lock and settings buttons. In compact mode, unlock first and then double-tap the readings to open settings. Start with latency, FPS, receive rate and connection type. Add codec and render FPS when diagnosing stutter. Unlock the monitor to move it.
 

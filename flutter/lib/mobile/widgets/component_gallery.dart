@@ -11,6 +11,7 @@ import '../ui/menu.dart';
 import '../ui/ui_failures.dart';
 import 'floating_control_pad.dart';
 import 'quality_float.dart';
+import '../../models/model.dart' show VideoSample;
 import 'rd_ui.dart';
 
 const _catalog = {
@@ -223,26 +224,31 @@ class _Detail extends StatefulWidget {
 
 class _DetailState extends State<_Detail> {
   bool enabled = true;
-  bool monitorLocked = false;
-  String timeline = 'latency';
+  Map<String, dynamic> monitorStyle = <String, dynamic>{'mask': 1039};
+  MonitorConfig get monitorConfig =>
+      MonitorConfig({...monitorStyle, 'compact': enabled});
 
   void monitorSettings() {
     rdSheet<void>(
         context: context,
         kind: RdSheetKind.settings,
-        builder: (context) => StatefulBuilder(builder: (context, refresh) {
-          void update(String key, dynamic value) {
-            edit(() {
-              if (key == 'compact') enabled = value;
-              if (key == 'lock') monitorLocked = value;
-              if (key == 'timeline') timeline = value;
-            });
-            refresh(() {});
-          }
-          return SafeArea(top: false, child: SingleChildScrollView(
-              child: RdSection('连接监测', monitorDisplayOptions(
-                  context, enabled, monitorLocked, timeline, update))));
-        }));
+        builder: (ctx) => StatefulBuilder(builder: (context, refresh) {
+              void update(String key, dynamic value) {
+                edit(() {
+                  if (key == 'compact') enabled = value;
+                  monitorStyle = monitorConfig.updated(key, value);
+                });
+                refresh(() {});
+              }
+
+              return SafeArea(
+                  top: false,
+                  child: ListView(shrinkWrap: true, children: [
+                    RdSection('连接监测',
+                        monitorDisplayOptions(context, monitorConfig, update)),
+                    MonitorEditor(monitorConfig, update),
+                  ]));
+            }));
   }
 
   int index = 0, mask = 17, count = 4, interval = 240;
@@ -480,11 +486,18 @@ class _DetailState extends State<_Detail> {
           RdTile(Icons.desktop_windows_outlined, '工作站', () => show('工作站'),
               value: '在线'),
           toggle('自动重连'),
-          RdSelectTile(title: '排列方向', value: index.toString(),
+          RdSelectTile(
+              title: '排列方向',
+              value: index.toString(),
               options: const {'0': '自动', '1': '横向', '2': '纵向'},
               onChanged: (v) => edit(() => index = int.parse(v))),
-          RdSliderTile(title: '大小', min: 32, max: 64, unit: 'dp',
-              value: size, onChanged: (v) => edit(() => size = v))
+          RdSliderTile(
+              title: '大小',
+              min: 32,
+              max: 64,
+              unit: 'dp',
+              value: size,
+              onChanged: (v) => edit(() => size = v))
         ]);
       case '菜单':
         return RdMenu.button(ctx,
@@ -521,28 +534,57 @@ class _DetailState extends State<_Detail> {
                         ])),
             child: Text(rdText('打开抽屉')));
       case '连接监测':
+        final config = monitorConfig;
+        final charts = config.visible.where(config.graph).toList();
+        final values = [
+          '28 ms',
+          '30',
+          '1250 kB/s',
+          'H264',
+          '1500',
+          '4:2:0',
+          '1920 × 1080',
+          '30',
+          '30',
+          '1.1 ms',
+          rdText('直连'),
+          '4 ms',
+          '2 ms',
+          '33 ms',
+          '0.4 ms'
+        ];
         return SizedBox(
-            width: 150,
-            height: enabled ? 88 : 162,
+            width: config.width,
+            height: config.panelHeight,
             child: QualityPanel(
-              compact: enabled, locked: monitorLocked,
-              onLock: () => edit(() => monitorLocked = !monitorLocked),
+              compact: enabled,
+              locked: monitorStyle['lock'] == true,
+              onLock: () => edit(
+                  () => monitorStyle['lock'] = monitorStyle['lock'] != true),
               onSettings: monitorSettings,
-              metric: timeline,
+              config: config,
+              charts: charts,
               samples: [
-                for (var i = 0; i <= 60; i++)
-                  (timeMs: i * 1000, latency: 28 + i * 7 % 9 + (i == 43 ? 32 : 0),
-                    videoFps: 30, renderFps: 30, queueMs: .4, conversionMs: 1.1)
+                for (var i = 120 - config.seconds; i <= 120; i++)
+                  VideoSample(
+                      timeMs: i * 1000,
+                      latency:
+                          i == 120 ? 28 : 21 + i * 7 % 9 + (i == 113 ? 32 : 0),
+                      videoFps: i == 113 ? 18 : 30,
+                      renderFps: i == 113 ? 17 : 30,
+                      queueMs: .4,
+                      conversionMs: 1.1,
+                      receiveKB: 1250,
+                      bitrate: 1500,
+                      convertedFps: 30,
+                      gestureMs: 4,
+                      dispatchMs: 2,
+                      intervalMs: 33)
               ],
               rows: [
-                for (final e in {
-                  0: '28 ms',
-                  1: '30',
-                  2: '1.2 MB/s',
-                  3: 'H264',
-                  10: rdText('直连')
-                }.entries)
-                  QualityMetric(e.key, e.value)
+                for (final i in config.visible)
+                  if (!config.graph(i))
+                    QualityMetric(i, values[i], colored: config.colored)
               ],
             ));
       default:

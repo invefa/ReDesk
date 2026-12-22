@@ -11,6 +11,22 @@ void setRdLanguage(String preference, String system) {
 String rdText(String label) => _english ? _labels[label] ?? label : label;
 
 const _labels = <String, String>{
+  '数值': 'Value',
+  '数值与曲线': 'Values and charts',
+  '紧凑模式独立指标': 'Separate compact metrics',
+  '紧凑模式指标': 'Compact metrics',
+  '曲线设置': 'Chart settings',
+  '曲线颜色': 'Chart color',
+  '曲线高度': 'Chart height',
+  '网格线': 'Grid lines',
+  '曲线填充': 'Fill charts',
+  '纵轴范围': 'Vertical scale',
+  '纵轴上限': 'Maximum',
+  '数值着色': 'Color readings',
+  '时间范围': 'Time window',
+  '固定': 'Fixed',
+  '绿色': 'Green',
+  '蓝色': 'Blue',
   '时间轴指标': 'Timeline metric',
   '现在': 'Now',
   '锁定后，按钮以外的触摸会传到远程画面。': 'When locked, touches outside the buttons go to the remote screen.',

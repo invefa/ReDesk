@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import '../../models/model.dart';
 import '../../models/control_pad_settings.dart';
 import 'rd_ui.dart';
+import '../ui/menu.dart';
+
+part 'monitor_editor.dart';
 
 class QualityFloat extends StatefulWidget {
   const QualityFloat(this.monitor, {super.key, this.controls = const []});
@@ -17,26 +20,17 @@ class QualityFloat extends StatefulWidget {
 
 mixin class MonitorOptions {
   final pad = ControlPadSettings.instance;
-  List<String> get labels => QualityMetric.labels;
   Map<String, dynamic> get options =>
       pad.appearance['monitor'] is Map<String, dynamic>
           ? Map.of(pad.appearance['monitor'])
           : {};
-  int get mask => options['mask'] is int &&
-          (options['mask'] as int) > 0 &&
-          (options['mask'] as int) < 16384
-      ? options['mask']
-      : 79;
   double get alpha => options['alpha'] is num
       ? (options['alpha'] as num).toDouble().clamp(30, 100)
       : 80;
   bool get compact => options['compact'] == true;
-  String get timeline => timelineMetrics.containsKey(options['timeline'])
-      ? options['timeline'] as String
-      : 'latency';
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
-      pad.updateStyle('monitor', {...options, key: value});
+      pad.updateStyle('monitor', MonitorConfig(options).updated(key, value));
   void settings(BuildContext context,
       {QualityMonitorModel? monitor,
       bool Function()? readDefault,
@@ -93,7 +87,7 @@ mixin class MonitorOptions {
                                   title: Text(rdText('窗口边框')),
                                   trailing: RdFrameChoice('quality')),
                               ...monitorDisplayOptions(
-                                  context, compact, locked, timeline, change),
+                                  context, MonitorConfig(options), change),
                               RdSliderTile(
                                   title: '背景不透明度',
                                   onReset: () => change('alpha', 80),
@@ -111,21 +105,7 @@ mixin class MonitorOptions {
                                       listenable: monitor,
                                       builder: (context, _) =>
                                           QualityHistory(monitor.frames))),
-                            RdSection(
-                                '显示指标',
-                                [
-                                  Wrap(spacing: 8, children: [
-                                    for (int i = 0; i < labels.length; i++)
-                                      RdMultiSelect(
-                                          label: Text(rdText(labels[i])),
-                                          selected: mask & (1 << i) != 0,
-                                          onSelected: (v) {
-                                            final next = mask ^ (1 << i);
-                                            if (next != 0) change('mask', next);
-                                          })
-                                  ]),
-                                ],
-                                inset: 12),
+                            MonitorEditor(MonitorConfig(options), change),
                             TextButton(
                                 onPressed: () => change(
                                     MediaQuery.orientationOf(ctx) ==
@@ -153,7 +133,8 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
         final data = widget.monitor.data;
         final rect = widget.monitor.parent.target?.ffiModel.rect;
         final stats = widget.monitor.frames;
-        final direct = mask & 1024 == 0
+        final config = MonitorConfig(options);
+        final direct = config.mask & 1024 == 0
             ? null
             : widget.monitor.parent.target?.ffiModel.direct;
         final values = [
@@ -170,35 +151,31 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           stats.paintedFps?.toString(),
           stats.conversionMs == null
               ? null
-              : stats.conversionMs!.toStringAsFixed(1) + ' ms',
+              : '${stats.conversionMs!.toStringAsFixed(1)} ms',
           direct == null ? null : rdText(direct ? '直连' : '中继'),
           for (final value in [
             stats.gestureMs,
             stats.dispatchMs,
             stats.paintIntervalMs
           ])
-            value == null ? null : value.toStringAsFixed(1) + ' ms',
+            value == null ? null : '${value.toStringAsFixed(1)} ms',
+          stats.queueMs == null
+              ? null
+              : '${stats.queueMs!.toStringAsFixed(1)} ms',
         ];
-        final rows = [
-          for (final i in const [0, 10, 1, 7, 8, 9, 11, 12, 13, 2, 4, 3, 5, 6])
-            if (mask & (1 << i) != 0) i
-        ];
+        final rows = config.visible;
+        final charts = rows.where(config.graph).toList();
         return LayoutBuilder(builder: (context, box) {
           final size = box.biggest;
           if (viewport != size) {
             drag = null;
             viewport = size;
           }
-          if (size.width < 48 || size.height < 48)
+          if (size.width < 48 || size.height < 48) {
             return const SizedBox.shrink();
-          final split = rows.indexWhere((i) => i == 3 || i == 5 || i == 6);
-          final simple = rows.every((i) => i < 2);
-          final preferred = compact && simple ? 110.0 : 150.0;
-          final width = (size.width - 16).clamp(32.0, preferred);
-          final fullHeight = (compact ? 10.0 : 84.0) +
-              rows.length * 15 +
-              (split > 0 ? 3.0 : 0);
-          final height = fullHeight.clamp(32.0, size.height - 16);
+          }
+          final width = (size.width - 16).clamp(32.0, config.width);
+          final height = config.panelHeight.clamp(32.0, size.height - 16);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
           double fraction(int i, double fallback) =>
@@ -243,16 +220,20 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                               dx > 0 ? (p.dx - 8) / dx : 1,
                               dy > 0 ? (p.dy - 8) / dy : 0
                             ]).whenComplete(() {
-                              if (mounted && drag == p)
+                              if (mounted && drag == p) {
                                 setState(() => drag = null);
+                              }
                             });
                           },
                     child: QualityPanel(
                       compact: compact,
                       locked: locked,
                       opacity: alpha / 100,
-                      metric: timeline,
-                      samples: compact ? const [] : stats.history,
+                      config: config,
+                      charts: charts,
+                      samples: charts.isEmpty
+                          ? const []
+                          : stats.recent(config.seconds),
                       onLock: () {
                         drag = null;
                         change('lock', !locked);
@@ -260,11 +241,9 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                       onSettings: () =>
                           settings(context, monitor: widget.monitor),
                       rows: [
-                        for (final i in rows) ...[
-                          if (split > 0 && i == rows[split])
-                            const SizedBox(height: 3),
-                          QualityMetric(i, values[i])
-                        ]
+                        for (final i in rows)
+                          if (!config.graph(i))
+                            QualityMetric(i, values[i], colored: config.colored)
                       ],
                     ))))
           ]);
@@ -286,48 +265,40 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
   }
 }
 
-List<Widget> monitorDisplayOptions(BuildContext context, bool compact,
-        bool locked, String metric, void Function(String, dynamic) update) =>
-    [
-      RdSwitchTile(
-          title: Text(rdText('紧凑模式')),
-          value: compact,
-          onChanged: (v) => update('compact', v)),
-      if (!compact)
-        RdSelectTile(
-            title: '时间轴指标',
-            value: metric,
-            options: timelineMetrics,
-            onChanged: (v) => update('timeline', v)),
-      RdSwitchTile(
-          title: Text(rdText('锁定位置')),
-          value: locked,
-          subtitle:
-              Text(rdText('锁定后，按钮以外的触摸会传到远程画面。'), style: RdStyle.hint(context)),
-          onChanged: (v) => update('lock', v)),
-    ];
-
-const timelineMetrics = {
-  'latency': '延迟',
-  'video': '帧率',
-  'render': '绘制帧率',
-  'queue': '转换前等待',
-  'convert': '转换耗时'
+final timelineMetrics = {
+  for (final e in _chartKeys.entries) e.value: QualityMetric.labels[e.key]
 };
 
 List<double?> _series(List<VideoSample> samples, String metric) => samples
     .map((s) => switch (metric) {
           'video' => s.videoFps?.toDouble(),
-          'render' => s.renderFps.toDouble(),
+          'speed' => s.receiveKB,
+          'bitrate' => s.bitrate,
+          'converted' => s.convertedFps?.toDouble(),
+          'gesture' => s.gestureMs,
+          'dispatch' => s.dispatchMs,
+          'interval' => s.intervalMs,
+          'render' => s.renderFps?.toDouble(),
           'queue' => s.queueMs,
           'convert' => s.conversionMs,
           _ => s.latency?.toDouble(),
         })
     .toList();
 
+String _unit(String metric) => switch (metric) {
+      'video' || 'converted' || 'render' => 'FPS',
+      'speed' => 'kB/s',
+      'bitrate' => 'kbps',
+      _ => 'ms',
+    };
+
 String _reading(String metric, double value) {
-  final unit = metric == 'video' || metric == 'render' ? 'FPS' : 'ms';
-  final decimals = metric == 'queue' || metric == 'convert' ? 1 : 0;
+  final unit = _unit(metric);
+  final decimals = metric == 'speed'
+      ? 2
+      : unit == 'ms' && metric != 'latency'
+          ? 1
+          : 0;
   return '${value.toStringAsFixed(decimals)} $unit';
 }
 
@@ -343,18 +314,60 @@ class QualityPanel extends StatelessWidget {
       required this.onLock,
       required this.onSettings,
       required this.samples,
-      this.metric = 'latency',
+      required this.config,
+      required this.charts,
       this.opacity = 1});
   final bool compact, locked;
   final double opacity;
-  final String metric;
+  final MonitorConfig config;
+  final List<int> charts;
   final List<VideoSample> samples;
-  final List<Widget> rows;
+  final List<QualityMetric> rows;
   final VoidCallback onLock, onSettings;
 
   @override
   Widget build(BuildContext context) {
-    final values = _series(samples, metric);
+    Widget heading(int i) {
+      final metric = _chartKeys[i]!;
+      final value =
+          samples.isEmpty ? null : _series([samples.last], metric).single;
+      return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(TextSpan(
+              style: const TextStyle(fontSize: 10, color: Colors.white70),
+              children: [
+                TextSpan(text: rdText(QualityMetric.labels[i])),
+                TextSpan(
+                    text: '   ${value == null ? '—' : _reading(metric, value)}',
+                    style: TextStyle(
+                        color: config.colored ? config.color(i) : Colors.white,
+                        fontFeatures: const [FontFeature.tabularFigures()]))
+              ])));
+    }
+
+    Widget plot(int i) {
+      final values = _series(samples, _chartKeys[i]!);
+      return SizedBox(
+          height: config.height,
+          child: values.any((v) => v != null)
+              ? CustomPaint(
+                  painter: _TrendPainter(
+                      samples,
+                      values,
+                      config.limit(i) ?? _peak(values),
+                      config.color(i),
+                      config.grid ? Colors.white12 : Colors.transparent,
+                      seconds: config.seconds,
+                      fill: config.fill))
+              : Center(
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(rdText('等待采样'),
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white54)))));
+    }
+
     const caption = TextStyle(fontSize: 10, color: Colors.white70);
     Widget action(String label, IconData icon, VoidCallback callback) =>
         SizedBox.square(
@@ -368,35 +381,25 @@ class QualityPanel extends StatelessWidget {
         padding: const EdgeInsets.only(left: 9, right: 65),
         child: Align(
             alignment: Alignment.centerLeft,
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(rdText(timelineMetrics[metric]!), style: caption),
-                      if (values.lastOrNull != null)
-                        Text(_reading(metric, values.last!),
-                            style: const TextStyle(
-                                fontSize: 10,
-                                color: Color(0xff91baff),
-                                fontFeatures: [FontFeature.tabularFigures()]))
-                    ]))));
+            child: charts.isEmpty
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(rdText('连接监测'), style: caption))
+                : heading(charts.first)));
     final body = ListView(
         primary: false,
         physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(7, compact ? 5 : 0, compact ? 32 : 7, 5),
+        padding: EdgeInsets.fromLTRB(7, compact ? 5 : 0, 7, 5),
         children: [
-          if (!compact) ...[
-            SizedBox(
-                height: 30,
-                child: values.any((v) => v != null)
-                    ? CustomPaint(
-                        painter: _TrendPainter(samples, values, _peak(values),
-                            const Color(0xff91baff), Colors.white12))
-                    : Center(
-                        child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(rdText('等待采样'), style: caption)))),
+          for (final i in charts) ...[
+            if (i != charts.first)
+              SizedBox(
+                  height: 20,
+                  child: Align(
+                      alignment: Alignment.centerLeft, child: heading(i))),
+            plot(i),
+          ],
+          if (charts.isNotEmpty)
             SizedBox(
                 height: 17,
                 child: Row(children: [
@@ -404,15 +407,21 @@ class QualityPanel extends StatelessWidget {
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text('−60 s', style: caption))),
+                          child: Text('−${config.seconds} s', style: caption))),
                   Expanded(
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerRight,
                           child: Text(rdText('现在'), style: caption)))
-                ]))
-          ],
-          ...rows
+                ])),
+          for (int index = 0; index < rows.length; index++)
+            if (compact &&
+                (index < 2 ||
+                    rows.length * 15 + 10 >
+                        MediaQuery.sizeOf(context).height - 16))
+              rows[index].withLockInset()
+            else
+              rows[index]
         ]);
     // Keep the Material and scrollable out of hit testing when locked.
     // The buttons are siblings so they stay interactive.
@@ -458,7 +467,12 @@ class QualityPanel extends StatelessWidget {
 }
 
 class QualityMetric extends StatelessWidget {
-  const QualityMetric(this.i, this.raw, {super.key});
+  const QualityMetric(this.i, this.raw,
+      {super.key, this.colored = true, this.lockInset = false});
+  final bool lockInset;
+  QualityMetric withLockInset() =>
+      QualityMetric(i, raw, colored: colored, lockInset: true);
+  final bool colored;
   final int i;
   final String? raw;
   static const labels = [
@@ -475,7 +489,8 @@ class QualityMetric extends StatelessWidget {
     '连接方式',
     '手势耗时',
     '本地派发',
-    '绘制间隔'
+    '绘制间隔',
+    '转换前等待'
   ];
   @override
   Widget build(BuildContext context) {
@@ -507,14 +522,14 @@ class QualityMetric extends StatelessWidget {
     if (i == 2 || i == 4) color = const Color(0xff98ccff);
     final digits = TextStyle(
         fontSize: 10,
-        color: color,
+        color: colored ? color : Colors.white,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final label = switch (i) {
       2 => '速率',
       4 => '码率',
       _ => labels[i],
     };
-    final suffix = i == 4 && unit.isEmpty && n != null ? 'kb' : unit;
+    final suffix = i == 4 && unit.isEmpty && n != null ? 'kbps' : unit;
     return SizedBox(
         height: 15,
         child: Row(children: [
@@ -529,17 +544,19 @@ class QualityMetric extends StatelessWidget {
           SizedBox(width: 7),
           Expanded(
               flex: 6,
-              child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                      TextSpan(text: number, style: digits, children: [
-                    if (suffix.isNotEmpty && number != '—')
-                      TextSpan(
-                          text: ' $suffix',
-                          style: TextStyle(
-                              fontSize: 9, color: const Color(0xff929ca9)))
-                  ]))))
+              child: Padding(
+                  padding: EdgeInsets.only(right: lockInset ? 22 : 0),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text.rich(
+                          TextSpan(text: number, style: digits, children: [
+                        if (suffix.isNotEmpty && number != '—')
+                          TextSpan(
+                              text: ' $suffix',
+                              style: TextStyle(
+                                  fontSize: 9, color: const Color(0xff929ca9)))
+                      ])))))
         ]));
   }
 }
@@ -558,11 +575,19 @@ class _QualityHistoryState extends State<QualityHistory> {
 
   @override
   Widget build(BuildContext context) {
-    final samples = paused ?? widget.frames.history;
+    final config = MonitorConfig(MonitorOptions().options);
+    final seconds = config.seconds;
+    final frozen = paused;
+    final samples = frozen == null || frozen.isEmpty
+        ? frozen ?? widget.frames.recent(seconds)
+        : frozen
+            .where((s) => frozen.last.timeMs - s.timeMs <= seconds * 1000)
+            .toList();
+    final id = _chartKeys.keys.firstWhere((i) => _chartKeys[i] == metric);
     final colors = Theme.of(context).colorScheme;
     final values = _series(samples, metric);
     final latest = values.lastOrNull;
-    final peak = _peak(values);
+    final peak = config.limit(id) ?? _peak(values);
     return Material(
         color: colors.surface,
         borderRadius: RdStyle.groupRadius,
@@ -575,12 +600,16 @@ class _QualityHistoryState extends State<QualityHistory> {
                         value: metric,
                         options: timelineMetrics,
                         onChanged: (v) => setState(() => metric = v))),
-                Text(latest == null ? '—' : _reading(metric, latest),
-                    style: RdStyle.rowTitle),
+                Flexible(
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                            latest == null ? '—' : _reading(metric, latest),
+                            style: RdStyle.rowTitle))),
                 IconButton(
                     tooltip: rdText(paused == null ? '暂停曲线' : '继续更新'),
-                    onPressed: () => setState(
-                        () => paused = paused == null ? samples : null),
+                    onPressed: () => setState(() => paused =
+                        paused == null ? widget.frames.recent(120) : null),
                     icon: Icon(
                         paused == null
                             ? Icons.pause_rounded
@@ -599,16 +628,24 @@ class _QualityHistoryState extends State<QualityHistory> {
                               samples,
                               values,
                               peak,
-                              colors.primary,
-                              colors.onSurface.withOpacity(.10)))),
+                              config.color(id),
+                              config.grid
+                                  ? colors.onSurface.withOpacity(.10)
+                                  : Colors.transparent,
+                              seconds: seconds,
+                              fill: config.fill))),
               const SizedBox(height: 6),
               Row(children: [
                 Expanded(
-                    child:
-                        Text(rdText('最近 60 秒'), style: RdStyle.hint(context))),
+                    child: Text(
+                        rdEnglish ? 'Last $seconds seconds' : '最近 $seconds 秒',
+                        style: RdStyle.hint(context))),
                 if (values.any((v) => v != null))
-                  Text('0 – ${_reading(metric, peak)}',
-                      style: RdStyle.hint(context))
+                  Flexible(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('0 – ${_reading(metric, peak)}',
+                              style: RdStyle.hint(context))))
               ])
             ])));
   }
@@ -616,7 +653,10 @@ class _QualityHistoryState extends State<QualityHistory> {
 
 class _TrendPainter extends CustomPainter {
   const _TrendPainter(
-      this.samples, this.values, this.peak, this.accent, this.grid);
+      this.samples, this.values, this.peak, this.accent, this.grid,
+      {this.seconds = 60, this.fill = false});
+  final int seconds;
+  final bool fill;
   final List<VideoSample> samples;
   final List<double?> values;
   final double peak;
@@ -631,6 +671,7 @@ class _TrendPainter extends CustomPainter {
       ..color = accent
       ..strokeWidth = 1.7
       ..strokeCap = StrokeCap.round;
+    final shade = Paint()..color = accent.withOpacity(.13);
     Offset? previous;
     for (var i = 0; i < samples.length; i++) {
       final value = values[i];
@@ -639,13 +680,26 @@ class _TrendPainter extends CustomPainter {
         continue;
       }
       final x = (size.width - 4) *
-              (1 - (samples.last.timeMs - samples[i].timeMs) / 60000) +
+              (1 -
+                  (samples.last.timeMs - samples[i].timeMs) /
+                      (seconds * 1000)) +
           2;
-      final y =
-          size.height - 2 - (peak == 0 ? 0 : value / peak) * (size.height - 4);
+      final y = size.height -
+          2 -
+          (peak == 0 ? 0 : (value / peak).clamp(0.0, 1.0)) * (size.height - 4);
       final point = Offset(x, y);
       if (previous != null &&
           samples[i].timeMs - samples[i - 1].timeMs <= 3000) {
+        if (fill) {
+          canvas.drawPath(
+              Path()
+                ..moveTo(previous.dx, size.height)
+                ..lineTo(previous.dx, previous.dy)
+                ..lineTo(point.dx, point.dy)
+                ..lineTo(point.dx, size.height)
+                ..close(),
+              shade);
+        }
         canvas.drawLine(previous, point, line);
       } else {
         canvas.drawCircle(point, 1.5, line);
@@ -657,5 +711,10 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrendPainter old) =>
-      values != old.values || accent != old.accent || grid != old.grid;
+      values != old.values ||
+      accent != old.accent ||
+      grid != old.grid ||
+      seconds != old.seconds ||
+      fill != old.fill ||
+      peak != old.peak;
 }
