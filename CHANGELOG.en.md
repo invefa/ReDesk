@@ -7,11 +7,14 @@
 
 ## Unreleased
 
-- Record preview gestures and replay them against edited Lua scripts. Added English labels to the keyboard layout, control and script editors.
-- Transfer preferences with a .redesk file, preview a changed layout and restore the previous settings after import.
-- The standard monitor shows a 60-second timeline. When locked, touches outside its buttons reach the remote screen.
-- The retry timer pauses offline and, by default, in the background. You can change how it behaves on return.
-- Updated file menus and settings rows, and translated the session exit dialog and connection details.
+## [1.10.0](https://github.com/invefa/ReDesk/releases/tag/v1.10.0) · 2026-12-23
+
+- Plot several connection metrics on a shared timeline of 10, 30, 60 or 120 seconds. Reorder readings and customize chart colors and scales.
+- Compact mode uses less space and can show a separate set of metrics. Lock either monitor to pass touches through to the remote screen.
+- Automatic retries pause offline and, by default, in the background. Choose how to resume when returning to the app.
+- Transfer preferences with a .redesk file. Review changes and preview the layout before importing, or restore the previous settings afterwards.
+- Record gestures in the Lua preview and replay them against edited scripts.
+- Updated file menus and settings controls. Added English labels for keyboard layouts, control editing and script tools.
 
 ## [1.9.1](https://github.com/invefa/ReDesk/releases/tag/v1.9.1) · 2026-12-22
 
