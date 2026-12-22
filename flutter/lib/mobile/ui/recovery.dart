@@ -138,7 +138,7 @@ class _RdRecoveryState extends State<RdRecovery> {
     if (busy || scope != OperationPreferences.instance.revision) return;
     if (change != null && !matches(redo ? change.before : change.after)) {
       ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text('相关设置已有新修改，请先撤销后续操作')));
+          ?.showSnackBar(SnackBar(content: Text(rdText('相关设置已有新修改，请先撤销后续操作'))));
       return;
     }
     final previous = read();
@@ -161,7 +161,7 @@ class _RdRecoveryState extends State<RdRecovery> {
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('部分设置未能恢复，请重试')));
+            ?.showSnackBar(SnackBar(content: Text(rdText('部分设置未能恢复，请重试'))));
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -177,7 +177,12 @@ class _RdRecoveryState extends State<RdRecovery> {
     final key = item.before.keys.single;
     final old = item.before[key], next = item.after[key];
     if (old is bool && next is bool)
-      return time + (old ? '  开启 → 关闭' : '  关闭 → 开启');
+      return time +
+          (rdEnglish
+              ? (old ? '  On to off' : '  Off to on')
+              : old
+                  ? '  开启 → 关闭'
+                  : '  关闭 → 开启');
     if (old is num && next is num && key != '主题色') return '$time  $old → $next';
     return time;
   }
@@ -193,10 +198,12 @@ class _RdRecoveryState extends State<RdRecovery> {
       final chosen = await showDialog<_Change>(
           context: context,
           builder: (ctx) =>
-              SimpleDialog(title: const Text('本页设置历史'), children: [
+              SimpleDialog(title: Text(rdText('本页设置历史')), children: [
                 for (final item in entries)
                   ListTile(
-                      title: Text(item.before.keys.join('、')),
+                      title: Text(item.before.keys
+                          .map(rdText)
+                          .join(rdEnglish ? ', ' : '、')),
                       subtitle: Text(description(item, ctx)),
                       trailing: const Icon(Icons.undo, size: 18),
                       enabled: matches(item.after),
@@ -208,7 +215,7 @@ class _RdRecoveryState extends State<RdRecovery> {
                       future.clear();
                       Navigator.pop(ctx);
                     },
-                    child: const Text('清空本页历史'))
+                    child: Text(rdText('清空本页历史')))
               ]));
       if (mounted && chosen != null) await apply(chosen.before, change: chosen);
       return;
@@ -224,8 +231,8 @@ class _RdRecoveryState extends State<RdRecovery> {
         .where((k) => widget.fields[k]!.read() != target[k])
         .toList();
     if (keys.isEmpty) return;
-    final ok = await rdConfirm(
-        context, defaults ? '恢复本页默认设置？' : '恢复到打开时？', keys.join('、'),
+    final ok = await rdConfirm(context, defaults ? '恢复本页默认设置？' : '恢复到打开时？',
+        keys.map(rdText).join(rdEnglish ? ', ' : '、'),
         confirm: '恢复');
     if (ok && mounted) await apply(target);
   }
@@ -234,7 +241,7 @@ class _RdRecoveryState extends State<RdRecovery> {
   Widget build(BuildContext context) => busy
       ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator())
       : RdMenu.button(context,
-          tooltip: '撤销与恢复',
+          tooltip: rdText('撤销与恢复'),
           icon: const Icon(Icons.history, size: 21),
           onSelected: select,
           itemBuilder: (ctx) => [

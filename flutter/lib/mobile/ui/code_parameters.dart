@@ -48,20 +48,20 @@ class _CodeParametersState extends State<_CodeParameters> {
                 Expanded(child: Text(name, style: RdStyle.panelTitle)),
                 TextButton(
                     onPressed: () => Navigator.pop(context, source),
-                    child: const Text('插入代码'))
+                    child: Text(rdText('插入代码')))
               ]),
               ClipRect(child: Center(child: _SampleFace(frame))),
               if (name == 'animate')
                 TextButton(
                     onPressed: () => setState(() => playing = !playing),
-                    child: const Text('播放过渡')),
+                    child: Text(rdText('播放过渡'))),
               SelectableText(source,
                   style:
                       const TextStyle(fontFamily: 'monospace', fontSize: 13)),
               for (final i in values.asMap().keys)
                 if (isColor(i))
                   ListTile(
-                      title: const Text('颜色'),
+                      title: Text(rdText('颜色')),
                       trailing:
                           Icon(Icons.circle, color: Color(values[i].toInt())),
                       onTap: () async {
@@ -73,7 +73,7 @@ class _CodeParametersState extends State<_CodeParameters> {
                       })
                 else if (name == 'animate' && i == 1)
                   ListTile(
-                      title: const Text('曲线'),
+                      title: Text(rdText('曲线')),
                       trailing: RdSelect(
                           value: values[i].toInt().toString(),
                           options: const {'0': '线性', '1': '减速', '2': '缓入缓出'},
@@ -178,11 +178,11 @@ extension _ParameterEditor on _CodeState {
                   child: Column(children: [
                     Row(children: [
                       CloseButton(onPressed: () => Navigator.pop(ctx)),
-                      const Expanded(
-                          child: Text('脚本参数', style: RdStyle.panelTitle)),
+                      Expanded(
+                          child: Text(rdText('脚本参数'), style: RdStyle.panelTitle)),
                       TextButton(
                           onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('应用'))
+                          child: Text(rdText('应用')))
                     ]),
                     Expanded(
                         child: ListView(children: [

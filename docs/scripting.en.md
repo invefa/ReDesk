@@ -21,6 +21,8 @@ end
 
 ## Editor and simulation
 
+In the full-screen editor for a custom control, choose Try, then Record gestures. Use the preview and stop recording. Edit the code and choose Replay to compare the timing, coordinates, state and output. Replays run locally. Up to 600 script events are kept in memory until you leave the control behavior editor.
+
 Drag the editor edge to resize or open full screen. The toolbar scrolls horizontally. It includes indentation, undo, redo, find and replace. Type `Event.`, `Action.`, `Curve.` or `param.` for suggestions. Arrow keys move the selection, Tab or Enter accepts it, and Escape dismisses it. The underlined parameter follows the caret. Tap the color option for an ARGB value.
 
 The book opens a searchable API reference. Insert a snippet or load a complete example. A complete example replaces code and events while retaining bound actions. Undo restores the previous pair. Use Try to open the preview or simulate one event. Set coordinates and initial state, run once and reuse the resulting state for another pass. Drag the divider to resize the preview.

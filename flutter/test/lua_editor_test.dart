@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/widgets/control_surface.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,58 @@ import 'package:flutter_hbb/mobile/ui/code_editor.dart';
 import 'package:flutter_hbb/mobile/ui/lua_language.dart';
 
 void main() {
+  testWidgets('preview records local inputs and replays them with edited Lua',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    final doc = LuaDocument('print(12)');
+    addTearDown(doc.dispose);
+    final recording = ControlRecording();
+    final feedback = ValueNotifier<List<String>>([]);
+    addTearDown(feedback.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: RdCodeEditor(
+            full: true,
+            document: doc,
+            actions: const [],
+            events: const {'tap'},
+            feedback: feedback,
+            recording: recording,
+            check: () => null,
+            preview: (_) => Center(
+                    child: ControlSurface(
+                        program: {
+                      'lua': doc.text,
+                      'steps': [],
+                      'events': ['tap']
+                    },
+                        recording: recording,
+                        trace: (s) => feedback.value = [s],
+                        delay: const Duration(milliseconds: 300),
+                        child: const SizedBox.square(
+                            dimension: 56, child: Text('test key')))))));
+    await tester.tap(find.byTooltip('试用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('录制手势'));
+    await tester.pump();
+    await tester.tap(find.text('test key'));
+    await tester.pumpAndSettle();
+    expect(recording.samples.single.event, 'tap');
+    expect(recording.samples.single.point, const Offset(.5, .5));
+    await tester.tap(find.byTooltip('停止录制'));
+    await tester.pumpAndSettle();
+    doc.text = 'print(84)';
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('回放').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('tap\n84\nstate ='), findsOneWidget);
+    await tester.tap(find.byTooltip('清空录制'));
+    await tester.pumpAndSettle();
+    expect(recording.samples, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !Platform.environment.containsKey('REDESK_CONTROL_LIB'));
+
   testWidgets('wrapped Lua line numbers stay aligned with the editable caret',
       (tester) async {
     tester.view.devicePixelRatio = 1;

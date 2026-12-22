@@ -232,19 +232,19 @@ extension _CodeTools on _CodeState {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Row(children: [
                     const SizedBox(width: 16),
-                    const Expanded(child: Text('快捷符号 · 长按排序')),
+                    Expanded(child: Text(rdText('快捷符号 · 长按排序'))),
                     TextButton(
                         onPressed: () {
                           rdEffects.set('codeSymbols', null);
                           Navigator.pop(ctx);
                         },
-                        child: const Text('重置')),
+                        child: Text(rdText('重置'))),
                     TextButton(
                         onPressed: () {
                           rdEffects.set('codeSymbols', order);
                           Navigator.pop(ctx);
                         },
-                        child: const Text('完成'))
+                        child: Text(rdText('完成')))
                   ]),
                   if (remaining.isNotEmpty)
                     Wrap(children: [
@@ -299,7 +299,7 @@ extension _CodeTools on _CodeState {
               button('编辑工具', Icons.more_horiz, () => menu(anchor))),
       for (final match in colors)
         IconButton(
-            tooltip: '修改 ' + match[0]!,
+            tooltip: (rdEnglish ? 'Edit ' : '修改 ') + match[0]!,
             icon: Icon(Icons.circle, color: Color(int.parse(match[0]!))),
             onPressed: () async {
               final old = doc.text;
@@ -384,11 +384,11 @@ extension _CodeTools on _CodeState {
                       value: font,
                       onChanged: (v) => rdEffects.set('codeFont', v.round())),
                   ListTile(
-                      title: const Text('快捷符号'),
+                      title: Text(rdText('快捷符号')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: editSymbols),
                   ListTile(
-                      title: const Text('缩进'),
+                      title: Text(rdText('缩进')),
                       trailing: RdSelect(
                           value: rdEffects.option('codeTab') as String? ?? '2',
                           options: const {
@@ -503,7 +503,7 @@ extension _CodeTools on _CodeState {
                       TextButton(onPressed: () => run(op), child: Text(op)),
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
-                        child: const Text('完成'))
+                        child: Text(rdText('完成')))
                   ]);
             }));
     if (mounted) {
@@ -578,7 +578,7 @@ extension _CodeTools on _CodeState {
                                                 onSelected: (_) =>
                                                     update(() => filter = s))))
                                 ])),
-                        if (visible.isEmpty) const Center(child: Text('没有匹配项')),
+                        if (visible.isEmpty) Center(child: Text(rdText('没有匹配项'))),
                         for (final section in sections)
                           if (visible.any((e) => e.section == section))
                             RdSection(section, [
@@ -586,7 +586,7 @@ extension _CodeTools on _CodeState {
                                   in visible.where((e) => e.section == section))
                                 RdExpandable((section, e.signature, e.example),
                                     leading: IconButton(
-                                        tooltip: '插入 ' + e.signature,
+                                        tooltip: (rdEnglish ? 'Insert ' : '插入 ') + e.signature,
                                         icon: const Icon(Icons.add_rounded,
                                             size: 20),
                                         onPressed: () =>
@@ -624,7 +624,7 @@ extension _CodeTools on _CodeState {
                                                     ctx.mounted)
                                                   Navigator.pop(ctx, source);
                                               },
-                                              child: const Text('调整参数')),
+                                              child: Text(rdText('调整参数'))),
                                         if (section == '收藏')
                                           TextButton(
                                               onPressed: () => update(() {
@@ -635,15 +635,15 @@ extension _CodeTools on _CodeState {
                                                     if (favorites.isEmpty)
                                                       filter = '全部';
                                                   }),
-                                              child: const Text('移除')),
+                                              child: Text(rdText('移除'))),
                                         TextButton(
                                             onPressed: () => Clipboard.setData(
                                                 ClipboardData(text: e.example)),
-                                            child: const Text('复制')),
+                                            child: Text(rdText('复制'))),
                                         TextButton(
                                             onPressed: () =>
                                                 Navigator.pop(ctx, e.example),
-                                            child: const Text('插入'))
+                                            child: Text(rdText('插入')))
                                       ])
                                     ])
                             ])

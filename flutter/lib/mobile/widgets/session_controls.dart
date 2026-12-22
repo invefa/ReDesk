@@ -393,7 +393,7 @@ Future<String?> _chooseAction(BuildContext context,
                                           refresh(() => continuous = v)),
                                   const Spacer(),
                                   if (added > 0)
-                                    Text('已添加 $added 个',
+                                    Text(rdEnglish ? 'Added: $added' : '已添加 $added 个',
                                         style: RdStyle.hint(context))
                                 ])
                               ]
@@ -417,7 +417,9 @@ Future<bool> _allowMovement(BuildContext context, String? conflict) async {
           context: context,
           builder: (dialog) => AlertDialog(
                   title: Text(rdText('允许自由移动？')),
-                  content: Text('自由移动可能干扰' + conflict + '。也可以在「调整位置」中移动组件。'),
+                  content: Text(rdEnglish
+                      ? 'Moving this control may interfere with ${rdText(conflict)}. You can reposition it in the layout editor.'
+                      : '自由移动可能干扰' + conflict + '。也可以在「调整位置」中移动组件。'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(dialog, false),

@@ -920,7 +920,7 @@ Future<void> _layoutEditor(
                                                         Icons.folder_open,
                                                         size: 20),
                                                     title: Text(child.name),
-                                                    subtitle: Text('子组合 · ' +
+                                                    subtitle: Text(rdText('子组合') + ' · ' +
                                                         child.keys.length
                                                             .toString() +
                                                         ' 项'),
@@ -1277,8 +1277,8 @@ Future<void> _layoutEditor(
                                                                       field.$1,
                                                                       v.round()))),
                                                     RdSwitchTile(
-                                                        title: const Text(
-                                                            '抽取时轻微旋转'),
+                                                        title: Text(
+                                                            rdText('抽取时轻微旋转')),
                                                         value:
                                                             style['drawTilt'] ==
                                                                 true,
@@ -2246,7 +2246,7 @@ Future<void> showBatchControls(
                                   }
                                 }),
                             child: Text(
-                                ids.length == names.length ? '取消全选' : '全选')),
+                                rdText(ids.length == names.length ? '取消全选' : '全选'))),
                         TextButton(
                             onPressed: () => Navigator.pop(ctx, true),
                             child: Text(rdText('完成')))
@@ -2298,7 +2298,7 @@ Future<void> showBatchControls(
                               onChanged: (v) => change('opacity', v.round())),
                           for (final key in ['color', 'ink'])
                             ListTile(
-                                title: Text(key == 'color' ? '底色' : '图标颜色'),
+                                title: Text(rdText(key == 'color' ? '底色' : '图标颜色')),
                                 trailing: RdSelect(
                                     value: (first[key] ??
                                             (key == 'color'
@@ -2539,7 +2539,7 @@ Future<void> _arrange(BuildContext context, ControlLayout layout, Set<int> ids,
                           for (final x in [true, false])
                             TextButton(
                                 onPressed: () => refresh(() => distribute(x)),
-                                child: Text(x ? '水平等距' : '垂直等距'))
+                                child: Text(rdText(x ? '水平等距' : '垂直等距')))
                       ])
                   ]),
                   actions: [

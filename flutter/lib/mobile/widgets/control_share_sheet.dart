@@ -36,13 +36,13 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                         style: RdStyle.panelTitle)),
                                 TextButton(
                                     onPressed: () => Navigator.pop(ctx),
-                                    child: const Text('关闭')),
+                                    child: Text(rdText('关闭'))),
                                 if (saveTo != null)
                                   TextButton(
                                       onPressed: name.isEmpty || duplicate
                                           ? null
                                           : () => Navigator.pop(ctx, true),
-                                      child: const Text('保存预设'))
+                                      child: Text(rdText('保存预设')))
                                 else
                                   TextButton(
                                       onPressed: () async {
@@ -51,7 +51,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                         if (ctx.mounted)
                                           Navigator.pop(ctx, true);
                                       },
-                                      child: const Text('复制分享'))
+                                      child: Text(rdText('复制分享')))
                               ])),
                           Expanded(
                               child: ListView(children: [
@@ -77,7 +77,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                         child: TextButton.icon(
                                             icon: const Icon(
                                                 Icons.preview_outlined),
-                                            label: const Text('预览布局'),
+                                            label: Text(rdText('预览布局')),
                                             onPressed: () {
                                               FocusScope.of(ctx).unfocus();
                                               previewLayoutPreset(
@@ -90,10 +90,10 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                                   readOnly: true);
                                             })),
                                   if (saveTo != null)
-                                    Text('保存后可在预设中手动应用。',
+                                    Text(rdText('保存后可在预设中手动应用。'),
                                         style: RdStyle.hint(ctx)),
                                   if (scripts.isNotEmpty)
-                                    Text('含 ' +
+                                    Text(rdEnglish ? 'Review the actions and code in ${scripts.length} Lua scripts before applying.' : '含 ' +
                                         scripts.length.toString() +
                                         ' 个 Lua 脚本，应用前请核对动作与源码。'),
                                 ],
@@ -114,7 +114,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                           if (key.style['program']
                                                   ['variable'] !=
                                               null)
-                                            Text('共享变量 · ' +
+                                            Text(rdText('共享变量') + ' · ' +
                                                 key.style['program']
                                                     ['variable']),
                                           for (final step
@@ -135,7 +135,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
                                     inset: 12),
                             RdSection('', [
                               RdExpandable('definition',
-                                  title: const Text('完整定义'),
+                                  title: Text(rdText('完整定义')),
                                   children: [
                                     SelectableText(source,
                                         style: const TextStyle(
@@ -169,6 +169,6 @@ Future<void> _importDefinition(
   } on FormatException {
     if (context.mounted)
       ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text('剪贴板中没有可用的 ReDesk 预设')));
+          ?.showSnackBar(SnackBar(content: Text(rdText('剪贴板中没有可用的 ReDesk 预设'))));
   }
 }

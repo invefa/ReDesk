@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'theme.dart';
@@ -146,7 +147,7 @@ class _ArrangementState extends State<RdArrangementPicker> {
     final current = kinds[kind]!;
     return Column(children: [
       ListTile(
-          title: const Text('排列形态'),
+          title: Text(rdText('排列形态')),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(current.$2, size: 18),
             const SizedBox(width: 6),

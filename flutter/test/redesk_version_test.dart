@@ -1,3 +1,4 @@
+import 'dart:io' show Directory, File;
 import 'dart:ffi' show Abi;
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -15,6 +16,29 @@ class _Options extends Fake implements RustdeskImpl {
 
 void main() {
   setUp(() => platformFFI.setBindingForTesting(_Options()));
+  test('mobile Text literals use the English catalog', () {
+    setRdLanguage('en', 'en');
+    addTearDown(() => setRdLanguage('zh-cn', 'zh_CN'));
+    final literal =
+        RegExp(r'''(?<![\w])Text\(\s*['"]([^'"\n]*[一-龥][^'"\n]*)['"]''');
+    final translated =
+        RegExp(r'''rdText\(\s*['"]([^'"\n]*[一-龥][^'"\n]*)['"]\s*\)''');
+    final missing = <String>{};
+    for (final file in Directory('lib/mobile')
+        .listSync(recursive: true)
+        .whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      final source = file.readAsStringSync();
+      for (final match in literal.allMatches(source)) {
+        missing.add('${file.path} ${match[1]}');
+      }
+      for (final match in translated.allMatches(source)) {
+        final key = match[1]!;
+        if (rdText(key) == key) missing.add('${file.path} $key');
+      }
+    }
+    expect(missing, isEmpty);
+  });
   test('language preference overrides system locale and selects release notes',
       () {
     addTearDown(() => setRdLanguage('zh-cn', 'zh_CN'));

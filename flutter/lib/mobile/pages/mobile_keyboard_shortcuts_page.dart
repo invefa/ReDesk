@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../ui/effects.dart';
 import 'dart:convert';
 import '../widgets/rd_ui.dart';
@@ -46,7 +47,7 @@ class _MobileKeyboardShortcutsPageState
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('外接键盘快捷键'),
+        title: Text(rdText('外接键盘快捷键')),
         actions: [
           IconButton(
             tooltip: translate('Reset to defaults'),
@@ -106,7 +107,7 @@ Future<void> showKeyboardInputSettings(BuildContext context) async {
       context,
       MaterialPageRoute(
           builder: (ctx) => Scaffold(
-              appBar: AppBar(title: const Text('键盘与输入'), actions: [
+              appBar: AppBar(title: Text(rdText('键盘与输入')), actions: [
                 RdRecovery('键盘与输入', {
                   '默认键盘': RdSettingValue(
                       () => pad.keyboardMode, (v) => pad.setKeyboardMode(v),
@@ -125,7 +126,7 @@ Future<void> showKeyboardInputSettings(BuildContext context) async {
                   builder: (_, __) => ListView(children: [
                         RdSection('输入方式', [
                           ListTile(
-                              title: const Text('默认键盘'),
+                              title: Text(rdText('默认键盘')),
                               trailing: RdSelect(
                                   value: pad.keyboardMode,
                                   options: const {
@@ -138,8 +139,8 @@ Future<void> showKeyboardInputSettings(BuildContext context) async {
                         RdSection('扩展键盘', [
                           RdTile(Icons.keyboard_outlined, '扩展键盘布局',
                               () => showKeyboardEditor(ctx, pad)),
-                          const ListTile(
-                              title: Text('面板边框'),
+                          ListTile(
+                              title: Text(rdText('面板边框')),
                               trailing: RdFrameChoice('keyboard'))
                         ]),
                         if (!bind.isDisableSettings())

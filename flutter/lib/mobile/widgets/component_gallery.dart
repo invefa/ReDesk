@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import '../ui/code_editor.dart';
 import '../ui/lua_language.dart';
 import '../../models/control_program.dart';
@@ -193,7 +194,7 @@ class _GalleryState extends State<RdPreview> {
     final c = Theme.of(context).colorScheme;
     return switch (name) {
       '开关' => RdSwitch(value: true, onChanged: (_) {}),
-      '按钮' => FilledButton(onPressed: () {}, child: const Text('确定')),
+      '按钮' => FilledButton(onPressed: () {}, child: Text(rdText('确定'))),
       '单选' => Icon(Icons.radio_button_checked, color: c.primary, size: 19),
       '多选' => const Row(children: [
           RdCheckbox(value: true),
@@ -346,10 +347,10 @@ class _DetailState extends State<_Detail> {
         return Wrap(spacing: 8, children: [
           FilledButton(
               onPressed: enabled ? () => show('已确认') : null,
-              child: const Text('确定')),
+              child: Text(rdText('确定'))),
           TextButton(
               onPressed: enabled ? () => show('已取消') : null,
-              child: const Text('取消'))
+              child: Text(rdText('取消')))
         ]);
       case '开关':
         return RdSwitch(
@@ -369,7 +370,7 @@ class _DetailState extends State<_Detail> {
       case '布局预览':
         return FilledButton.tonalIcon(
           icon: const Icon(Icons.preview_outlined),
-          label: const Text('预览鼠标布局'),
+          label: Text(rdText('预览鼠标布局')),
           onPressed: () async {
             final layout = ControlLayout.standard(mouse: true);
             final applied = await previewLayoutPreset(ctx, pad, '鼠标布局', layout);
@@ -451,7 +452,7 @@ class _DetailState extends State<_Detail> {
         return segment(['最近访问', '收藏', '已发现']);
       case '折叠区域':
         return RdExpandable('demo',
-            title: const Text('更多选项'), children: [toggle('指针跟随')]);
+            title: Text(rdText('更多选项')), children: [toggle('指针跟随')]);
       case '列表与分组':
         return Column(children: [
           RdTile(Icons.desktop_windows_outlined, '工作站', () => show('工作站'),
@@ -478,7 +479,7 @@ class _DetailState extends State<_Detail> {
               final result = await rdConfirm(ctx, '恢复默认外观？', '此操作仅用于预览。');
               if (mounted) show(result ? '已确认' : '已取消');
             },
-            child: const Text('打开弹窗'));
+            child: Text(rdText('打开弹窗')));
       case '抽屉':
         return FilledButton.tonal(
             onPressed: () => rdSheet<void>(
@@ -496,7 +497,7 @@ class _DetailState extends State<_Detail> {
                               })
                           ])
                         ])),
-            child: const Text('打开抽屉'));
+            child: Text(rdText('打开抽屉')));
       case '连接监测':
         return Material(
             color: RdStyle.overlaySurface,
@@ -578,7 +579,7 @@ class _DetailState extends State<_Detail> {
               '排列与行为',
               [
                 ListTile(
-                    title: const Text('切换动效'),
+                    title: Text(rdText('切换动效')),
                     trailing: RdSelect(
                         value: effect,
                         options: const {
@@ -590,7 +591,7 @@ class _DetailState extends State<_Detail> {
                         },
                         onChanged: (v) => edit(() => effect = v))),
                 ListTile(
-                    title: const Text('长按展开'),
+                    title: Text(rdText('长按展开')),
                     trailing: RdSelect(
                         value: shape,
                         options: const {
@@ -638,8 +639,8 @@ class _DetailState extends State<_Detail> {
           RdSection('状态', [
             toggle(name == '开关' ? '自动重连' : '启用'),
             if (name == '开关')
-              const RdSwitchTile(
-                  title: Text('禁用状态'), value: false, onChanged: null),
+              RdSwitchTile(
+                  title: Text(rdText('禁用状态')), value: false, onChanged: null),
             if (name == '输入框') segment(['普通', '错误'])
           ]),
         if (name == '分段选择' || name == '单选' || name == '抽屉')

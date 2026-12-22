@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -80,7 +81,7 @@ class _FailedRegion extends StatelessWidget {
         onTap: () {
           if (owner?.mounted == true) owner!.markNeedsBuild();
         },
-        child: const ColoredBox(
+        child: ColoredBox(
             color: Color(0xff34383e),
             child: LimitedBox(
                 maxWidth: 280,
@@ -90,7 +91,7 @@ class _FailedRegion extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Padding(
                             padding: EdgeInsets.all(8),
-                            child: Text('显示异常 · 点击重试',
+                            child: Text(rdText('显示异常 · 点击重试'),
                                 style: TextStyle(
                                     color: Color(0xffd4d8df),
                                     fontSize: 13,
@@ -102,13 +103,13 @@ class UiFailurePage extends StatelessWidget {
   const UiFailurePage({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('界面异常记录'), actions: [
-        TextButton(onPressed: UiFailures.clear, child: const Text('清空'))
+      appBar: AppBar(title: Text(rdText('界面异常记录')), actions: [
+        TextButton(onPressed: UiFailures.clear, child: Text(rdText('清空')))
       ]),
       body: ValueListenableBuilder<List<String>>(
           valueListenable: UiFailures.records,
           builder: (_, items, __) => items.isEmpty
-              ? const Center(child: Text('暂无记录'))
+              ? Center(child: Text(rdText('暂无记录')))
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: items.length,

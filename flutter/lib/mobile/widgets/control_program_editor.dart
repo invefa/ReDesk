@@ -67,6 +67,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   }
 
   final feedback = ValueNotifier<List<String>>([]);
+  final recording = ControlRecording();
   void record(String message) {
     final now = DateTime.now().toString().substring(11, 19);
     feedback.value = ['$now  $message', ...feedback.value.take(29)];
@@ -135,7 +136,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                 try {
                   ControlFrame.evaluate(program, event, 0);
                 } on FormatException catch (e) {
-                  return controlEvents[event]! + ' · ' + e.message;
+                  return rdText(controlEvents[event]!) + ' · ' + e.message;
                 } on ArgumentError catch (e) {
                   return e.toString();
                 }
@@ -165,16 +166,16 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                     context: ctx,
                     builder: (d) => AlertDialog(
                             scrollable: true,
-                            title: const Text('同步动作编号？'),
-                            content: const Text(
-                                '同步会更新 action(1) 这样的固定编号。动态计算的编号需要手动核对。'),
+                            title: Text(rdText('同步动作编号？')),
+                            content: Text(
+                                rdText('同步会更新 action(1) 这样的固定编号。动态计算的编号需要手动核对。')),
                             actions: [
                               TextButton(
                                   onPressed: () => Navigator.pop(d, false),
-                                  child: const Text('保留编号')),
+                                  child: Text(rdText('保留编号'))),
                               FilledButton(
                                   onPressed: () => Navigator.pop(d, true),
-                                  child: const Text('同步编号'))
+                                  child: Text(rdText('同步编号')))
                             ]));
                 if (choice == null || !ctx.mounted) return;
                 sync = choice;
@@ -203,7 +204,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                       overflow: TextOverflow.ellipsis),
                   subtitle: Text((lua
                           ? '动作编号 ' + (i + 1).toString()
-                          : controlEvents[step['event']]!) +
+                          : rdText(controlEvents[step['event']]!)) +
                       (local
                           ? ' · 仅本地'
                           : ' · 延迟 ' + step['delay'].toString() + ' ms')),
@@ -211,7 +212,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                     Row(children: [
                       TextButton(
                           onPressed: () => pick(step),
-                          child: const Text('更换动作')),
+                          child: Text(rdText('更换动作'))),
                       const Spacer(),
                       IconButton(
                           tooltip: '上移',
@@ -231,7 +232,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                     if (!lua && screen == null) ...[
                       ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('触发'),
+                          title: Text(rdText('触发')),
                           trailing: RdSelect(
                               value: step['event'],
                               options: controlEvents,
@@ -284,6 +285,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                     key: ValueKey(revision),
                     program: program,
                     variable: trial,
+                    recording: recording,
                     delay: preview.holdDelay,
                     trace: (s) {
                       if (ctx.mounted) {
@@ -312,17 +314,17 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                       if (!offerDraft) storeDraft(clear: true);
                                       Navigator.pop(ctx);
                                     },
-                                    child: const Text('取消')),
-                                const Expanded(
+                                    child: Text(rdText('取消'))),
+                                Expanded(
                                     child: Center(
-                                        child: Text('自定义行为',
+                                        child: Text(rdText('自定义行为'),
                                             style: RdStyle.panelTitle))),
                                 TextButton(
                                     onPressed: validProgram(program,
                                             ControlPadSettings.validCommand)
                                         ? save
                                         : null,
-                                    child: const Text('完成'))
+                                    child: Text(rdText('完成')))
                               ]),
                               Expanded(
                                   child: _ControlPreview(
@@ -335,7 +337,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                               RdExpandable(
                                                 'variable',
                                                 tilePadding: EdgeInsets.zero,
-                                                title: const Text('状态联动'),
+                                                title: Text(rdText('状态联动')),
                                                 subtitle: Text(
                                                     program['variable'] == null
                                                         ? '仅此按键'
@@ -361,11 +363,11 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                               setName(name);
                                                             })
                                                     ]),
-                                                  const Text(
-                                                      '同名按键共享当前会话的状态，初始值为 0。可在更换动作时选择「切换状态 0 / 1」。'),
+                                                  Text(
+                                                      rdText('同名按键共享当前会话的状态，初始值为 0。可在更换动作时选择「切换状态 0 / 1」。')),
                                                   RdSwitchTile(
-                                                      title: const Text(
-                                                          '根据状态改变外观'),
+                                                      title: Text(
+                                                          rdText('根据状态改变外观')),
                                                       value: indicator != null,
                                                       onChanged: (v) =>
                                                           change(() {
@@ -386,7 +388,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                         contentPadding:
                                                             EdgeInsets.zero,
                                                         title:
-                                                            const Text('生效状态'),
+                                                            Text(rdText('生效状态')),
                                                         trailing: RdSelect(
                                                             value: indicator[
                                                                     'value']
@@ -405,7 +407,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                     ListTile(
                                                         contentPadding:
                                                             EdgeInsets.zero,
-                                                        title: const Text('底色'),
+                                                        title: Text(rdText('底色')),
                                                         trailing: RdSelect(
                                                             value: indicator[
                                                                         'color']
@@ -434,7 +436,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                     ListTile(
                                                         contentPadding:
                                                             EdgeInsets.zero,
-                                                        title: const Text('图标'),
+                                                        title: Text(rdText('图标')),
                                                         trailing: RdSelect(
                                                             value: indicator[
                                                                     'icon'] ??
@@ -460,8 +462,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                 .owner(id) ==
                                                             null)
                                                       RdSwitchTile(
-                                                          title: const Text(
-                                                              '其他状态下隐藏'),
+                                                          title: Text(
+                                                              rdText('其他状态下隐藏')),
                                                           value: indicator[
                                                                   'hide'] ==
                                                               true,
@@ -477,7 +479,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                         WrapCrossAlignment
                                                             .center,
                                                     children: [
-                                                      const Text('有未保存的脚本'),
+                                                      Text(rdText('有未保存的脚本')),
                                                       TextButton(
                                                           onPressed:
                                                               () => change(() {
@@ -511,8 +513,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                         restored[
                                                                             'lua'];
                                                                   }),
-                                                          child: const Text(
-                                                              '恢复草稿')),
+                                                          child: Text(
+                                                              rdText('恢复草稿'))),
                                                       TextButton(
                                                           onPressed: () {
                                                             storeDraft(
@@ -522,7 +524,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                     false);
                                                           },
                                                           child:
-                                                              const Text('丢弃')),
+                                                              Text(rdText('丢弃'))),
                                                     ]),
                                               RdSegments(
                                                   options: const [
@@ -546,8 +548,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                   Builder(
                                                       builder: (anchor) =>
                                                           ListTile(
-                                                              title: const Text(
-                                                                  '载入脚本示例'),
+                                                              title: Text(
+                                                                  rdText('载入脚本示例')),
                                                               trailing:
                                                                   const Icon(Icons
                                                                       .expand_more),
@@ -642,7 +644,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                         .toSet());
                                                               })),
                                                 if (screen != null)
-                                                  Text('每次识别到画面手势时触发一次 tap 事件。',
+                                                  Text(rdText('每次识别到画面手势时触发一次 tap 事件。'),
                                                       style: RdStyle.hint(ctx))
                                                 else
                                                   Wrap(
@@ -654,7 +656,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                 .entries)
                                                           RdMultiSelect(
                                                               label: Text(
-                                                                  event.value),
+                                                                  rdText(event.value)),
                                                               selected: events
                                                                   .contains(
                                                                       event
@@ -678,6 +680,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                     document: document,
                                                     steps: steps,
                                                     feedback: feedback,
+                                                    recording: recording,
                                                     events: events,
                                                     actions: [
                                                       for (final step in steps)
@@ -711,16 +714,16 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                     valueListenable: feedback,
                                                     builder: (_, items, __) =>
                                                         RdExpandable('trace',
-                                                            title: const Text(
-                                                                '运行反馈'),
+                                                            title: Text(
+                                                                rdText('运行反馈')),
                                                             children: [
                                                               TextButton(
                                                                   onPressed: () =>
                                                                       feedback.value =
                                                                           [],
                                                                   child:
-                                                                      const Text(
-                                                                          '清空')),
+                                                                      Text(
+                                                                          rdText('清空'))),
                                                               for (final item
                                                                   in items)
                                                                 SelectableText(
@@ -729,8 +732,8 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                                         .caption)
                                                             ])),
                                               ] else
-                                                const Text(
-                                                    '初始状态为 0。每次手势按列表顺序判断条件并更新状态。'),
+                                                Text(
+                                                    rdText('初始状态为 0。每次手势按列表顺序判断条件并更新状态。')),
                                             ],
                                             inset: 10),
                                         RdSection(
@@ -777,7 +780,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                 TextButton.icon(
                                                     onPressed: () => pick(),
                                                     icon: const Icon(Icons.add),
-                                                    label: const Text('添加动作')),
+                                                    label: Text(rdText('添加动作'))),
                                               if (current != null)
                                                 TextButton(
                                                     onPressed: () =>
@@ -785,7 +788,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
                                                             ctx, <String,
                                                                 dynamic>{}),
                                                     child:
-                                                        const Text('恢复普通手势')),
+                                                        Text(rdText('恢复普通手势'))),
                                               if (inset > 0 ||
                                                   space.maxHeight < 200)
                                                 Text(trace),
@@ -803,6 +806,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
     return result;
   }).whenComplete(() {
     pendingDraft?.cancel();
+    recording.stop();
     trial.dispose();
     document.dispose();
     feedback.dispose();

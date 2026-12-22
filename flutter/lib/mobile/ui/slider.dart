@@ -30,7 +30,7 @@ class RdSliderTile extends StatelessWidget {
           horizontal: RdStyle.contentInset, vertical: 4),
       child: RdSlider(
           stacked: true,
-          title: rdText(title),
+          title: title,
           value: value,
           min: min,
           max: max,
@@ -87,7 +87,7 @@ class _RdSliderState extends State<RdSlider> {
         onChanged: (v) => RdRecovery.duringDrag(
             drag, () => onChanged(double.parse(v.toStringAsFixed(digits)))));
     final number = RdNumberButton(
-        title: title,
+        title: rdText(title),
         onReset: widget.onReset,
         value: value,
         min: min,
@@ -98,7 +98,7 @@ class _RdSliderState extends State<RdSlider> {
     if (!stacked) return Row(children: [Expanded(child: slider), number]);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Expanded(child: Text(title, style: RdStyle.rowTitle)),
+        Expanded(child: Text(rdText(title), style: RdStyle.rowTitle)),
         number
       ]),
       slider

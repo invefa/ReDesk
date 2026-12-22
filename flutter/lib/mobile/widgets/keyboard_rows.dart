@@ -249,15 +249,15 @@ class _KeyboardRowsState extends State<_KeyboardRows>
       final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-                  title: const Text('删除这一行？'),
-                  content: Text('将移除这一行的 ${row.length} 个按键。'),
+                  title: Text(rdText('删除这一行？')),
+                  content: Text(rdEnglish ? 'Keys to remove: ${row.length}' : '将移除这一行的 ${row.length} 个按键。'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('取消')),
+                        child: Text(rdText('取消'))),
                     TextButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('删除'))
+                        child: Text(rdText('删除')))
                   ]));
       if (!mounted || ok != true) return;
     }
@@ -380,7 +380,7 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                                             .colorScheme
                                             .surfaceContainerHighest
                                         : null,
-                                    child: const Text('取消拖拽'))),
+                                    child: Text(rdText('取消拖拽')))),
                             const SizedBox(width: 18),
                             Expanded(
                                 child: AnimatedContainer(
@@ -411,14 +411,14 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                         : deletedLabel != null
                             ? Row(children: [
                                 Expanded(
-                                    child: Text('已删除 $deletedLabel',
+                                    child: Text(rdEnglish ? 'Deleted $deletedLabel' : '已删除 $deletedLabel',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis)),
                                 TextButton(
                                     onPressed: widget.undo,
-                                    child: const Text('撤销'))
+                                    child: Text(rdText('撤销')))
                               ])
-                            : const Text('轻点编辑，长按拖动或跨行移动',
+                            : Text(rdText('轻点编辑，长按拖动或跨行移动'),
                                 style: TextStyle(fontSize: 12)))),
             Container(
                 key: area,
@@ -442,7 +442,7 @@ class _KeyboardRowsState extends State<_KeyboardRows>
                     ? Center(child: Text(creating ? '松手新建一行' : '拖到这里新建一行'))
                     : TextButton(
                         onPressed: () => widget.refresh(() => rows.add([])),
-                        child: const Text('添加一行')))
+                        child: Text(rdText('添加一行'))))
           ]),
           if (active)
             Positioned(
@@ -574,7 +574,7 @@ Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
                                                       ])))))))),
                       TextButton(
                           onPressed: () => Navigator.pop(ctx),
-                          child: const Text('关闭预览'))
+                          child: Text(rdText('关闭预览')))
                     ])));
           }));
 }

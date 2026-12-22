@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/rendering.dart' show RenderEditable;
@@ -27,8 +28,10 @@ class RdCodeEditor extends StatefulWidget {
       required this.preview,
       this.steps,
       this.feedback,
+      this.recording,
       this.full = false});
   final List? steps;
+  final ControlRecording? recording;
   final ValueNotifier<List<String>>? feedback;
   final LuaDocument document;
   final List<String> actions;
@@ -203,12 +206,13 @@ class _CodeState extends State<RdCodeEditor> {
             preview: widget.preview,
             steps: widget.steps,
             feedback: widget.feedback,
+            recording: widget.recording,
             full: true)));
     if (mounted) validate();
   }
 
   Widget button(String text, IconData icon, VoidCallback? onTap) => IconButton(
-      tooltip: text,
+      tooltip: rdText(text),
       icon: Icon(icon, size: 19),
       onPressed: onTap,
       padding: EdgeInsets.zero,
@@ -232,7 +236,7 @@ class _CodeState extends State<RdCodeEditor> {
               if (box.maxHeight >= 200)
                 Row(children: [
                   button('返回', Icons.arrow_back, () => Navigator.pop(ctx)),
-                  const Expanded(child: Text('Lua 脚本')),
+                  Expanded(child: Text(rdText('Lua 脚本'))),
                   button('脚本接口', Icons.menu_book_outlined, () => reference()),
                   button(
                       '试用',
@@ -244,7 +248,7 @@ class _CodeState extends State<RdCodeEditor> {
                   }),
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('完成'))
+                      child: Text(rdText('完成')))
                 ]),
               Expanded(child: body()),
             ]);
@@ -286,9 +290,9 @@ class _CodeState extends State<RdCodeEditor> {
             child: InkWell(
                 borderRadius: const BorderRadius.all(Radius.circular(12)),
                 onTap: () => setState(() => collapsed = !collapsed),
-                child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('脚本')))),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(rdText('脚本'))))),
         button('脚本接口', Icons.menu_book_outlined, () => reference()),
         button('全屏编辑', Icons.fullscreen, expand),
         button(collapsed ? '展开脚本' : '收起脚本',
@@ -367,7 +371,7 @@ class _CodeState extends State<RdCodeEditor> {
                             : Row(children: [
                                 Expanded(
                                     child: Text(
-                                        '第 ${doc.line} 行，第 ${doc.column} 列',
+                                        rdEnglish ? 'Ln ${doc.line}, Col ${doc.column}' : '第 ${doc.line} 行，第 ${doc.column} 列',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: RdStyle.hint(ctx))),

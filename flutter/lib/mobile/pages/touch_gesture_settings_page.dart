@@ -345,7 +345,9 @@ class _TouchGestureSettingsPageState extends State<TouchGestureSettingsPage> {
             SettingsSection(tiles: [
               SettingsTile(
                   title: Text(rdText('编辑控制布局')),
-                  value: Text(rdText('共 ${controlPad.slots.length} 个绑定')),
+                  value: Text(rdEnglish
+                      ? 'Bindings: ${controlPad.slots.length}'
+                      : '共 ${controlPad.slots.length} 个绑定'),
                   onPressed: (_) => showSessionControls(context, null))
             ]),
           if (widget.section == null || widget.section == '画面与显示')

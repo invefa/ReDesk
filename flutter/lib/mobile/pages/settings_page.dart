@@ -873,7 +873,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         if (show('关于 ReDesk')) customClientSection,
         if (show('第三方服务') && !bind.isDisableAccount())
           SettingsSection(
-            title: const Text('RustDesk 账号'),
+            title: Text(rdText('RustDesk 账号')),
             tiles: [
               SettingsTile(
                 title: Obx(() => Text(gFFI.userModel.userName.value.isEmpty

@@ -106,12 +106,12 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                       Row(children: [
                         TextButton(
                             onPressed: () => Navigator.pop(ctx),
-                            child: const Text('取消')),
+                            child: Text(rdText('取消'))),
                         Expanded(
                             child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Row(children: [
-                                  const Text('编辑按键', style: RdStyle.panelTitle),
+                                  Text(rdText('编辑按键'), style: RdStyle.panelTitle),
                                   const SizedBox(width: 12),
                                   DecoratedBox(
                                       decoration: const BoxDecoration(
@@ -122,7 +122,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                         FilledButton(
                             onPressed:
                                 valid ? () => Navigator.pop(ctx, 'save') : null,
-                            child: const Text('保存'))
+                            child: Text(rdText('保存')))
                       ]),
                       Flexible(
                           child: SingleChildScrollView(
@@ -130,7 +130,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                               child: Column(children: [
                                 ListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    title: const Text('绑定动作'),
+                                    title: Text(rdText('绑定动作')),
                                     trailing: ConstrainedBox(
                                         constraints: BoxConstraints(
                                             maxWidth:
@@ -156,7 +156,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                       });
                                     }),
                                 RdFormField(
-                                    label: '显示名称',
+                                    label: rdText('显示名称'),
                                     child: RdInput(
                                         key: ValueKey(command),
                                         initialValue: key['label'],
@@ -164,7 +164,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                             update(() => key['label'] = v))),
                                 ListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    title: const Text('显示方式'),
+                                    title: Text(rdText('显示方式')),
                                     trailing: RdSelect(
                                         value: key['icon'],
                                         icons: icons,
@@ -177,8 +177,8 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                             update(() => key['icon'] = v))),
                                 RdSlider(
                                     stacked: true,
-                                    title: '按键宽度',
-                                    unit: '倍',
+                                    title: rdText('按键宽度'),
+                                    unit: rdText('倍'),
                                     digits: 1,
                                     min: .5,
                                     max: 3,
@@ -187,7 +187,7 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                         update(() => key['width'] = v)),
                                 if (repeatable)
                                   RdSwitchTile(
-                                      title: const Text('长按连续触发'),
+                                      title: Text(rdText('长按连续触发')),
                                       value: key['repeat'],
                                       onChanged: (v) =>
                                           update(() => key['repeat'] = v)),
@@ -201,11 +201,11 @@ Future<String?> _editPanelKey(BuildContext context, Map key, double size,
                                                 ? () =>
                                                     Navigator.pop(ctx, 'copy')
                                                 : null,
-                                            child: const Text('复制到行末')),
+                                            child: Text(rdText('复制到行末'))),
                                         TextButton(
                                             onPressed: () =>
                                                 Navigator.pop(ctx, 'delete'),
-                                            child: Text('删除按键',
+                                            child: Text(rdText('删除按键'),
                                                 style: TextStyle(
                                                     color: Theme.of(ctx)
                                                         .colorScheme
@@ -291,11 +291,11 @@ Future<void> showKeyboardEditor(
                           Row(children: [
                             TextButton(
                                 onPressed: () => Navigator.pop(context),
-                                child: const Text('取消',
+                                child: Text(rdText('取消'),
                                     style: RdStyle.panelAction)),
-                            const Expanded(
+                            Expanded(
                                 child: Center(
-                                    child: Text('扩展键盘布局',
+                                    child: Text(rdText('扩展键盘布局'),
                                         style: RdStyle.panelTitle))),
                             TextButton(
                                 onPressed: () async {
@@ -303,7 +303,7 @@ Future<void> showKeyboardEditor(
                                   await pad.setKeyboardMode(mode);
                                   if (context.mounted) Navigator.pop(context);
                                 },
-                                child: const Text('保存',
+                                child: Text(rdText('保存'),
                                     style: RdStyle.panelAction))
                           ]),
                           Flexible(
@@ -313,7 +313,7 @@ Future<void> showKeyboardEditor(
                                   children: [
                                 RdSection('', [
                                   ListTile(
-                                      title: const Text('输入方式'),
+                                      title: Text(rdText('输入方式')),
                                       trailing: RdSelect(
                                           value: mode,
                                           options: const {
@@ -324,7 +324,7 @@ Future<void> showKeyboardEditor(
                                           onChanged: (v) =>
                                               refresh(() => mode = v))),
                                   RdSwitchTile(
-                                      title: const Text('横竖屏共用布局'),
+                                      title: Text(rdText('横竖屏共用布局')),
                                       value: data['shared'],
                                       onChanged: (v) =>
                                           refresh(() => data['shared'] = v)),
@@ -339,23 +339,23 @@ Future<void> showKeyboardEditor(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14),
                                     child: Row(children: [
-                                      const Expanded(child: Text('布局预设')),
+                                      Expanded(child: Text(rdText('布局预设'))),
                                       IconButton(
-                                          tooltip: '预览布局',
+                                          tooltip: rdText('预览布局'),
                                           icon: const Icon(
                                               Icons.preview_outlined,
                                               size: 19),
                                           onPressed: () => _previewLayout(
                                               context, data, wide)),
                                       IconButton(
-                                          tooltip: '撤销',
+                                          tooltip: rdText('撤销'),
                                           icon:
                                               const Icon(Icons.undo, size: 19),
                                           onPressed: undo.isEmpty
                                               ? null
                                               : () => restore(undo, redo)),
                                       IconButton(
-                                          tooltip: '重做',
+                                          tooltip: rdText('重做'),
                                           icon:
                                               const Icon(Icons.redo, size: 19),
                                           onPressed: redo.isEmpty
@@ -365,7 +365,7 @@ Future<void> showKeyboardEditor(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             IconButton(
-                                                tooltip: '新建布局',
+                                                tooltip: rdText('新建布局'),
                                                 icon: const Icon(Icons.add,
                                                     size: 20),
                                                 onPressed: () => refresh(() {
@@ -378,7 +378,7 @@ Future<void> showKeyboardEditor(
                                                 builder:
                                                     (anchor) =>
                                                         RdMenu.button(anchor,
-                                                            tooltip: '布局操作',
+                                                            tooltip: rdText('布局操作'),
                                                             icon: const Icon(
                                                                 Icons
                                                                     .more_horiz,
@@ -396,16 +396,16 @@ Future<void> showKeyboardEditor(
                                                                         context,
                                                                     builder: (ctx) =>
                                                                         AlertDialog(
-                                                                            title: const Text(
-                                                                                '重命名布局'),
+                                                                            title: Text(
+                                                                                rdText('重命名布局')),
                                                                             content: RdInput(
                                                                                 initialValue: name,
                                                                                 autofocus: true,
                                                                                 onChanged: (v) => name = v,
                                                                                 onSubmitted: (v) => Navigator.pop(ctx, v)),
                                                                             actions: [
-                                                                              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-                                                                              TextButton(onPressed: () => Navigator.pop(ctx, name), child: const Text('保存'))
+                                                                              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(rdText('取消'))),
+                                                                              TextButton(onPressed: () => Navigator.pop(ctx, name), child: Text(rdText('保存')))
                                                                             ]));
                                                                 if (context
                                                                         .mounted &&
@@ -677,11 +677,11 @@ Future<void> showKeyboardEditor(
                                         refresh: refresh)),
                                 RdSection('面板外观', [
                                   ListTile(
-                                      title: const Text('面板边框'),
+                                      title: Text(rdText('面板边框')),
                                       trailing:
                                           const RdFrameChoice('keyboard')),
                                   ListTile(
-                                      title: const Text('停靠位置'),
+                                      title: Text(rdText('停靠位置')),
                                       trailing: RdSelect(
                                           value: profile['dock'],
                                           options: docks,
@@ -692,34 +692,14 @@ Future<void> showKeyboardEditor(
                                     'gap': ('间距', 0.0, 12.0),
                                     'opacity': ('不透明度', 30.0, 100.0)
                                   }.entries)
-                                    Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 16, vertical: 3),
-                                        child: Row(children: [
-                                          SizedBox(
-                                              width: 68,
-                                              child: Text(e.value.$1,
-                                                  style: const TextStyle(
-                                                      fontSize: 14))),
-                                          Expanded(
-                                              child: RdSlider(
-                                                  stacked: false,
-                                                  title: e.value.$1,
-                                                  min: e.value.$2,
-                                                  max: e.value.$3,
-                                                  unit: e.key == 'opacity'
-                                                      ? '%'
-                                                      : 'dp',
-                                                  value: profile[e.key] *
-                                                      (e.key == 'opacity'
-                                                          ? 100.0
-                                                          : 1.0),
-                                                  onChanged: (v) => refresh(
-                                                      () => profile[e.key] =
-                                                          e.key == 'opacity'
-                                                              ? v / 100
-                                                              : v)))
-                                        ]))
+                                    RdSliderTile(
+                                        title: e.value.$1,
+                                        min: e.value.$2,
+                                        max: e.value.$3,
+                                        unit: e.key == 'opacity' ? '%' : 'dp',
+                                        value: profile[e.key] * (e.key == 'opacity' ? 100.0 : 1.0),
+                                        onChanged: (v) => refresh(() =>
+                                            profile[e.key] = e.key == 'opacity' ? v / 100 : v))
                                 ])
                               ]))
                         ]))));

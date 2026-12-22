@@ -1,3 +1,4 @@
+import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -35,7 +36,7 @@ class _ScanPageState extends State<ScanPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('扫描二维码'),
+        title: Text(rdText('扫描二维码')),
         actions: [
           _buildImagePickerButton(),
           _buildFlashToggleButton(),

@@ -3,7 +3,55 @@ import 'package:flutter/material.dart';
 import '../../models/control_program.dart';
 import '../ui/effects.dart';
 
-/// The editor supplies only a trace callback. Live controls get a dispatcher.
+/// A local preview captures the inputs the script actually received.
+typedef ControlSample = ({
+  int timeMs,
+  String event,
+  Offset point,
+  Offset delta,
+  Size size,
+  double elapsed,
+});
+
+class ControlRecording {
+  final samples = <ControlSample>[];
+  final _clock = Stopwatch();
+  double state = 0;
+  Map<String, double> memory = const {};
+  bool recording = false;
+  static const capacity = 600;
+
+  void start() {
+    samples.clear();
+    _clock.reset();
+    recording = true;
+  }
+
+  void stop() {
+    recording = false;
+    _clock.stop();
+  }
+
+  void add(String event, Offset point, Offset delta, Size size, double elapsed,
+      double initial, Map<String, double> variables) {
+    if (!recording) return;
+    if (samples.isEmpty) {
+      state = initial;
+      memory = Map.of(variables);
+      _clock.start();
+    }
+    samples.add((
+      timeMs: _clock.elapsedMilliseconds,
+      event: event,
+      point: point,
+      delta: delta,
+      size: size,
+      elapsed: elapsed
+    ));
+    if (samples.length >= capacity) stop();
+  }
+}
+
 class ControlSurface extends StatefulWidget {
   const ControlSurface(
       {super.key,
@@ -12,8 +60,10 @@ class ControlSurface extends StatefulWidget {
       required this.delay,
       this.variable,
       this.dispatch,
+      this.recording,
       this.trace});
   final Map program;
+  final ControlRecording? recording;
   final ValueNotifier<double>? variable;
   final Widget child;
   final Duration delay;
@@ -87,17 +137,22 @@ class _ControlSurfaceState extends State<ControlSurface>
     final size = context.size!;
     final steps = widget.program['steps'] as List;
     try {
-      final next = ControlFrame.evaluate(
-          widget.program, event, widget.variable?.value ?? frame.state,
+      final initial = widget.variable?.value ?? frame.state;
+      final elapsed = clock.elapsedMilliseconds.toDouble();
+      final x = (point.dx / size.width).clamp(0.0, 1.0);
+      final y = (point.dy / size.height).clamp(0.0, 1.0);
+      widget.recording?.add(
+          event, Offset(x, y), delta, size, elapsed, initial, frame.memory);
+      final next = ControlFrame.evaluate(widget.program, event, initial,
           log: widget.trace,
           memory: frame.memory,
           dx: delta.dx,
           dy: delta.dy,
-          elapsed: clock.elapsedMilliseconds.toDouble(),
+          elapsed: elapsed,
           width: size.width,
           height: size.height,
-          x: (point.dx / size.width).clamp(0.0, 1.0),
-          y: (point.dy / size.height).clamp(0.0, 1.0));
+          x: x,
+          y: y);
       setState(() => frame = next);
       widget.variable?.value = next.state;
       if (next.timerMs != null &&
