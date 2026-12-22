@@ -7,6 +7,39 @@ import 'recovery.dart';
 import 'strings.dart';
 import 'theme.dart';
 
+class RdSliderTile extends StatelessWidget {
+  const RdSliderTile(
+      {super.key,
+      required this.title,
+      required this.min,
+      required this.max,
+      required this.value,
+      required this.onChanged,
+      this.unit = '',
+      this.digits = 0,
+      this.onReset});
+  final String title, unit;
+  final double min, max, value;
+  final int digits;
+  final ValueChanged<double> onChanged;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: RdStyle.contentInset, vertical: 4),
+      child: RdSlider(
+          stacked: true,
+          title: rdText(title),
+          value: value,
+          min: min,
+          max: max,
+          digits: digits,
+          unit: rdText(unit),
+          onChanged: onChanged,
+          onReset: onReset));
+}
+
 class RdSlider extends StatefulWidget {
   const RdSlider(
       {super.key,

@@ -7,6 +7,56 @@ import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter_hbb/mobile/ui/theme.dart';
 
 void main() {
+  for (final policy in ['pause', 'count', 'restart', 'stop']) {
+    testWidgets('background retry policy: $policy', (tester) async {
+      rdEffects.set('retryBackground', policy);
+      addTearDown(() => rdEffects.set('retryBackground', null));
+      final clock = Stopwatch();
+      var calls = 0;
+      final state = SessionRecovery(() => calls++, clock: clock);
+      addTearDown(state.dispose);
+      state.failed('lost');
+      state.visibility(false);
+      expect(clock.isRunning, policy == 'count');
+      await tester.pump(const Duration(minutes: 2));
+      expect(calls, 0);
+      state.visibility(true);
+      await tester.pump(Duration.zero);
+      expect(calls, policy == 'stop' ? 0 : 1);
+      state.reset();
+      expect(clock.isRunning, isFalse);
+      expect(state.automatic, isTrue);
+    });
+  }
+
+  testWidgets(
+      'network and foreground events coalesce without losing a pending timeout',
+      (tester) async {
+    final clock = Stopwatch();
+    var calls = 0;
+    final state = SessionRecovery(() => calls++, clock: clock);
+    addTearDown(state.dispose);
+    state.network(false);
+    state.failed('offline');
+    expect(clock.isRunning, isFalse);
+    await tester.pump(const Duration(minutes: 2));
+    expect(calls, 0);
+    state.network(true);
+    await tester.pump(Duration.zero);
+    expect(calls, 1);
+    state.visibility(false);
+    state.network(false);
+    await tester.pump(const Duration(seconds: 21));
+    expect(state.busy, isFalse);
+    expect(clock.isRunning, isFalse);
+    state.network(true);
+    state.visibility(true);
+    state.network(true);
+    await tester.pump(Duration.zero);
+    expect(calls, 2);
+    state.reset();
+  });
+
   testWidgets(
       'retry fields align with switches and support English input and reset',
       (tester) async {

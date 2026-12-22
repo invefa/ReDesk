@@ -1,3 +1,4 @@
+import '../ui/strings.dart';
 import '../widgets/session_recovery.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_hbb/models/session_actions.dart';
@@ -166,8 +167,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _backWindow = Timer(window, () {
       _backWindow = null;
     });
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('再按一次返回退出会话'),
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(rdText('再按一次返回退出会话')),
         duration: window,
         behavior: SnackBarBehavior.floating));
   }
@@ -246,8 +247,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       _network = const EventChannel('redesk/network')
           .receiveBroadcastStream()
           .listen((available) {
-        if (available == true && rdEffects.enabled('retryNetwork'))
-          _recovery.retry();
+        if (available is bool) _recovery.network(available);
       }, onError: (Object error) => debugPrint('Network monitor: $error'));
     }
     gFFI.start(
@@ -672,25 +672,36 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Future<void> _sessionMenu() async {
     final action = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(title: const Text('退出远程会话？'), actions: [
-              Row(children: [
-                TextButton.icon(
-                    onPressed: () => Navigator.pop(ctx, 'edit'),
-                    icon: const Icon(Icons.dashboard_customize_outlined,
-                        size: 16),
-                    label: const Text('布局设置'),
-                    style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(ctx).colorScheme.onSurfaceVariant)),
-                const Spacer(),
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('取消')),
-                FilledButton(
-                    onPressed: () => Navigator.pop(ctx, 'exit'),
-                    child: const Text('退出'))
-              ])
-            ]));
+        builder: (ctx) => AlertDialog(
+                scrollable: true,
+                title: Text(rdText('退出远程会话？')),
+                actions: [
+                  OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      children: [
+                        TextButton.icon(
+                            onPressed: () => Navigator.pop(ctx, 'edit'),
+                            icon: const Icon(Icons.dashboard_customize_outlined,
+                                size: 16),
+                            label: Text(rdText('布局设置')),
+                            style: TextButton.styleFrom(
+                                foregroundColor: Theme.of(ctx)
+                                    .colorScheme
+                                    .onSurfaceVariant)),
+                        Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            children: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(rdText('取消'))),
+                              FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, 'exit'),
+                                  child: Text(rdText('退出')))
+                            ])
+                      ])
+                ]));
     if (!mounted) return;
     if (action == 'edit') await _editControls();
     if (action == 'exit') {
@@ -1052,7 +1063,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   child: FilledButton.icon(
                                       onPressed: _pad.togglePan,
                                       icon: const Icon(Icons.pan_tool_outlined),
-                                      label: const Text('结束移动画面')))
+                                      label: Text(rdText('结束移动画面'))))
                               : const SizedBox.shrink()),
                       ListenableBuilder(
                           listenable: _pad,
@@ -1186,8 +1197,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
                       children: [
                         Row(children: [
-                          const Expanded(
-                              child: Text('连接信息', style: RdStyle.panelTitle)),
+                          Expanded(
+                              child: Text(rdText('连接信息'),
+                                  style: RdStyle.panelTitle)),
                           CloseButton()
                         ]),
                         for (final row in [
@@ -1196,8 +1208,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             peer.direct == null
                                 ? null
                                 : peer.direct!
-                                    ? '直连'
-                                    : '中继'
+                                    ? rdText('直连')
+                                    : rdText('中继')
                           ),
                           ('传输协议', peer.cachedPeerData.streamType),
                           (
@@ -1217,7 +1229,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           Padding(
                               padding: const EdgeInsets.symmetric(vertical: 9),
                               child: Row(children: [
-                                Text(row.$1),
+                                Text(rdText(row.$1)),
                                 const SizedBox(width: 12),
                                 Expanded(
                                     child: Text(
@@ -1232,7 +1244,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void showActions(String id, BuildContext anchor) async {
     final mobileActionMenus = [
-      TTextMenu(child: const Text('连接信息'), onPressed: _connectionInfo),
+      TTextMenu(child: Text(rdText('连接信息')), onPressed: _connectionInfo),
       ..._getMobileActionMenus()
     ];
     final menus = toolbarControls(context, id, gFFI);

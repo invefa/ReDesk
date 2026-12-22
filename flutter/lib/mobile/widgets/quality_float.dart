@@ -56,7 +56,8 @@ mixin class MonitorOptions {
                           padding: const EdgeInsets.only(left: 18, right: 8),
                           child: Row(children: [
                             Expanded(
-                                child: Text(rdText('连接监测'), style: RdStyle.panelTitle)),
+                                child: Text(rdText('连接监测'),
+                                    style: RdStyle.panelTitle)),
                             RdRecovery(readDefault == null ? '会话监测' : '连接监测', {
                               if (writeDefault != null)
                                 '新连接默认显示': RdSettingValue(
@@ -95,20 +96,14 @@ mixin class MonitorOptions {
                                   title: Text(rdText('锁定位置')),
                                   value: locked,
                                   onChanged: (v) => change('lock', v)),
-                              Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: RdStyle.contentInset,
-                                      vertical: 6),
-                                  child: RdSlider(
-                                      title: rdText('背景不透明度'),
-                                      onReset: () => change('alpha', 80),
-                                      stacked: true,
-                                      min: 30,
-                                      max: 100,
-                                      unit: '%',
-                                      value: alpha,
-                                      onChanged: (v) =>
-                                          change('alpha', v.round()))),
+                              RdSliderTile(
+                                  title: '背景不透明度',
+                                  onReset: () => change('alpha', 80),
+                                  min: 30,
+                                  max: 100,
+                                  unit: '%',
+                                  value: alpha,
+                                  onChanged: (v) => change('alpha', v.round())),
                             ]),
                             RdSection(
                                 '显示指标',
@@ -170,7 +165,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           stats.conversionMs == null
               ? null
               : stats.conversionMs!.toStringAsFixed(1) + ' ms',
-          direct == null ? null : (direct ? '直连' : '中继'),
+          direct == null ? null : rdText(direct ? '直连' : '中继'),
           for (final value in [
             stats.gestureMs,
             stats.dispatchMs,
@@ -236,7 +231,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               child: child);
           Widget action(String label, IconData icon, VoidCallback callback) =>
               IconButton(
-                  tooltip: label,
+                  tooltip: rdText(label),
                   constraints:
                       const BoxConstraints.tightFor(width: 32, height: 30),
                   padding: EdgeInsets.zero,
@@ -410,7 +405,7 @@ class QualityMetric extends StatelessWidget {
               child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: Text(rdText(rdText(label)),
+                  child: Text(rdText(label),
                       style: TextStyle(
                           fontSize: compact ? 10 : 12,
                           color: const Color(0xffa6afbd))))),

@@ -107,9 +107,15 @@ class MainActivity : FlutterActivity() {
                         override fun onAvailable(network: Network) {
                             runOnUiThread { if (callback === this) events.success(true) }
                         }
+                        override fun onLost(network: Network) {
+                            runOnUiThread {
+                                if (callback === this && manager.activeNetwork == null) events.success(false)
+                            }
+                        }
                     }
                     manager.registerDefaultNetworkCallback(observer)
                     callback = observer
+                    events.success(manager.activeNetwork != null)
                 }
                 override fun onCancel(arguments: Any?) {
                     callback?.let { manager.unregisterNetworkCallback(it) }

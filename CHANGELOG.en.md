@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- The retry timer pauses offline and, by default, in the background. You can change how it behaves on return.
+- Updated file menus and settings rows, and translated the session exit dialog and connection details.
+
 ## [1.9.1](https://github.com/invefa/ReDesk/releases/tag/v1.9.1) · 2026-12-22
 
 - Aligned the retry sliders with the switches in Connection recovery. Tap a value to enter seconds or restore the default.

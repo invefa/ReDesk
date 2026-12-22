@@ -581,27 +581,24 @@ Future<void> _layoutEditor(
                 Widget slider(String title, double min, double max, num value,
                         ValueChanged<int> write,
                         {String unit = 'dp', VoidCallback? onReset}) =>
-                    Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        child: RdSlider(
-                            stacked: true,
-                            onReset: onReset,
-                            title: rdText(title),
-                            min: min,
-                            max: max,
-                            unit: unit,
-                            value: value.toDouble(),
-                            onChanged: (v) => write(v.round())));
+                    RdSliderTile(
+                        onReset: onReset,
+                        title: title,
+                        min: min,
+                        max: max,
+                        unit: unit,
+                        value: value.toDouble(),
+                        onChanged: (v) => write(v.round()));
                 Widget choice(
                         String title,
                         String value,
                         Map<String, String> options,
                         ValueChanged<String> write) =>
-                    ListTile(
-                        title: Text(rdText(title)),
-                        trailing: RdSelect(
-                            value: value, options: options, onChanged: write));
+                    RdSelectTile(
+                        title: title,
+                        value: value,
+                        options: options,
+                        onChanged: write);
                 final style = panel?.style ?? {};
                 Future<void> property(String key, dynamic value) => change((p) {
                       if ((key == 'distribution' && value == 'pages') ||
@@ -1819,16 +1816,13 @@ Future<void> _layoutOptions(
                         value: style[key] ?? fallback,
                         onChanged: (v) => update(key, v));
                 Widget distance(String key, String label, int fallback) =>
-                    Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: RdSlider(
-                            stacked: true,
-                            title: rdText(label),
-                            min: 0,
-                            max: 20,
-                            unit: 'dp',
-                            value: (style[key] ?? fallback).toDouble(),
-                            onChanged: (v) => update(key, v.round())));
+                    RdSliderTile(
+                        title: label,
+                        min: 0,
+                        max: 20,
+                        unit: 'dp',
+                        value: (style[key] ?? fallback).toDouble(),
+                        onChanged: (v) => update(key, v.round()));
                 return SafeArea(
                     top: false,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1867,21 +1861,15 @@ Future<void> _layoutOptions(
                           child: ListView(shrinkWrap: true, children: [
                         if (feedback)
                           RdSection('', [
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                                child: RdSlider(
-                                    title: '长按触发时长',
-                                    onReset: () =>
-                                        pad.updateStyle('holdMs', null),
-                                    stacked: true,
-                                    min: 150,
-                                    max: 1200,
-                                    unit: ' ms',
-                                    value:
-                                        pad.holdDelay.inMilliseconds.toDouble(),
-                                    onChanged: (v) =>
-                                        pad.updateStyle('holdMs', v.round()))),
+                            RdSliderTile(
+                                title: '长按触发时长',
+                                onReset: () => pad.updateStyle('holdMs', null),
+                                min: 150,
+                                max: 1200,
+                                unit: 'ms',
+                                value: pad.holdDelay.inMilliseconds.toDouble(),
+                                onChanged: (v) =>
+                                    pad.updateStyle('holdMs', v.round())),
                             toggle('pressFeedback', '按下反馈', true),
                             toggle('holdFeedback', '长按状态反馈', true),
                             toggle('holdLabels', '长按显示名称', false)
@@ -1958,19 +1946,15 @@ Future<void> _layoutOptions(
                                   '重置编辑栏位置',
                                   () => pad.updateStyle(
                                       'editBarPositions', null)),
-                              Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16),
-                                  child: RdSlider(
-                                      title: '画面压暗程度',
-                                      stacked: true,
-                                      min: 0,
-                                      max: 60,
-                                      unit: '%',
-                                      value: (pad.appearance['editShade'] ?? 15)
-                                          .toDouble(),
-                                      onChanged: (v) =>
-                                          pad.updateStyle('editShade', v)))
+                              RdSliderTile(
+                                  title: '画面压暗程度',
+                                  min: 0,
+                                  max: 60,
+                                  unit: '%',
+                                  value: (pad.appearance['editShade'] ?? 15)
+                                      .toDouble(),
+                                  onChanged: (v) =>
+                                      pad.updateStyle('editShade', v))
                             ]),
                           RdSection('', [
                             RdTile(Icons.copy_outlined,

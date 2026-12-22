@@ -1,5 +1,5 @@
 import '../ui/menu.dart';
-import '../ui/effects.dart';
+import '../ui/strings.dart';
 import '../widgets/rd_ui.dart';
 import 'dart:async';
 import 'dart:io';
@@ -333,142 +333,38 @@ class _FileManagerPageState extends State<FileManagerPage> {
             },
           ),
           actions: [
-            PopupMenuButton<String>(
-                popUpAnimationStyle: rdEffects.animation,
-                position: PopupMenuPosition.under,
-                constraints: RdMenu.bounds,
-                tooltip: "",
-                icon: Icon(Icons.more_vert),
+            RdMenu.button(context,
+                tooltip: rdText('更多'),
+                icon: const Icon(Icons.more_vert),
                 itemBuilder: (context) {
+                  final writable = showLocal && currentDir.path.isNotEmpty;
+                  final inFolder = currentDir.path != '/';
                   return [
                     if (isAndroid && showLocal) ...[
-                      PopupMenuItem(
-                        height: RdStyle.menuHeight,
-                        padding: RdStyle.menuPadding,
-                        value: 'workspace',
-                        child: Row(
-                          children: [
-                            Icon(Icons.storage_outlined,
-                                color: Theme.of(context).iconTheme.color),
-                            SizedBox(width: 5),
-                            Text(translate('RustDesk storage')),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem(
-                        height: RdStyle.menuHeight,
-                        padding: RdStyle.menuPadding,
-                        value: 'choose_folder',
-                        child: Row(
-                          children: [
-                            Icon(Icons.folder_open_outlined,
-                                color: Theme.of(context).iconTheme.color),
-                            SizedBox(width: 5),
-                            Text('${translate('Other folders')}…'),
-                          ],
-                        ),
-                      ),
+                      RdMenu.option(context, 'workspace', 'ReDesk 存储空间',
+                          icon: Icons.storage_outlined),
+                      RdMenu.option(context, 'choose_folder', translate('Other folders'),
+                          icon: Icons.folder_open_outlined),
                       const PopupMenuDivider(),
                     ],
-                    PopupMenuItem(
-                      height: RdStyle.menuHeight,
-                      padding: RdStyle.menuPadding,
-                      child: Row(
-                        children: [
-                          Icon(Icons.refresh,
-                              color: Theme.of(context).iconTheme.color),
-                          SizedBox(width: 5),
-                          Text(translate("Refresh File"))
-                        ],
-                      ),
-                      value: "refresh",
-                    ),
-                    if (isAndroid && !AndroidDocuments.isPath(currentDir.path))
-                      PopupMenuItem(
-                        height: RdStyle.menuHeight,
-                        padding: RdStyle.menuPadding,
-                        enabled: showLocal && currentDir.path.isNotEmpty,
-                        value: "import",
-                        child: Row(
-                          children: [
-                            Icon(Icons.add_to_drive,
-                                color: Theme.of(context).iconTheme.color),
-                            SizedBox(width: 5),
-                            Text(translate("Add"))
-                          ],
-                        ),
-                      ),
-                    if (isAndroid && !AndroidDocuments.isPath(currentDir.path))
-                      PopupMenuItem(
-                        height: RdStyle.menuHeight,
-                        padding: RdStyle.menuPadding,
-                        enabled: showLocal && currentDir.path.isNotEmpty,
-                        value: "import_folder",
-                        child: Row(
-                          children: [
-                            Icon(Icons.create_new_folder_outlined,
-                                color: Theme.of(context).iconTheme.color),
-                            SizedBox(width: 5),
-                            Text(translate("Import Folder"))
-                          ],
-                        ),
-                      ),
+                    RdMenu.option(context, 'refresh', translate('Refresh File'),
+                        icon: Icons.refresh),
+                    if (isAndroid && !AndroidDocuments.isPath(currentDir.path)) ...[
+                      RdMenu.option(context, 'import', translate('Add'),
+                          enabled: writable, icon: Icons.add_to_drive),
+                      RdMenu.option(context, 'import_folder', translate('Import Folder'),
+                          enabled: writable, icon: Icons.create_new_folder_outlined),
+                    ],
                     if (isAndroid)
-                      PopupMenuItem(
-                        height: RdStyle.menuHeight,
-                        padding: RdStyle.menuPadding,
-                        enabled: showLocal && currentDir.path.isNotEmpty,
-                        value: "export_logs",
-                        child: Row(
-                          children: [
-                            Icon(Icons.article_outlined,
-                                color: Theme.of(context).iconTheme.color),
-                            SizedBox(width: 5),
-                            Text(translate("Export Logs"))
-                          ],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      height: RdStyle.menuHeight,
-                      padding: RdStyle.menuPadding,
-                      enabled: currentDir.path != "/",
-                      child: Row(
-                        children: [
-                          Icon(Icons.check,
-                              color: Theme.of(context).iconTheme.color),
-                          SizedBox(width: 5),
-                          Text(translate("Multi Select"))
-                        ],
-                      ),
-                      value: "select",
-                    ),
-                    PopupMenuItem(
-                      height: RdStyle.menuHeight,
-                      padding: RdStyle.menuPadding,
-                      enabled: currentDir.path != "/",
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder_outlined,
-                              color: Theme.of(context).iconTheme.color),
-                          SizedBox(width: 5),
-                          Text(translate("Create Folder"))
-                        ],
-                      ),
-                      value: "folder",
-                    ),
-                    PopupMenuItem(
-                      height: RdStyle.menuHeight,
-                      padding: RdStyle.menuPadding,
-                      enabled: currentDir.path != "/",
-                      child: Row(
-                        children: [
-                          RdCheckbox(value: currentOptions.showHidden),
-                          SizedBox(width: 5),
-                          Text(translate("Show Hidden Files"))
-                        ],
-                      ),
-                      value: "hidden",
-                    )
+                      RdMenu.option(context, 'export_logs', translate('Export Logs'),
+                          enabled: writable, icon: Icons.article_outlined),
+                    RdMenu.option(context, 'select', translate('Multi Select'),
+                        enabled: inFolder, icon: Icons.checklist_rounded),
+                    RdMenu.option(context, 'folder', translate('Create Folder'),
+                        enabled: inFolder, icon: Icons.folder_outlined),
+                    RdMenu.option(context, 'hidden', translate('Show Hidden Files'),
+                        enabled: inFolder, checked: currentOptions.showHidden,
+                        icon: Icons.visibility_outlined),
                   ];
                 },
                 onSelected: (v) {
@@ -808,45 +704,19 @@ class _FileManagerViewState extends State<FileManagerView> {
                               }
                               setState(() {});
                             })
-                        : PopupMenuButton<String>(
-                            popUpAnimationStyle: rdEffects.animation,
-                            position: PopupMenuPosition.under,
-                            constraints: RdMenu.bounds,
-                            tooltip: "",
-                            icon: Icon(Icons.more_vert),
-                            itemBuilder: (context) {
-                              return [
-                                PopupMenuItem(
-                                  height: RdStyle.menuHeight,
-                                  padding: RdStyle.menuPadding,
-                                  child: Text(translate("Delete")),
-                                  value: "delete",
-                                ),
-                                PopupMenuItem(
-                                  height: RdStyle.menuHeight,
-                                  padding: RdStyle.menuPadding,
-                                  child: Text(translate("Multi Select")),
-                                  value: "multi_select",
-                                ),
-                                PopupMenuItem(
-                                  height: RdStyle.menuHeight,
-                                  padding: RdStyle.menuPadding,
-                                  child: Text(translate("Properties")),
-                                  value: "properties",
-                                  enabled: false,
-                                ),
-                                if (!entries[index].isDrive &&
-                                    versionCmp(gFFI.ffiModel.pi.version,
-                                            "1.3.0") >=
-                                        0)
-                                  PopupMenuItem(
-                                    height: RdStyle.menuHeight,
-                                    padding: RdStyle.menuPadding,
-                                    child: Text(translate("Rename")),
-                                    value: "rename",
-                                  )
-                              ];
-                            },
+                        : RdMenu.button(context,
+                            tooltip: rdText('更多'),
+                            icon: const Icon(Icons.more_vert),
+                            itemBuilder: (context) => [
+                              RdMenu.option(context, 'multi_select', translate('Multi Select'),
+                                  icon: Icons.checklist_rounded),
+                              if (!entries[index].isDrive &&
+                                  versionCmp(gFFI.ffiModel.pi.version, '1.3.0') >= 0)
+                                RdMenu.option(context, 'rename', translate('Rename'),
+                                    icon: Icons.edit_outlined),
+                              RdMenu.option(context, 'delete', translate('Delete'),
+                                  icon: Icons.delete_outline, danger: true),
+                            ],
                             onSelected: (v) {
                               if (v == "delete") {
                                 final items = SelectedItems(isLocal: isLocal);
@@ -943,23 +813,21 @@ class _FileManagerViewState extends State<FileManagerView> {
                 icon: Icon(Icons.arrow_upward),
                 onPressed: controller.goToParentDirectory,
               ),
-              PopupMenuButton<SortBy>(
-                  popUpAnimationStyle: rdEffects.animation,
-                  position: PopupMenuPosition.under,
-                  constraints: RdMenu.bounds,
-                  tooltip: "",
-                  icon: Icon(Icons.sort),
-                  itemBuilder: (context) {
-                    return SortBy.values
-                        .map((e) => PopupMenuItem(
-                              height: RdStyle.menuHeight,
-                              padding: RdStyle.menuPadding,
-                              child: Text(translate(e.toString())),
-                              value: e,
-                            ))
-                        .toList();
-                  },
-                  onSelected: (sortBy) {
+              RdMenu.button(context,
+                  tooltip: rdText('排序'),
+                  icon: const Icon(Icons.sort),
+                  itemBuilder: (context) => [
+                    for (final sort in SortBy.values)
+                      RdMenu.option(context, sort.name, translate(sort.toString()),
+                          checked: controller.sortBy.value == sort,
+                          icon: controller.sortBy.value != sort
+                              ? Icons.sort
+                              : controller.sortAscending
+                                  ? Icons.arrow_upward
+                                  : Icons.arrow_downward)
+                  ],
+                  onSelected: (name) {
+                    final sortBy = SortBy.values.byName(name);
                     // If selecting the same sort option, flip the order
                     // If selecting a different sort option, use ascending order
                     if (controller.sortBy.value == sortBy) {

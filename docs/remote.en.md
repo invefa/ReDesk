@@ -25,6 +25,8 @@ Display settings can follow the pointer while typing. Clearance defaults to 12 d
 
 ## Recovery and monitoring
 
+The retry timer pauses by default while the app is in the background or the network is down. Under Background retries, choose whether to keep counting in the background, restart the timer on return, or require a manual retry after returning.
+
 Connection recovery controls the retry window, maximum interval, retry on resume and keyboard restoration. Double-tap the floating monitor to change metrics. Start with latency, FPS, receive rate and connection type. Add codec and render FPS when diagnosing stutter. Unlock the monitor to move it.
 
 <img src="assets/recovery.png" width="270" alt="Recovery settings"> <img src="assets/monitor.png" width="270" alt="Connection metrics">

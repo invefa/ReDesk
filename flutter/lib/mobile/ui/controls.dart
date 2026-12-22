@@ -170,7 +170,9 @@ class RdValueRow extends StatelessWidget {
       enabled: onTap != null,
       onTap: onTap == null ? null : () => onTap!(context),
       title: Text(rdText(title)),
-      subtitle: hint == null ? null : Text(rdText(hint!), style: RdStyle.hint(context)),
+      subtitle: hint == null
+          ? null
+          : Text(rdText(hint!), style: RdStyle.hint(context)),
       trailing: RdValue(value));
 }
 
@@ -267,6 +269,39 @@ class _NavigationItemState extends State<_NavigationItem> {
                           fontWeight: FontWeight.w400))
                 ]))));
   }
+}
+
+class RdSelectTile extends StatelessWidget {
+  const RdSelectTile(
+      {super.key,
+      required this.title,
+      required this.value,
+      required this.options,
+      required this.onChanged});
+  final String title, value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final select =
+            RdSelect(value: value, options: options, onChanged: onChanged);
+        final narrow =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(330);
+        return ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: RdStyle.contentInset),
+            title: Text(rdText(title)),
+            subtitle: narrow
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart, child: select)
+                : null,
+            trailing: narrow
+                ? null
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * .49),
+                    child: select));
+      });
 }
 
 class RdSelect extends StatelessWidget {

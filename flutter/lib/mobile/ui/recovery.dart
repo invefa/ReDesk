@@ -1,3 +1,4 @@
+import 'strings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -259,12 +260,12 @@ Future<bool> rdConfirm(BuildContext context, String title, String message,
         context: context,
         builder: (ctx) => AlertDialog(
                 scrollable: true,
-                title: Text(title),
-                content: Text(message),
+                title: Text(rdText(title)),
+                content: Text(rdText(message)),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('取消')),
+                      child: Text(rdText('取消'))),
                   FilledButton(
                       style: danger
                           ? FilledButton.styleFrom(
@@ -273,6 +274,6 @@ Future<bool> rdConfirm(BuildContext context, String title, String message,
                                   Theme.of(ctx).colorScheme.onError)
                           : null,
                       onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(confirm))
+                      child: Text(rdText(confirm)))
                 ])) ??
     false;

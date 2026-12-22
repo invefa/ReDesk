@@ -456,7 +456,12 @@ class _DetailState extends State<_Detail> {
         return Column(children: [
           RdTile(Icons.desktop_windows_outlined, '工作站', () => show('工作站'),
               value: '在线'),
-          toggle('自动重连')
+          toggle('自动重连'),
+          RdSelectTile(title: '排列方向', value: index.toString(),
+              options: const {'0': '自动', '1': '横向', '2': '纵向'},
+              onChanged: (v) => edit(() => index = int.parse(v))),
+          RdSliderTile(title: '大小', min: 32, max: 64, unit: 'dp',
+              value: size, onChanged: (v) => edit(() => size = v))
         ]);
       case '菜单':
         return RdMenu.button(ctx,

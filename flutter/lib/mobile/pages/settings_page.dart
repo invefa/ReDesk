@@ -412,20 +412,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       showToast(rdText('剪贴板中没有配置'));
                       return;
                     }
-                    final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                                title: Text(rdText('导入操作配置？')),
-                                content: Text(rdText('将覆盖全局控制布局、键盘和手势设置。')),
-                                actions: [
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: Text(rdText('取消'))),
-                                  TextButton(
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: Text(rdText('导入')))
-                                ]));
-                    if (ok != true || !mounted) return;
+                    final ok = await rdConfirm(context, '导入操作配置？',
+                        '将覆盖全局控制布局、键盘和手势设置。', confirm: '导入');
+                    if (!ok || !mounted) return;
                     try {
                       await OperationPreferences.instance.restore(text);
                       showToast(rdText('已导入操作配置'));
