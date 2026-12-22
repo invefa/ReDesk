@@ -31,6 +31,9 @@ mixin class MonitorOptions {
       ? (options['alpha'] as num).toDouble().clamp(30, 100)
       : 80;
   bool get compact => options['compact'] == true;
+  String get timeline => timelineMetrics.containsKey(options['timeline'])
+      ? options['timeline'] as String
+      : 'latency';
   bool get locked => options['lock'] == true;
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
@@ -89,14 +92,8 @@ mixin class MonitorOptions {
                               ListTile(
                                   title: Text(rdText('窗口边框')),
                                   trailing: RdFrameChoice('quality')),
-                              RdSwitchTile(
-                                  title: Text(rdText('紧凑模式')),
-                                  value: compact,
-                                  onChanged: (v) => change('compact', v)),
-                              RdSwitchTile(
-                                  title: Text(rdText('锁定位置')),
-                                  value: locked,
-                                  onChanged: (v) => change('lock', v)),
+                              ...monitorDisplayOptions(
+                                  context, compact, locked, timeline, change),
                               RdSliderTile(
                                   title: '背景不透明度',
                                   onReset: () => change('alpha', 80),
@@ -195,26 +192,13 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           if (size.width < 48 || size.height < 48)
             return const SizedBox.shrink();
           final split = rows.indexWhere((i) => i == 3 || i == 5 || i == 6);
-          final gap = split > 0 ? (compact ? 3.0 : 6.0) : 0.0;
           final simple = rows.every((i) => i < 2);
-          final preferred =
-              compact ? (simple ? 86.0 : 126.0) : (simple ? 114.0 : 164.0);
+          final preferred = compact && simple ? 110.0 : 150.0;
           final width = (size.width - 16).clamp(32.0, preferred);
-          final fullHeight =
-              (compact ? 10.0 : 36.0) + rows.length * (compact ? 15 : 20) + gap;
+          final fullHeight = (compact ? 10.0 : 84.0) +
+              rows.length * 15 +
+              (split > 0 ? 3.0 : 0);
           final height = fullHeight.clamp(32.0, size.height - 16);
-          final metrics = ListView(
-              primary: false,
-              physics: height >= fullHeight
-                  ? const NeverScrollableScrollPhysics()
-                  : null,
-              padding: EdgeInsets.symmetric(vertical: compact ? 5 : 0),
-              children: [
-                for (final i in rows) ...[
-                  if (split > 0 && i == rows[split]) SizedBox(height: gap),
-                  QualityMetric(i, values[i], compact: compact)
-                ]
-              ]);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
           double fraction(int i, double fallback) =>
@@ -234,19 +218,6 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               nearestOverlayPosition(
                   preferredPosition, Size(width, height), area, obstacles) ??
               preferredPosition;
-          Widget dataArea(Widget child) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onDoubleTap: () => settings(context, monitor: widget.monitor),
-              child: child);
-          Widget action(String label, IconData icon, VoidCallback callback) =>
-              IconButton(
-                  tooltip: rdText(label),
-                  constraints:
-                      const BoxConstraints.tightFor(width: 32, height: 30),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.standard,
-                  icon: Icon(icon, size: 16, color: Colors.white70),
-                  onPressed: callback);
           return Stack(children: [
             Positioned(
                 left: pos.dx,
@@ -254,7 +225,6 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                 width: width,
                 height: height,
                 child: fade(GestureDetector(
-                    behavior: HitTestBehavior.opaque,
                     onPanUpdate: locked
                         ? null
                         : (d) => setState(() {
@@ -262,62 +232,41 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                               drag = Offset(
                                   p.dx.clamp(8, 8 + dx), p.dy.clamp(8, 8 + dy));
                             }),
-                    onPanCancel: () => setState(() => drag = null),
+                    onPanCancel:
+                        locked ? null : () => setState(() => drag = null),
                     onPanEnd: locked
                         ? null
                         : (_) {
                             final p = drag;
-                            if (p != null) {
-                              change(key, [
-                                dx > 0 ? (p.dx - 8) / dx : 1,
-                                dy > 0 ? (p.dy - 8) / dy : 0
-                              ]).whenComplete(() {
-                                if (mounted && drag == p)
-                                  setState(() => drag = null);
-                              });
-                            }
+                            if (p == null) return;
+                            change(key, [
+                              dx > 0 ? (p.dx - 8) / dx : 1,
+                              dy > 0 ? (p.dy - 8) / dy : 0
+                            ]).whenComplete(() {
+                              if (mounted && drag == p)
+                                setState(() => drag = null);
+                            });
                           },
-                    child: Material(
-                        color: RdStyle.overlaySurface.withOpacity(alpha / 100),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: RdStyle.controlRadius,
-                            side: BorderSide(
-                                color: rdEffects.frame("quality")
-                                    ? Colors.white24
-                                    : Colors.transparent)),
-                        child: Padding(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 7 : 10),
-                            child: compact
-                                ? dataArea(metrics)
-                                : Column(children: [
-                                    SizedBox(
-                                        height: 30,
-                                        child: Row(children: [
-                                          Expanded(
-                                              child: Text(rdText('连接监测'),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w600))),
-                                          action(
-                                              locked ? '解锁位置' : '锁定位置',
-                                              locked
-                                                  ? Icons.lock_outline
-                                                  : Icons.lock_open_rounded,
-                                              () => change('lock', !locked)),
-                                          action(
-                                              '监测设置',
-                                              Icons.tune,
-                                              () => settings(context,
-                                                  monitor: widget.monitor))
-                                        ])),
-                                    Expanded(child: dataArea(metrics))
-                                  ]))))))
+                    child: QualityPanel(
+                      compact: compact,
+                      locked: locked,
+                      opacity: alpha / 100,
+                      metric: timeline,
+                      samples: compact ? const [] : stats.history,
+                      onLock: () {
+                        drag = null;
+                        change('lock', !locked);
+                      },
+                      onSettings: () =>
+                          settings(context, monitor: widget.monitor),
+                      rows: [
+                        for (final i in rows) ...[
+                          if (split > 0 && i == rows[split])
+                            const SizedBox(height: 3),
+                          QualityMetric(i, values[i])
+                        ]
+                      ],
+                    ))))
           ]);
         });
       });
@@ -337,11 +286,176 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
   }
 }
 
+List<Widget> monitorDisplayOptions(BuildContext context, bool compact,
+        bool locked, String metric, void Function(String, dynamic) update) =>
+    [
+      RdSwitchTile(
+          title: Text(rdText('紧凑模式')),
+          value: compact,
+          onChanged: (v) => update('compact', v)),
+      if (!compact)
+        RdSelectTile(
+            title: '时间轴指标',
+            value: metric,
+            options: timelineMetrics,
+            onChanged: (v) => update('timeline', v)),
+      RdSwitchTile(
+          title: Text(rdText('锁定位置')),
+          value: locked,
+          subtitle:
+              Text(rdText('锁定后，按钮以外的触摸会传到远程画面。'), style: RdStyle.hint(context)),
+          onChanged: (v) => update('lock', v)),
+    ];
+
+const timelineMetrics = {
+  'latency': '延迟',
+  'video': '帧率',
+  'render': '绘制帧率',
+  'queue': '转换前等待',
+  'convert': '转换耗时'
+};
+
+List<double?> _series(List<VideoSample> samples, String metric) => samples
+    .map((s) => switch (metric) {
+          'video' => s.videoFps?.toDouble(),
+          'render' => s.renderFps.toDouble(),
+          'queue' => s.queueMs,
+          'convert' => s.conversionMs,
+          _ => s.latency?.toDouble(),
+        })
+    .toList();
+
+String _reading(String metric, double value) {
+  final unit = metric == 'video' || metric == 'render' ? 'FPS' : 'ms';
+  final decimals = metric == 'queue' || metric == 'convert' ? 1 : 0;
+  return '${value.toStringAsFixed(decimals)} $unit';
+}
+
+double _peak(List<double?> values) =>
+    values.whereType<double>().fold(0.0, (double a, b) => a > b ? a : b);
+
+class QualityPanel extends StatelessWidget {
+  const QualityPanel(
+      {super.key,
+      required this.compact,
+      required this.locked,
+      required this.rows,
+      required this.onLock,
+      required this.onSettings,
+      required this.samples,
+      this.metric = 'latency',
+      this.opacity = 1});
+  final bool compact, locked;
+  final double opacity;
+  final String metric;
+  final List<VideoSample> samples;
+  final List<Widget> rows;
+  final VoidCallback onLock, onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = _series(samples, metric);
+    const caption = TextStyle(fontSize: 10, color: Colors.white70);
+    Widget action(String label, IconData icon, VoidCallback callback) =>
+        SizedBox.square(
+            dimension: 32,
+            child: IconButton(
+                tooltip: rdText(label),
+                padding: EdgeInsets.zero,
+                icon: Icon(icon, size: 16, color: Colors.white70),
+                onPressed: callback));
+    final header = Padding(
+        padding: const EdgeInsets.only(left: 9, right: 65),
+        child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(rdText(timelineMetrics[metric]!), style: caption),
+                      if (values.lastOrNull != null)
+                        Text(_reading(metric, values.last!),
+                            style: const TextStyle(
+                                fontSize: 10,
+                                color: Color(0xff91baff),
+                                fontFeatures: [FontFeature.tabularFigures()]))
+                    ]))));
+    final body = ListView(
+        primary: false,
+        physics: const ClampingScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(7, compact ? 5 : 0, compact ? 32 : 7, 5),
+        children: [
+          if (!compact) ...[
+            SizedBox(
+                height: 30,
+                child: values.any((v) => v != null)
+                    ? CustomPaint(
+                        painter: _TrendPainter(samples, values, _peak(values),
+                            const Color(0xff91baff), Colors.white12))
+                    : Center(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(rdText('等待采样'), style: caption)))),
+            SizedBox(
+                height: 17,
+                child: Row(children: [
+                  Expanded(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text('−60 s', style: caption))),
+                  Expanded(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(rdText('现在'), style: caption)))
+                ]))
+          ],
+          ...rows
+        ]);
+    // Keep the Material and scrollable out of hit testing when locked.
+    // The buttons are siblings so they stay interactive.
+    return Stack(fit: StackFit.expand, children: [
+      IgnorePointer(
+          ignoring: locked,
+          child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onDoubleTap: onSettings,
+              child: Material(
+                  color: RdStyle.overlaySurface.withOpacity(opacity),
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: RdStyle.controlRadius,
+                      side: BorderSide(
+                          color: rdEffects.frame('quality')
+                              ? Colors.white24
+                              : Colors.transparent)),
+                  child: Column(children: [
+                    if (!compact) SizedBox(height: 32, child: header),
+                    Expanded(child: body)
+                  ])))),
+      Align(
+          alignment: compact ? Alignment.centerRight : Alignment.topRight,
+          child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Material(
+                  type: MaterialType.transparency,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    action(
+                        locked ? '解锁位置' : '锁定位置',
+                        locked ? Icons.lock_outline : Icons.lock_open_rounded,
+                        onLock),
+                    if (!compact) action('监测设置', Icons.tune, onSettings)
+                  ]))))
+    ]);
+  }
+}
+
 class QualityMetric extends StatelessWidget {
-  const QualityMetric(this.i, this.raw, {super.key, required this.compact});
+  const QualityMetric(this.i, this.raw, {super.key});
   final int i;
   final String? raw;
-  final bool compact;
   static const labels = [
     '延迟',
     '帧率',
@@ -387,30 +501,17 @@ class QualityMetric extends StatelessWidget {
     }
     if (i == 2 || i == 4) color = const Color(0xff98ccff);
     final digits = TextStyle(
-        fontSize: compact ? 10 : 12,
+        fontSize: 10,
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    final label = compact
-        ? const [
-            '延迟',
-            '帧率',
-            '速率',
-            '编码',
-            '码率',
-            '色度',
-            '分辨率',
-            '转换帧率',
-            '绘制帧率',
-            '转换耗时',
-            '连接方式',
-            '手势耗时',
-            '本地派发',
-            '绘制间隔'
-          ][i]
-        : labels[i];
+    final label = switch (i) {
+      2 => '速率',
+      4 => '码率',
+      _ => labels[i],
+    };
     final suffix = i == 4 && unit.isEmpty && n != null ? 'kb' : unit;
     return SizedBox(
-        height: compact ? 15 : 20,
+        height: 15,
         child: Row(children: [
           Expanded(
               flex: 4,
@@ -419,9 +520,8 @@ class QualityMetric extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: Text(rdText(label),
                       style: TextStyle(
-                          fontSize: compact ? 10 : 12,
-                          color: const Color(0xffa6afbd))))),
-          SizedBox(width: compact ? 7 : 10),
+                          fontSize: 10, color: const Color(0xffa6afbd))))),
+          SizedBox(width: 7),
           Expanded(
               flex: 6,
               child: FittedBox(
@@ -433,8 +533,7 @@ class QualityMetric extends StatelessWidget {
                       TextSpan(
                           text: ' $suffix',
                           style: TextStyle(
-                              fontSize: compact ? 9 : 11,
-                              color: const Color(0xff929ca9)))
+                              fontSize: 9, color: const Color(0xff929ca9)))
                   ]))))
         ]));
   }
@@ -456,21 +555,9 @@ class _QualityHistoryState extends State<QualityHistory> {
   Widget build(BuildContext context) {
     final samples = paused ?? widget.frames.history;
     final colors = Theme.of(context).colorScheme;
-    final values = samples
-        .map((s) => switch (metric) {
-              'video' => s.videoFps?.toDouble(),
-              'render' => s.renderFps.toDouble(),
-              'queue' => s.queueMs,
-              'convert' => s.conversionMs,
-              _ => s.latency?.toDouble(),
-            })
-        .toList();
-    final fps = metric == 'video' || metric == 'render';
-    final decimals = metric == 'queue' || metric == 'convert' ? 1 : 0;
-    final unit = fps ? 'FPS' : 'ms';
+    final values = _series(samples, metric);
     final latest = values.lastOrNull;
-    final peak =
-        values.whereType<double>().fold(0.0, (double a, b) => a > b ? a : b);
+    final peak = _peak(values);
     return Material(
         color: colors.surface,
         borderRadius: RdStyle.groupRadius,
@@ -481,18 +568,9 @@ class _QualityHistoryState extends State<QualityHistory> {
                 Expanded(
                     child: RdSelect(
                         value: metric,
-                        options: const {
-                          'latency': '延迟',
-                          'video': '帧率',
-                          'render': '绘制帧率',
-                          'queue': '转换前等待',
-                          'convert': '转换耗时'
-                        },
+                        options: timelineMetrics,
                         onChanged: (v) => setState(() => metric = v))),
-                Text(
-                    latest == null
-                        ? '—'
-                        : '${latest.toStringAsFixed(decimals)} $unit',
+                Text(latest == null ? '—' : _reading(metric, latest),
                     style: RdStyle.rowTitle),
                 IconButton(
                     tooltip: rdText(paused == null ? '暂停曲线' : '继续更新'),
@@ -524,7 +602,7 @@ class _QualityHistoryState extends State<QualityHistory> {
                     child:
                         Text(rdText('最近 60 秒'), style: RdStyle.hint(context))),
                 if (values.any((v) => v != null))
-                  Text('0 – ${peak.toStringAsFixed(decimals)} $unit',
+                  Text('0 – ${_reading(metric, peak)}',
                       style: RdStyle.hint(context))
               ])
             ])));

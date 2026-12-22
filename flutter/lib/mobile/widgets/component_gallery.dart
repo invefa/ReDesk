@@ -223,6 +223,28 @@ class _Detail extends StatefulWidget {
 
 class _DetailState extends State<_Detail> {
   bool enabled = true;
+  bool monitorLocked = false;
+  String timeline = 'latency';
+
+  void monitorSettings() {
+    rdSheet<void>(
+        context: context,
+        kind: RdSheetKind.settings,
+        builder: (context) => StatefulBuilder(builder: (context, refresh) {
+          void update(String key, dynamic value) {
+            edit(() {
+              if (key == 'compact') enabled = value;
+              if (key == 'lock') monitorLocked = value;
+              if (key == 'timeline') timeline = value;
+            });
+            refresh(() {});
+          }
+          return SafeArea(top: false, child: SingleChildScrollView(
+              child: RdSection('连接监测', monitorDisplayOptions(
+                  context, enabled, monitorLocked, timeline, update))));
+        }));
+  }
+
   int index = 0, mask = 17, count = 4, interval = 240;
   double size = 44;
   final picked = {'Ctrl'};
@@ -499,23 +521,30 @@ class _DetailState extends State<_Detail> {
                         ])),
             child: Text(rdText('打开抽屉')));
       case '连接监测':
-        return Material(
-            color: RdStyle.overlaySurface,
-            borderRadius: RdStyle.controlRadius,
-            child: SizedBox(
-                width: enabled ? 126 : 164,
-                child: Padding(
-                    padding: const EdgeInsets.all(9),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      for (final e in {
-                        0: '28 ms',
-                        1: '30',
-                        2: '1.2 MB/s',
-                        3: 'H264',
-                        10: '直连'
-                      }.entries)
-                        QualityMetric(e.key, e.value, compact: enabled)
-                    ]))));
+        return SizedBox(
+            width: 150,
+            height: enabled ? 88 : 162,
+            child: QualityPanel(
+              compact: enabled, locked: monitorLocked,
+              onLock: () => edit(() => monitorLocked = !monitorLocked),
+              onSettings: monitorSettings,
+              metric: timeline,
+              samples: [
+                for (var i = 0; i <= 60; i++)
+                  (timeMs: i * 1000, latency: 28 + i * 7 % 9 + (i == 43 ? 32 : 0),
+                    videoFps: 30, renderFps: 30, queueMs: .4, conversionMs: 1.1)
+              ],
+              rows: [
+                for (final e in {
+                  0: '28 ms',
+                  1: '30',
+                  2: '1.2 MB/s',
+                  3: 'H264',
+                  10: rdText('直连')
+                }.entries)
+                  QualityMetric(e.key, e.value)
+              ],
+            ));
       default:
         return Stack(children: [
           FloatingControlPad.preview(

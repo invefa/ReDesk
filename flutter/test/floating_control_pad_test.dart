@@ -505,6 +505,91 @@ void main() {
     expect(tester.getCenter(handle), origin);
   });
 
+  for (final compact in [true, false]) {
+    testWidgets('locked monitor passes through pointers except its buttons, compact=$compact',
+        (tester) async {
+      final pad = ControlPadSettings.instance;
+      final before = Map<String, dynamic>.of(pad.appearance);
+      addTearDown(() => pad.appearance = before);
+      pad.appearance = {'monitor': {'compact': compact, 'lock': true}};
+      final ffi = _Ffi();
+      final monitor = _VisibleMonitor(ffi);
+      final down = <int>[];
+      var moves = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
+        Positioned.fill(child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (e) => down.add(e.pointer),
+            onPointerMove: (_) => moves++)),
+        Positioned.fill(child: QualityFloat(monitor)),
+      ]))));
+      await tester.pumpAndSettle();
+      final window = find.byType(QualityPanel);
+      final bounds = tester.getRect(window);
+      expect(find.byIcon(Icons.tune), compact ? findsNothing : findsOneWidget);
+      expect(find.text('等待采样'), compact ? findsNothing : findsOneWidget);
+      final point = bounds.bottomLeft + const Offset(35, -12);
+      await tester.tapAt(point);
+      await tester.pump(const Duration(milliseconds: 90));
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(down.length, 2);
+      expect(find.text('紧凑模式'), findsNothing);
+      final first = await tester.startGesture(point);
+      final other = await tester.startGesture(bounds.topLeft + const Offset(16, 12));
+      await first.moveBy(const Offset(0, -20));
+      await other.moveBy(const Offset(20, 0));
+      await first.up();
+      await other.up();
+      await tester.pumpAndSettle();
+      expect(moves, 2);
+      expect(down.length, 4);
+      expect(tester.getRect(window), bounds);
+      if (!compact) {
+        await tester.tap(find.byIcon(Icons.tune));
+        await tester.pumpAndSettle();
+        expect(find.text('紧凑模式'), findsOneWidget);
+        await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byIcon(Icons.lock_outline));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.lock_open_rounded), findsOneWidget);
+      expect(down.length, 4);
+      await tester.dragFrom(point, const Offset(-45, 70));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(window), isNot(bounds));
+      final target = tester.getRect(window).bottomLeft + const Offset(35, -12);
+      await tester.tapAt(target);
+      await tester.pump(const Duration(milliseconds: 90));
+      await tester.tapAt(target);
+      await tester.pumpAndSettle();
+      expect(find.text('紧凑模式'), findsOneWidget);
+      expect(down.length, 4);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('short monitor keeps timeline controls above scrolling rows',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
+        width: 150, height: 120,
+        child: QualityPanel(compact: false, locked: false,
+            metric: 'queue', onLock: () {}, onSettings: () {},
+            samples: const [(timeMs: 1000, latency: 20, videoFps: 50,
+              renderFps: 45, queueMs: 2.5, conversionMs: 4.0)],
+            rows: [for (var i = 0; i < 14; i++) QualityMetric(i, null)])))));
+    await tester.pumpAndSettle();
+    final lock = tester.getRect(find.byIcon(Icons.lock_open_rounded));
+    expect(find.text('2.5 ms'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -240));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byIcon(Icons.lock_open_rounded)), lock);
+    expect(tester.getRect(find.byType(ListView)).top, greaterThanOrEqualTo(lock.bottom));
+    expect(find.text('2.5 ms'), findsOneWidget);
+    expect(find.text('绘制间隔').hitTestable(), findsOneWidget);
+  });
+
   testWidgets(
       'monitor clears two real groups and restores its corner when removed',
       (tester) async {

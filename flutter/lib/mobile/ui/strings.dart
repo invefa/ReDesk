@@ -11,6 +11,9 @@ void setRdLanguage(String preference, String system) {
 String rdText(String label) => _english ? _labels[label] ?? label : label;
 
 const _labels = <String, String>{
+  '时间轴指标': 'Timeline metric',
+  '现在': 'Now',
+  '锁定后，按钮以外的触摸会传到远程画面。': 'When locked, touches outside the buttons go to the remote screen.',
   '恢复当前模式': 'Reset current mode',
   '新建布局': 'New layout',
   '布局操作': 'Layout actions',
