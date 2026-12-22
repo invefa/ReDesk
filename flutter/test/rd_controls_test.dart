@@ -507,6 +507,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(value, isFalse);
   });
+  testWidgets('coordinate sliders and nudges both use hundredths',
+      (tester) async {
+    final writes = <double>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RdSlider(
+                title: 'x',
+                value: .5,
+                min: 0,
+                max: 1,
+                digits: 2,
+                onChanged: writes.add))));
+    expect(tester.widget<Slider>(find.byType(Slider)).divisions, 100);
+    await tester.tap(find.text('0.50'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(writes, [.51]);
+  });
   testWidgets('numeric entry validates, steps and cancels without writing',
       (tester) async {
     final writes = <double>[];

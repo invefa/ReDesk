@@ -1,8 +1,11 @@
-import 'recovery.dart';
 import 'dart:async';
-import 'theme.dart';
-import 'strings.dart';
+import 'dart:math' show pow;
+
 import 'package:flutter/material.dart';
+
+import 'recovery.dart';
+import 'strings.dart';
+import 'theme.dart';
 
 class RdSlider extends StatefulWidget {
   const RdSlider(
@@ -40,7 +43,7 @@ class _RdSliderState extends State<RdSlider> {
       :onChanged,
       :stacked
     ) = widget;
-    final divisions = ((max - min) * (digits == 1 ? 10 : 1)).round();
+    final divisions = ((max - min) * pow(10, digits)).round();
     final slider = Slider(
         min: min,
         max: max,
@@ -148,7 +151,7 @@ class _NumberDialogState extends State<_NumberDialog> {
       final current =
           double.tryParse(controller.text.trim().replaceAll(',', '.'));
       if (current == null || !valid) return;
-      final next = (current + direction * (field.digits == 1 ? 0.1 : 1))
+      final next = (current + direction / pow(10, field.digits))
           .clamp(field.min, field.max);
       setState(() => controller.text = next.toStringAsFixed(field.digits));
     }
