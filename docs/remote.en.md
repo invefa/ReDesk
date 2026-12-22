@@ -27,6 +27,8 @@ Display settings can follow the pointer while typing. Clearance defaults to 12 d
 
 The retry timer pauses by default while the app is in the background or the network is down. Under Background retries, choose whether to keep counting in the background, restart the timer on return, or require a manual retry after returning.
 
+Enable the monitor and double-tap it or open Connection info to inspect the last 60 seconds. Switch between latency, video FPS, render FPS, time queued before conversion and conversion time. The last two metrics are averages per sample on the phone. Freezing the graph keeps the current view while sampling continues. Turning the monitor off clears the history.
+
 Connection recovery controls the retry window, maximum interval, retry on resume and keyboard restoration. Double-tap the floating monitor to change metrics. Start with latency, FPS, receive rate and connection type. Add codec and render FPS when diagnosing stutter. Unlock the monitor to move it.
 
 <img src="assets/recovery.png" width="270" alt="Recovery settings"> <img src="assets/monitor.png" width="270" alt="Connection metrics">

@@ -2038,9 +2038,10 @@ class ImageModel with ChangeNotifier {
       platformFFI.nextRgba(sessionId, display);
     }
 
+    final watch =
+        isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
     Future<void> convert() async {
-      final watch =
-          isAndroid && monitor?.show == true ? (Stopwatch()..start()) : null;
+      final queued = watch?.elapsedMicroseconds ?? 0;
       try {
         if (session != parent.target?.id || parent.target?.closed == true)
           return;
@@ -2048,7 +2049,12 @@ class ImageModel with ChangeNotifier {
             onCopied: isAndroid ? release : null,
             onConverted: watch == null
                 ? null
-                : () => monitor!.frames.converted(watch.elapsedMicroseconds));
+                : () {
+                    if (monitor!.show) {
+                      monitor.frames.converted(watch.elapsedMicroseconds - queued,
+                          queuedMicros: queued);
+                    }
+                  });
       } catch (e) {
         debugPrint('onRgba error: $e');
       } finally {
@@ -4199,8 +4205,22 @@ class QualityMonitorData {
   String? chroma;
 }
 
+typedef VideoSample = ({
+  int timeMs,
+  int? latency,
+  int? videoFps,
+  int renderFps,
+  double? queueMs,
+  double? conversionMs,
+});
+
 class VideoFrameStats {
-  final _clock = Stopwatch();
+  VideoFrameStats({Stopwatch? clock}) : _clock = clock ?? Stopwatch();
+  final Stopwatch _clock;
+  int _windowStart = 0, _queued = 0;
+  final _history = <VideoSample>[];
+  List<VideoSample> get history => List.unmodifiable(_history);
+  double? queueMs;
   int _converted = 0, _painted = 0, _micros = 0;
   int? convertedFps, paintedFps;
   double? conversionMs;
@@ -4210,7 +4230,8 @@ class VideoFrameStats {
     dispatchMs = dispatch / 1000;
   }
 
-  void converted(int micros) {
+  void converted(int micros, {int queuedMicros = 0}) {
+    _queued += queuedMicros;
     if (!_clock.isRunning) _clock.start();
     _generation++;
     _converted++;
@@ -4228,6 +4249,9 @@ class VideoFrameStats {
   void reset() {
     _clock.stop();
     _clock.reset();
+    _history.clear();
+    _windowStart = _queued = 0;
+    queueMs = null;
     _generation = _lastPaint = 0;
     _converted = _painted = _micros = 0;
     convertedFps = null;
@@ -4235,8 +4259,9 @@ class VideoFrameStats {
     conversionMs = gestureMs = dispatchMs = paintIntervalMs = null;
   }
 
-  void sample() {
-    final elapsed = _clock.elapsedMicroseconds;
+  void sample({int? latency, int? videoFps}) {
+    final now = _clock.elapsedMicroseconds;
+    final elapsed = now - _windowStart;
     // Status messages may arrive in bursts. Keep accumulating across short windows.
     if (_clock.isRunning && elapsed < 750000) return;
     if (elapsed > 0) {
@@ -4244,11 +4269,21 @@ class VideoFrameStats {
       paintedFps = (_painted * 1000000 / elapsed).round();
       paintIntervalMs = _painted == 0 ? null : elapsed / 1000 / _painted;
       conversionMs = _converted == 0 ? null : _micros / _converted / 1000;
+      queueMs = _converted == 0 ? null : _queued / _converted / 1000;
+      final time = now ~/ 1000;
+      _history.removeWhere((point) => time - point.timeMs > 60000);
+      _history.add((
+        timeMs: time,
+        latency: latency,
+        videoFps: videoFps,
+        renderFps: paintedFps!,
+        queueMs: queueMs,
+        conversionMs: conversionMs
+      ));
     }
-    _clock
-      ..reset()
-      ..start();
-    _converted = _painted = _micros = 0;
+    _windowStart = now;
+    _clock.start();
+    _converted = _painted = _micros = _queued = 0;
   }
 }
 
@@ -4287,10 +4322,6 @@ class QualityMonitorModel with ChangeNotifier {
   }
 
   updateQualityStatus(Map<String, dynamic> evt) {
-    if (isAndroid &&
-        show &&
-        evt['fps'] is String &&
-        (evt['fps'] as String).isNotEmpty) frames.sample();
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];
@@ -4329,6 +4360,13 @@ class QualityMonitorModel with ChangeNotifier {
       }
       if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
         _data.chroma = evt['chroma'];
+      }
+      if (isAndroid &&
+          show &&
+          evt['fps'] is String &&
+          (evt['fps'] as String).isNotEmpty) {
+        frames.sample(latency: int.tryParse(_data.delay ?? ''),
+            videoFps: int.tryParse(_data.fps ?? ''));
       }
       notifyListeners();
     } catch (e) {

@@ -35,7 +35,8 @@ mixin class MonitorOptions {
   Future<void> change(String key, dynamic value) =>
       pad.updateStyle('monitor', {...options, key: value});
   void settings(BuildContext context,
-      {bool Function()? readDefault,
+      {QualityMonitorModel? monitor,
+      bool Function()? readDefault,
       Future<void> Function(bool)? writeDefault}) {
     final show = ValueNotifier(readDefault?.call() ?? false);
     Future<void> changeDefault(bool value) async {
@@ -105,6 +106,14 @@ mixin class MonitorOptions {
                                   value: alpha,
                                   onChanged: (v) => change('alpha', v.round())),
                             ]),
+                            if (monitor != null)
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: RdStyle.pageInset),
+                                  child: ListenableBuilder(
+                                      listenable: monitor,
+                                      builder: (context, _) =>
+                                          QualityHistory(monitor.frames))),
                             RdSection(
                                 '显示指标',
                                 [
@@ -227,7 +236,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
               preferredPosition;
           Widget dataArea(Widget child) => GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onDoubleTap: () => settings(context),
+              onDoubleTap: () => settings(context, monitor: widget.monitor),
               child: child);
           Widget action(String label, IconData icon, VoidCallback callback) =>
               IconButton(
@@ -301,8 +310,11 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
                                                   ? Icons.lock_outline
                                                   : Icons.lock_open_rounded,
                                               () => change('lock', !locked)),
-                                          action('监测设置', Icons.tune,
-                                              () => settings(context))
+                                          action(
+                                              '监测设置',
+                                              Icons.tune,
+                                              () => settings(context,
+                                                  monitor: widget.monitor))
                                         ])),
                                     Expanded(child: dataArea(metrics))
                                   ]))))))
@@ -426,4 +438,141 @@ class QualityMetric extends StatelessWidget {
                   ]))))
         ]));
   }
+}
+
+class QualityHistory extends StatefulWidget {
+  const QualityHistory(this.frames, {super.key});
+  final VideoFrameStats frames;
+
+  @override
+  State<QualityHistory> createState() => _QualityHistoryState();
+}
+
+class _QualityHistoryState extends State<QualityHistory> {
+  List<VideoSample>? paused;
+  String metric = 'latency';
+
+  @override
+  Widget build(BuildContext context) {
+    final samples = paused ?? widget.frames.history;
+    final colors = Theme.of(context).colorScheme;
+    final values = samples
+        .map((s) => switch (metric) {
+              'video' => s.videoFps?.toDouble(),
+              'render' => s.renderFps.toDouble(),
+              'queue' => s.queueMs,
+              'convert' => s.conversionMs,
+              _ => s.latency?.toDouble(),
+            })
+        .toList();
+    final fps = metric == 'video' || metric == 'render';
+    final decimals = metric == 'queue' || metric == 'convert' ? 1 : 0;
+    final unit = fps ? 'FPS' : 'ms';
+    final latest = values.lastOrNull;
+    final peak =
+        values.whereType<double>().fold(0.0, (double a, b) => a > b ? a : b);
+    return Material(
+        color: colors.surface,
+        borderRadius: RdStyle.groupRadius,
+        child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 12),
+            child: Column(children: [
+              Row(children: [
+                Expanded(
+                    child: RdSelect(
+                        value: metric,
+                        options: const {
+                          'latency': '延迟',
+                          'video': '帧率',
+                          'render': '绘制帧率',
+                          'queue': '转换前等待',
+                          'convert': '转换耗时'
+                        },
+                        onChanged: (v) => setState(() => metric = v))),
+                Text(
+                    latest == null
+                        ? '—'
+                        : '${latest.toStringAsFixed(decimals)} $unit',
+                    style: RdStyle.rowTitle),
+                IconButton(
+                    tooltip: rdText(paused == null ? '暂停曲线' : '继续更新'),
+                    onPressed: () => setState(
+                        () => paused = paused == null ? samples : null),
+                    icon: Icon(
+                        paused == null
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 20))
+              ]),
+              SizedBox(
+                  height: 76,
+                  width: double.infinity,
+                  child: values.every((v) => v == null)
+                      ? Center(
+                          child: Text(rdText('等待采样'),
+                              style: RdStyle.hint(context)))
+                      : CustomPaint(
+                          painter: _TrendPainter(
+                              samples,
+                              values,
+                              peak,
+                              colors.primary,
+                              colors.onSurface.withOpacity(.10)))),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(
+                    child:
+                        Text(rdText('最近 60 秒'), style: RdStyle.hint(context))),
+                if (values.any((v) => v != null))
+                  Text('0 – ${peak.toStringAsFixed(decimals)} $unit',
+                      style: RdStyle.hint(context))
+              ])
+            ])));
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  const _TrendPainter(
+      this.samples, this.values, this.peak, this.accent, this.grid);
+  final List<VideoSample> samples;
+  final List<double?> values;
+  final double peak;
+  final Color accent, grid;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()..color = grid;
+    for (final y in [1.0, size.height / 2, size.height - 1]) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+    }
+    line
+      ..color = accent
+      ..strokeWidth = 1.7
+      ..strokeCap = StrokeCap.round;
+    Offset? previous;
+    for (var i = 0; i < samples.length; i++) {
+      final value = values[i];
+      if (value == null) {
+        previous = null;
+        continue;
+      }
+      final x = (size.width - 4) *
+              (1 - (samples.last.timeMs - samples[i].timeMs) / 60000) +
+          2;
+      final y =
+          size.height - 2 - (peak == 0 ? 0 : value / peak) * (size.height - 4);
+      final point = Offset(x, y);
+      if (previous != null &&
+          samples[i].timeMs - samples[i - 1].timeMs <= 3000) {
+        canvas.drawLine(previous, point, line);
+      } else {
+        canvas.drawCircle(point, 1.5, line);
+      }
+      previous = point;
+    }
+    if (previous != null) canvas.drawCircle(previous, 2, line);
+  }
+
+  @override
+  bool shouldRepaint(_TrendPainter old) =>
+      values != old.values || accent != old.accent || grid != old.grid;
 }

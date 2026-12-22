@@ -266,6 +266,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _physicalFocusNode.requestFocus();
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
+    gFFI.qualityMonitorModel.frames.reset();
     gFFI.qualityMonitorModel.checkShowQualityMonitor(sessionId);
     keyboardSubscription =
         keyboardVisibilityController.onChange.listen(onSoftKeyboardChanged);
@@ -1237,7 +1238,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                             ? row.$2!
                                             : '—',
                                         textAlign: TextAlign.end))
-                              ]))
+                              ])),
+                        if (monitor.show) QualityHistory(monitor.frames)
                       ]);
                 })));
   }

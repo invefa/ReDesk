@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+- Inspect the last 60 seconds of connection and rendering metrics and freeze the graph for comparison.
+
 - The retry timer pauses offline and, by default, in the background. You can change how it behaves on return.
 - Updated file menus and settings rows, and translated the session exit dialog and connection details.
 

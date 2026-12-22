@@ -11,6 +11,13 @@ void setRdLanguage(String preference, String system) {
 String rdText(String label) => _english ? _labels[label] ?? label : label;
 
 const _labels = <String, String>{
+  '最近 60 秒': 'Last 60 seconds',
+  '等待采样': 'Waiting for samples',
+  '转换前等待': 'Conversion queue',
+  '暂停曲线': 'Freeze graph',
+  '继续更新': 'Resume graph',
+  '暂停': 'Pause',
+  '继续': 'Resume',
   'ReDesk 存储空间': 'ReDesk storage',
   '后台重连策略': 'Background retries',
   '暂停计时': 'Pause timer',
