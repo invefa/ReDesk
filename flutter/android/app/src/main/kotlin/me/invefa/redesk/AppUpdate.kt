@@ -32,7 +32,7 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     init {
         worker.execute {
-            if (id >= 0 && prefs.getInt("source", -1) != installed.versionCode) clear()
+            if (id != -1L && prefs.getInt("source", -1) != installed.versionCode) clear()
         }
     }
 
@@ -42,30 +42,34 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         prefs.edit().clear().commit()
     }
 
-    private fun start(call: MethodCall) {
+    private fun start(call: MethodCall, local: Boolean = false) {
         val version = requireNotNull(call.argument<String>("version"))
         val hash = requireNotNull(call.argument<String>("hash"))
         val file = requireNotNull(call.argument<String>("file"))
         require(version.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+(-(beta|rc)[.][0-9]+)?")))
         require(hash.matches(Regex("[a-f0-9]{64}")))
         require(listOf("arm64", "arm64-v8a", "x86_64").any { file == "ReDesk-$version-$it.apk" })
-        if (id >= 0 && hash == prefs.getString("hash", null) && status()["state"] != "failed") return
+        if (!local && id >= 0 && hash == prefs.getString("hash", null) && status()["state"] != "failed") return
         clear()
         val url = Uri.parse("https://github.com/invefa/ReDesk/releases/download/v$version/$file")
         val request = DownloadManager.Request(url).setTitle("ReDesk $version")
             .setDestinationInExternalFilesDir(app, "updates", file)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         if (call.argument<Boolean>("wifi") == true) request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-        val download = downloads.enqueue(request)
+        val download = if (local) -2L else downloads.enqueue(request)
         prefs.edit().putLong("id", download).putString("hash", hash).putString("version", version)
             .putString("abi", if (file.endsWith("-x86_64.apk")) "x86_64" else "arm64-v8a")
             .putInt("source", installed.versionCode).commit()
     }
 
     private fun status(): Map<String, Any> {
-        if (id < 0) return mapOf("state" to "idle")
+        if (id == -1L) return mapOf("state" to "idle")
         val version = prefs.getString("version", "")!!
         if (apk.isFile) return mapOf("state" to "ready", "version" to version)
+        if (id == -2L) {
+            clear()
+            return mapOf("state" to "failed")
+        }
         downloads.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
             if (cursor == null || !cursor.moveToFirst()) {
                 clear()
@@ -75,7 +79,7 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
             val state = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
                 DownloadManager.STATUS_SUCCESSFUL -> "verify"
                 DownloadManager.STATUS_FAILED -> "failed"
-                DownloadManager.STATUS_PAUSED -> "waiting"
+                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> "waiting"
                 else -> "downloading"
             }
             return mapOf("state" to state, "version" to version,
@@ -84,14 +88,19 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         }
     }
 
-    private fun verify() {
+    private fun verify(localName: String? = null) {
         val temp = File(apk.parentFile, "incoming.apk")
         try {
             if (!apk.isFile) {
                 apk.parentFile!!.mkdirs()
-                val uri = requireNotNull(downloads.getUriForDownloadedFile(id))
-                requireNotNull(app.contentResolver.openInputStream(uri)).use { input ->
-                    temp.outputStream().use { input.copyTo(it) }
+                if (id == -2L) {
+                    require(localName != null && localName.matches(Regex("redesk-[0-9]+[.]apk")))
+                    check(File(app.cacheDir, localName).renameTo(temp))
+                } else {
+                    val uri = requireNotNull(downloads.getUriForDownloadedFile(id))
+                    requireNotNull(app.contentResolver.openInputStream(uri)).use { input ->
+                        temp.outputStream().use { input.copyTo(it) }
+                    }
                 }
             }
             val source = if (apk.isFile) apk else temp
@@ -136,6 +145,10 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         worker.execute {
             try {
                 when (call.method) {
+                    "direct" -> {
+                        start(call, local = true)
+                        verify(call.argument<String>("localName"))
+                    }
                     "start" -> start(call)
                     "cancel" -> clear()
                     "verify", "install" -> verify()

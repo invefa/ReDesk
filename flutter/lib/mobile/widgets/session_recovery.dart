@@ -98,6 +98,11 @@ class RecoveryOverlay extends StatelessWidget {
               child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 326),
                   child: Card(
+                      elevation: 0,
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: const RoundedRectangleBorder(
+                          borderRadius: RdStyle.groupRadius),
+                      clipBehavior: Clip.antiAlias,
                       margin: const EdgeInsets.all(16),
                       child: SingleChildScrollView(
                           padding: const EdgeInsets.fromLTRB(18, 18, 12, 8),
@@ -105,28 +110,44 @@ class RecoveryOverlay extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(state.busy ? '正在重新连接' : '连接已中断',
+                                Text(rdText(state.busy ? '正在重新连接' : '连接已中断'),
                                     style: RdStyle.panelTitle),
                                 if (!state.busy && state.automatic)
                                   Padding(
                                       padding: const EdgeInsets.only(top: 8),
                                       child: Text(
-                                          '${state.seconds} 秒后进行第 ${state.attempts + 1} 次重试')),
+                                          rdEnglish
+                                              ? 'Retry #${state.attempts + 1} in ${state.seconds} s'
+                                              : '${state.seconds} 秒后进行第 ${state.attempts + 1} 次重试',
+                                          style: RdStyle.hint(context))),
                                 if (state.reason.isNotEmpty)
                                   ExpansionTile(
+                                      iconColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                       tilePadding: EdgeInsets.zero,
                                       dense: true,
-                                      title: Text(rdText('详细信息')),
+                                      title: Text(rdText('详细信息'),
+                                          style: RdStyle.hint(context)),
                                       children: [SelectableText(state.reason)]),
-                                Wrap(children: [
-                                  TextButton(
-                                      onPressed: exit, child: Text(rdText('退出'))),
-                                  FilledButton(
-                                      onPressed: state.busy
-                                          ? null
-                                          : () => state.retry(manual: true),
-                                      child: Text(rdText('立即重连')))
-                                ])
+                                const SizedBox(height: 10),
+                                Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        alignment: WrapAlignment.end,
+                                        children: [
+                                          TextButton(
+                                              onPressed: exit,
+                                              child: Text(rdText('退出'))),
+                                          FilledButton(
+                                              onPressed: state.busy
+                                                  ? null
+                                                  : () =>
+                                                      state.retry(manual: true),
+                                              child: Text(rdText('立即重连')))
+                                        ]))
                               ])))))
         ]);
       });

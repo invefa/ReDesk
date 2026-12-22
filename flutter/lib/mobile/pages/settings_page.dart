@@ -325,6 +325,11 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
       return ListenableBuilder(
           listenable: Listenable.merge([pad, availableUpdate]),
           builder: (context, _) => RdSettingsIndex(groups: [
+                if (isAndroid && availableUpdate.value != null)
+                  RdSection('', [
+                    RdTile(Icons.system_update, '发现新版本',
+                        () => checkReDesk(context), value: availableUpdate.value!)
+                  ]),
                 if (!incomingOnly)
                   RdSection('远程控制', [
                     RdTile(Icons.desktop_windows_outlined, '画面与显示',
@@ -429,11 +434,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     }
                   })
                 ]),
-                if (isAndroid && availableUpdate.value != null)
-                  RdSection('', [
-                    RdTile(Icons.system_update, '发现新版本',
-                        () => checkReDesk(context), value: availableUpdate.value!)
-                  ]),
                 RdSection('其他', [
                   if (!incomingOnly)
                     RdTile(Icons.restore, '恢复远控默认值', () => remote('恢复默认')),

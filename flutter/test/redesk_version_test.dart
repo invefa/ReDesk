@@ -1,4 +1,6 @@
 import 'dart:ffi';
+import 'package:flutter_hbb/generated_bridge.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,16 +8,25 @@ import 'package:flutter_hbb/mobile/pages/redesk_about.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pub_semver/pub_semver.dart';
 
+class _Options extends Fake implements RustdeskImpl {
+  @override
+  String mainGetLocalOption({required String key, dynamic hint}) => '';
+}
+
 void main() {
-  test('language preference overrides system locale and selects release notes', () {
-    addTearDown(() => setRdLanguage('zh-cn','zh_CN'));
-    setRdLanguage('en','zh_CN');
+  setUp(() => platformFFI.setBindingForTesting(_Options()));
+  test('language preference overrides system locale and selects release notes',
+      () {
+    addTearDown(() => setRdLanguage('zh-cn', 'zh_CN'));
+    setRdLanguage('en', 'zh_CN');
     expect(rdText('软件更新'), 'Software update');
     expect(rdText('my layout'), 'my layout');
-    expect(updateNotes({'body':'中文<!-- en -->English'},english:rdEnglish),'English');
-    setRdLanguage('zh-cn','en_US');
+    expect(updateNotes({'body': '中文<!-- en -->English'}, english: rdEnglish),
+        'English');
+    setRdLanguage('zh-cn', 'en_US');
     expect(rdText('软件更新'), '软件更新');
-    expect(updateNotes({'body':'中文<!-- en -->English'},english:rdEnglish),'中文');
+    expect(updateNotes({'body': '中文<!-- en -->English'}, english: rdEnglish),
+        '中文');
   });
   test('update requires a matching package and SHA-256 from the release', () {
     final version = Version.parse('1.9.0');
@@ -62,6 +73,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.last, 'install');
     expect(find.textContaining('授权后'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a queued transfer can be cancelled or downloaded in the foreground',
+      (tester) async {
+    const channel = MethodChannel('redesk/update');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return {
+        'state': call.method == 'cancel' ? 'failed' : 'waiting',
+        'version': '1.9.0'
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () => checkReDesk(context),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('等待网络'), findsOneWidget);
+    expect(find.text('改用前台下载'), findsOneWidget);
+    expect(find.text('下载更新'), findsNothing);
+    await tester.tap(find.text('取消下载'));
+    await tester.pump();
+    expect(calls.last, 'cancel');
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('public releases supersede development builds in channel order', () {

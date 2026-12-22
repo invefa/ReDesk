@@ -33,4 +33,6 @@ The ID server helps peers find one another. Check Connection monitor to see if v
 
 Install 1.9.0 manually if you are on 1.8.0. For subsequent releases, open **Software update** under About ReDesk. The system handles background downloads. Return to check progress, cancel a download or remove a package. ReDesk verifies the digest, package name, architecture, version and signer before handing the APK to Android. If asked, allow installation from ReDesk and tap Install update again. Android asks for confirmation.
 
+In development builds, Software update also contains the update preferences. If the system queue stalls, choose Download in this page and keep the page open until verification finishes.
+
 Startup checks display a notice in Settings. Wi-Fi auto-download is optional. If the service is unreachable, retry or open Releases in a browser. Tap the version to see build details or hold to copy them. [Versioning](versioning.en.md)

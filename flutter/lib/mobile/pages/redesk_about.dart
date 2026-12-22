@@ -2,6 +2,8 @@ import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io' show File;
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -27,8 +29,8 @@ Future<void> _open(BuildContext context, String path) async {
         mode: LaunchMode.externalApplication)) return;
   } catch (_) {}
   if (context.mounted)
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(rdText(rdText('无法打开链接，请检查浏览器设置')))));
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(rdText(rdText('无法打开链接，请检查浏览器设置')))));
 }
 
 ({Version version, Map release})? newestReDeskRelease(
@@ -74,7 +76,6 @@ class ReDeskAbout extends StatefulWidget {
 
 class _AboutState extends State<ReDeskAbout> {
   bool beta = _beta;
-  bool automatic = mainGetLocalBoolOptionSync(kOptionEnableCheckUpdate);
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: Text(rdText('关于 ReDesk'))),
@@ -82,23 +83,13 @@ class _AboutState extends State<ReDeskAbout> {
         const SizedBox(height: 16),
         AboutBrand(version, preview: beta),
         RdSection('版本', [
-          RdTile(Icons.system_update, '软件更新', () => checkReDesk(context)),
-          RdSwitchTile(
-              title: Text(rdText('启动时检查更新')),
-              value: automatic,
-              onChanged: (v) async {
-                await mainSetLocalBoolOption(kOptionEnableCheckUpdate, v);
-                if (mounted) setState(() => automatic = v);
-              }),
-          RdSwitchTile(
-              title: Text(rdText('接收预览版')),
-              value: beta,
-              onChanged: (v) async {
-                await bind.mainSetLocalOption(
-                    key: _channel, value: v ? 'beta' : 'stable');
-                availableUpdate.value = null;
-                if (mounted) setState(() => beta = v);
-              }),
+          ValueListenableBuilder<String?>(
+              valueListenable: availableUpdate,
+              builder: (ctx, update, _) =>
+                  RdTile(Icons.system_update, '软件更新', () async {
+                    await checkReDesk(context);
+                    if (mounted) setState(() => beta = _beta);
+                  }, value: update ?? rdText(beta ? '预览版' : '稳定版'))),
           RdTile(Icons.history, '更新日志', () => _open(context, 'releases'))
         ]),
         RdSection('项目', [
@@ -108,7 +99,9 @@ class _AboutState extends State<ReDeskAbout> {
             (
               Icons.privacy_tip_outlined,
               '隐私与数据',
-              'blob/master/docs/PRIVACY.md'
+              rdEnglish
+                  ? 'blob/master/docs/PRIVACY.en.md'
+                  : 'blob/master/docs/PRIVACY.md'
             ),
             (Icons.description_outlined, 'AGPL v3', 'blob/master/LICENCE')
           ])
@@ -124,7 +117,7 @@ class _AboutState extends State<ReDeskAbout> {
         Padding(
             padding: const EdgeInsets.all(20),
             child: Text(rdText('基于 RustDesk 开发，由 invefa 独立维护'),
-                textAlign: TextAlign.center))
+                style: RdStyle.hint(context), textAlign: TextAlign.center))
       ]));
 }
 

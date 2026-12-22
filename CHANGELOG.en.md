@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Manage update preferences on the Software update page. Download directly while the system queue waits for a network.
+- Refine the About page, download progress and recovery dialog.
+
 ## [1.9.0](https://github.com/invefa/ReDesk/releases/tag/v1.9.0) · 2026-12-22
 
 - Download updates in ReDesk and verify the package and signature before installation.
