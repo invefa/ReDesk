@@ -168,23 +168,27 @@ class RecoverySettings extends StatelessWidget {
                     : rdEffects.enabled(key),
                 onChanged: (v) => rdEffects.set(key, v));
             Widget time(String key, String label, int initial, int max) =>
-                RdSlider(
-                    stacked: true,
-                    title: rdText(label),
-                    value:
-                        (rdEffects.option(key) as num? ?? initial).toDouble(),
-                    min: 1,
-                    max: max.toDouble(),
-                    digits: 0,
-                    onChanged: (v) => rdEffects.set(key, v.round()));
+                Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: RdStyle.contentInset, vertical: 4),
+                    child: RdSlider(
+                        stacked: true,
+                        title: rdText(label),
+                        unit: rdText('秒'),
+                        value: (rdEffects.option(key) as num? ?? initial)
+                            .toDouble(),
+                        min: 1,
+                        max: max.toDouble(),
+                        onReset: () => rdEffects.set(key, null),
+                        onChanged: (v) => rdEffects.set(key, v.round())));
             return ListView(children: [
               RdSection('断线重连', [
                 toggle('autoRetry', '断线自动重连'),
                 if (rdEffects.enabled('autoRetry')) ...[
                   toggle('retryNetwork', '网络恢复时立即重连'),
                   toggle('retryResume', '返回前台时立即重连'),
-                  time('retryLimit', '自动重连时限（秒）', 60, 300),
-                  time('retryCap', '最大重试间隔（秒）', 10, 30)
+                  time('retryLimit', '自动重连时限', 60, 300),
+                  time('retryCap', '最大重试间隔', 10, 30)
                 ]
               ]),
               RdSection('恢复现场', [

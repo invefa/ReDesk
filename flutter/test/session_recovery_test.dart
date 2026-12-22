@@ -3,8 +3,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_hbb/mobile/widgets/session_recovery.dart';
 import 'package:flutter_hbb/mobile/widgets/session_controls.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
+import 'package:flutter_hbb/mobile/ui/strings.dart';
+import 'package:flutter_hbb/mobile/ui/theme.dart';
 
 void main() {
+  testWidgets(
+      'retry fields align with switches and support English input and reset',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 740);
+    setRdLanguage('en', 'en');
+    addTearDown(() {
+      tester.view.reset();
+      setRdLanguage('zh', 'zh');
+      rdEffects.set('retryLimit', null);
+    });
+    await tester.pumpWidget(MaterialApp(
+        theme: rdMobileTheme(ThemeData.dark()),
+        home: const MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.4)),
+            child: RecoverySettings())));
+    final first = find.text('Retry window');
+    expect(tester.getTopLeft(first).dx,
+        tester.getTopLeft(find.text(rdText('断线自动重连'))).dx);
+    expect(tester.getTopLeft(find.text('Maximum retry interval')).dx,
+        tester.getTopLeft(first).dx);
+    expect(tester.getTopRight(find.widgetWithText(TextButton, '60 s')).dx,
+        320 - RdStyle.pageInset - RdStyle.contentInset);
+    await tester.tap(find.text('60 s'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '301');
+    await tester.pump();
+    expect(find.textContaining('Enter a valid number'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '75');
+    await tester.pump();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('75 s'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset to defaults'));
+    await tester.pumpAndSettle();
+    expect(find.text('60 s'), findsOneWidget);
+  });
   testWidgets(
       'recovery pauses in background and serializes manual and automatic retries',
       (tester) async {

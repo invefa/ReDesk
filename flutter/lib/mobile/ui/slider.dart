@@ -1,6 +1,7 @@
 import 'recovery.dart';
 import 'dart:async';
 import 'theme.dart';
+import 'strings.dart';
 import 'package:flutter/material.dart';
 
 class RdSlider extends StatefulWidget {
@@ -61,10 +62,7 @@ class _RdSliderState extends State<RdSlider> {
     if (!stacked) return Row(children: [Expanded(child: slider), number]);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Expanded(
-            child: Text(title,
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w500))),
+        Expanded(child: Text(title, style: RdStyle.rowTitle)),
         number
       ]),
       slider
@@ -211,10 +209,10 @@ class _NumberDialogState extends State<_NumberDialog> {
               Navigator.pop(context);
               field.onReset!();
             },
-            child: const Text('恢复默认')),
+            child: Text(rdText('恢复默认'))),
       TextButton(
-          onPressed: () => Navigator.pop(context), child: const Text('取消')),
-      FilledButton(onPressed: valid ? submit : null, child: const Text('确定'))
+          onPressed: () => Navigator.pop(context), child: Text(rdText('取消'))),
+      FilledButton(onPressed: valid ? submit : null, child: Text(rdText('确定')))
     ]);
     return Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -235,7 +233,7 @@ class _NumberDialogState extends State<_NumberDialog> {
                             Text(field.title,
                                 style: const TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.w500)),
-                            Text(valid ? range : '请输入有效数值  $range',
+                            Text(valid ? range : '${rdText('请输入有效数值')}  $range',
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: valid
@@ -244,6 +242,7 @@ class _NumberDialogState extends State<_NumberDialog> {
                           ]),
                       SizedBox(height: compact ? 3 : 12),
                       if (compact &&
+                          !rdEnglish &&
                           media.size.width >
                               (field.onReset == null ? 440 : 540) &&
                           media.textScaler.scale(14) < 18)
