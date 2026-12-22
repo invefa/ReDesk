@@ -8,7 +8,7 @@ For an official source snapshot, check out the corresponding tag with submodules
 ## Source and bridge generation
 
 ```bash
-git clone --recursive --branch v1.9.0 https://github.com/invefa/ReDesk.git
+git clone --recursive --branch v1.9.1 https://github.com/invefa/ReDesk.git
 cd ReDesk
 cargo install cargo-expand --version 1.0.95 --locked
 cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked

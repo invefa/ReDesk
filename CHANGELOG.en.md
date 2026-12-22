@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+## [1.9.1](https://github.com/invefa/ReDesk/releases/tag/v1.9.1) · 2026-12-22
+
 - Aligned the retry sliders with the switches in Connection recovery. Tap a value to enter seconds or restore the default.
 - Adjust coordinates in the Lua simulator in steps of 0.01 with the sliders or plus and minus buttons.
 - Manage update preferences on the Software update page. Download directly while the system queue waits for a network.
