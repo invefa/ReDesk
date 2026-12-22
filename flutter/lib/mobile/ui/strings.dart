@@ -83,6 +83,7 @@ const _labels = <String, String>{
   '正在重新连接': 'Reconnecting',
   '退出': 'Exit',
   '立即重连': 'Reconnect now',
+  '等待远端响应超时': 'The remote device did not respond in time.',
   '更新设置': 'Update settings',
   '改用前台下载': 'Download in this page',
   '下载期间请停留在此页': 'Keep this page open while downloading',

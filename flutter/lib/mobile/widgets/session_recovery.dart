@@ -48,7 +48,7 @@ class SessionRecovery extends ChangeNotifier {
     _timer?.cancel();
     busy = true;
     _timer = Timer(const Duration(seconds: 20), () {
-      if (active && busy) failed('等待远端响应超时');
+      if (active && busy) failed(rdText('等待远端响应超时'));
     });
     attempts++;
     notifyListeners();

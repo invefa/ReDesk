@@ -1,4 +1,4 @@
-import 'dart:ffi';
+import 'dart:ffi' show Abi;
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/mobile/ui/strings.dart';
@@ -78,6 +78,11 @@ void main() {
   testWidgets(
       'a queued transfer can be cancelled or downloaded in the foreground',
       (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    setRdLanguage('en', 'en_US');
+    addTearDown(() => setRdLanguage('zh-cn', 'zh_CN'));
     const channel = MethodChannel('redesk/update');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <String>[];
@@ -85,11 +90,17 @@ void main() {
       calls.add(call.method);
       return {
         'state': call.method == 'cancel' ? 'failed' : 'waiting',
+        'size': 30000000,
+        'bytes': 1432204,
         'version': '1.9.0'
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.4)),
+            child: child!),
         home: Scaffold(
             body: Builder(
                 builder: (context) => TextButton(
@@ -98,10 +109,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('等待网络'), findsOneWidget);
-    expect(find.text('改用前台下载'), findsOneWidget);
-    expect(find.text('下载更新'), findsNothing);
-    await tester.tap(find.text('取消下载'));
+    expect(find.text('Waiting for network'), findsOneWidget);
+    expect(find.text('Download in this page'), findsOneWidget);
+    expect(find.text('Download update'), findsNothing);
+    await tester.tap(find.text('Cancel download'));
     await tester.pump();
     expect(calls.last, 'cancel');
     await tester.pumpWidget(const SizedBox());

@@ -324,16 +324,21 @@ class _UpdatePageState extends State<_UpdatePage> {
                         value: total > 0 && received > 0
                             ? (received / total).clamp(0.0, 1.0)
                             : null),
-                    Row(children: [
-                      Expanded(
-                          child: Text(
-                              mb(received) +
-                                  (total > 0 ? ' / ' + mb(total) : ''),
-                              style: muted)),
-                      TextButton(
-                          onPressed: () => run('cancel'),
-                          child: Text(rdText('取消下载')))
-                    ])
+                    SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            children: [
+                              Text(
+                                  mb(received) +
+                                      (total > 0 ? ' / ' + mb(total) : ''),
+                                  style: muted),
+                              TextButton(
+                                  onPressed: () => run('cancel'),
+                                  child: Text(rdText('取消下载')))
+                            ]))
                   ])),
             if (state == 'waiting' || state == 'failed')
               RdTile(Icons.download_outlined, '改用前台下载', foreground),
