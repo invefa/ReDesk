@@ -31,6 +31,87 @@ const _colorNames = {
   'purple': '紫罗兰'
 };
 
+class MetricValueRule {
+  MetricValueRule(this.id, this.data);
+  final int id;
+  final Map<String, dynamic> data;
+  bool get numeric => _chartKeys.containsKey(id);
+  Map<String, String> get modes => {
+        'auto': '默认',
+        'fixed': '固定',
+        if (numeric) ...{'steps': '分段', 'gradient': '渐变'},
+        if (id == 10) 'route': '按连接方式'
+      };
+  String get mode => modes.containsKey(data['mode']) ? data['mode'] : 'auto';
+  bool get gradient => mode == 'gradient';
+  bool get units => data['units'] != false;
+  int? get digits =>
+      data['digits'] is int && const [0, 1, 2].contains(data['digits'])
+          ? data['digits']
+          : null;
+  late final List<double> limits = _limits();
+  List<double> _limits() {
+    final list = data['limits'];
+    if (list is List &&
+        list.length >= (gradient ? 2 : 1) &&
+        list.length <= 5 &&
+        list.every((v) => v is num && v.isFinite && v >= 0 && v <= 1000000)) {
+      final values = list.cast<num>().map((e) => e.toDouble()).toList();
+      if (values
+          .asMap()
+          .entries
+          .every((e) => e.key == 0 || e.value - values[e.key - 1] >= .09999))
+        return values;
+    }
+    return switch (id) {
+      1 || 7 || 8 => [15, 30],
+      0 => [60, 130],
+      2 => [128, 1024],
+      4 => [1000, 4000],
+      _ => [8, 16]
+    };
+  }
+
+  String name(int index) {
+    final saved = data['shade$index'];
+    if (saved == 'white' || _palette.containsKey(saved)) return saved;
+    if (mode == 'fixed') return 'blue';
+    if (mode == 'route') return ['green', 'amber', 'white'][index];
+    final highGood = const [1, 2, 4, 7, 8].contains(id);
+    if (index == 0) return highGood ? 'rose' : 'green';
+    if (index == limits.length - (gradient ? 1 : 0))
+      return highGood ? 'green' : 'rose';
+    return 'amber';
+  }
+
+  Color shade(int j) => _palette[name(j)] ?? Colors.white;
+  Color resolve(double? n, Color fallback, {String? route}) {
+    if (mode == 'route')
+      return shade(route == rdText('直连')
+          ? 0
+          : route == rdText('中继')
+              ? 1
+              : 2);
+    if (mode == 'fixed') return shade(0);
+    if (n == null || !n.isFinite || mode == 'auto') return fallback;
+    for (var j = 0; j < limits.length; j++) {
+      if (n >= limits[j]) continue;
+      if (!gradient || j == 0) return shade(j);
+      return Color.lerp(shade(j - 1), shade(j),
+          (n - limits[j - 1]) / (limits[j] - limits[j - 1]))!;
+    }
+    return shade(limits.length - (gradient ? 1 : 0));
+  }
+
+  String reading(double value) {
+    final metric = _chartKeys[id]!;
+    final number = digits == null
+        ? _reading(metric, value).split(' ').first
+        : value.toStringAsFixed(digits!);
+    return units ? '$number ${_unit(metric)}' : number;
+  }
+}
+
 class MonitorConfig {
   MonitorConfig(this.raw);
   final Map<String, dynamic> raw;
@@ -95,13 +176,29 @@ class MonitorConfig {
     }.toList();
   }
 
+  MetricValueRule rule(int i) => MetricValueRule(
+      i, raw['value$i'] is Map<String, dynamic> ? raw['value$i'] : {});
+  double get fontSize =>
+      raw['font'] is int ? (raw['font'] as int).clamp(9, 16).toDouble() : 10;
+  double get rowHeight => fontSize + 5;
+  Color lineColor(int i, double? value) => rule(i).data['follow'] == true
+      ? rule(i).resolve(value, color(i))
+      : color(i);
+  double widthFor(BuildContext context) {
+    final labels = QualityMetric.measure(
+        context, visible.where((i) => !graph(i)), fontSize);
+    return width + (labels - 42 * fontSize / 10).clamp(0.0, double.infinity);
+  }
+
   double get width =>
-      compact ? (visible.every((i) => i < 2) ? 98.0 : 126.0) : 150.0;
+      fontSize /
+      10 *
+      (compact ? (visible.every((i) => i < 2) ? 98.0 : 126.0) : 150.0);
   double get panelHeight {
     final rows = visible;
     final count = rows.where(graph).length;
     return (compact ? 10.0 : 37.0) +
-        (rows.length - count) * 15 +
+        (rows.length - count) * rowHeight +
         (count == 0 ? 0 : count * height + (count - 1) * 20 + 17);
   }
 
@@ -206,7 +303,24 @@ class MonitorEditor extends StatelessWidget {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .onSurfaceVariant))),
-                    Expanded(child: Text(title, style: RdStyle.rowTitle)),
+                    Expanded(
+                        child: InkWell(
+                            borderRadius: RdStyle.controlRadius,
+                            onTap: () => _editValue(context, i),
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                child: Row(children: [
+                                  Flexible(
+                                      child:
+                                          Text(title, style: RdStyle.rowTitle)),
+                                  const SizedBox(width: 3),
+                                  Icon(Icons.chevron_right,
+                                      size: 15,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant)
+                                ])))),
                     if (!config.compact && _chartKeys.containsKey(i) && enabled)
                       RdMenu.button(context,
                           tooltip: title,
@@ -253,6 +367,14 @@ class MonitorEditor extends StatelessWidget {
             })
       ]),
       RdSection('数值与曲线', [
+        RdSliderTile(
+            title: '指标字号',
+            min: 9,
+            max: 16,
+            unit: 'sp',
+            value: config.fontSize,
+            onChanged: (v) => change('font', v.round()),
+            onReset: () => change('font', null)),
         RdSwitchTile(
             title: Text(rdText('数值着色')),
             value: config.colored,
@@ -284,6 +406,147 @@ class MonitorEditor extends StatelessWidget {
         ]
       ])
     ]);
+  }
+
+  void _editValue(BuildContext context, int i) {
+    var rule = config.rule(i);
+    final colors = {'white': '白色', ..._colorNames}..remove('auto');
+    rdSheet<void>(
+        context: context,
+        kind: RdSheetKind.settings,
+        builder: (ctx) => StatefulBuilder(builder: (context, refresh) {
+              void save(Map<String, dynamic> data) {
+                refresh(() => rule = MetricValueRule(i, data));
+                change('value$i', data.isEmpty ? null : data);
+              }
+
+              void set(String key, dynamic value) =>
+                  save({...rule.data, key: value});
+              final stops = rule.limits;
+              final gradient = rule.gradient;
+              final unit = rule.numeric ? _unit(_chartKeys[i]!) : '';
+              Widget color(int index, String label) => RdSelectTile(
+                  title: label,
+                  value: rule.name(index),
+                  options: colors,
+                  onChanged: (v) => set('shade$index', v));
+              final sources = [
+                for (final j in _chartKeys.keys)
+                  if (i != j &&
+                      _unit(_chartKeys[j]!) == unit &&
+                      config.rule(j).data.isNotEmpty)
+                    j
+              ];
+              Widget stop(int j) {
+                final index = gradient ? j : j + 1;
+                return Row(children: [
+                  const SizedBox(width: 12),
+                  if (!gradient) const Text('≥ '),
+                  Flexible(
+                      child: RdNumberButton(
+                          title: rdText('阈值'),
+                          unit: unit,
+                          value: stops[j],
+                          digits: 1,
+                          min: j == 0 ? 0 : stops[j - 1] + .1,
+                          max: j == stops.length - 1
+                              ? 1000000
+                              : stops[j + 1] - .1,
+                          onChanged: (v) =>
+                              set('limits', [...stops]..[j] = v))),
+                  Expanded(
+                      child: RdSelect(
+                          value: rule.name(index),
+                          options: colors,
+                          onChanged: (v) => set('shade$index', v))),
+                  IconButton(
+                      tooltip: rdText('删除阈值'),
+                      icon: const Icon(Icons.remove_circle_outline, size: 18),
+                      onPressed: stops.length <= (gradient ? 2 : 1)
+                          ? null
+                          : () {
+                              final next = {
+                                ...rule.data,
+                                'limits': [...stops]..removeAt(j)
+                              };
+                              final last = stops.length - (gradient ? 1 : 0);
+                              for (var k = index; k < last; k++) {
+                                next['shade$k'] = rule.name(k + 1);
+                              }
+                              next.remove('shade$last');
+                              save(next);
+                            })
+                ]);
+              }
+
+              return SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                      child: RdSection(QualityMetric.labels[i], [
+                    RdSelectTile(
+                        title: '数值颜色',
+                        value: rule.mode,
+                        options: rule.modes,
+                        onChanged: (v) => set('mode', v)),
+                    if (rule.mode == 'fixed') color(0, '颜色'),
+                    if (rule.mode == 'route') ...[
+                      color(0, '直连'),
+                      color(1, '中继'),
+                      color(2, '未知')
+                    ],
+                    if (gradient || rule.mode == 'steps') ...[
+                      if (!gradient) color(0, '低于首个阈值'),
+                      for (var j = 0; j < stops.length; j++) stop(j),
+                      if (stops.length < 5 && stops.last <= 999999.9)
+                        TextButton(
+                            onPressed: () => set('limits', [
+                                  ...stops,
+                                  (stops.last + 10).clamp(0, 1000000)
+                                ]),
+                            child: Text(rdText('添加阈值'))),
+                    ],
+                    if (rule.numeric) ...[
+                      RdSwitchTile(
+                          title: Text(rdText('曲线跟随数值颜色')),
+                          value: rule.data['follow'] == true,
+                          onChanged: (v) => set('follow', v)),
+                      RdSwitchTile(
+                          title: Text(rdText('显示单位')),
+                          value: rule.units,
+                          onChanged: (v) => set('units', v)),
+                      RdSelectTile(
+                          title: '小数位数',
+                          value: rule.digits?.toString() ?? 'auto',
+                          options: const {
+                            'auto': '默认',
+                            '0': '0',
+                            '1': '1',
+                            '2': '2'
+                          },
+                          onChanged: (v) => set('digits', int.tryParse(v))),
+                      if (sources.isNotEmpty)
+                        RdSelectTile(
+                            title: '复制颜色规则',
+                            value: 'choose',
+                            options: {
+                              'choose': '选择指标',
+                              for (final j in sources)
+                                '$j': QualityMetric.labels[j]
+                            },
+                            onChanged: (v) {
+                              final source = int.tryParse(v);
+                              if (source != null)
+                                save({
+                                  ...config.rule(source).data,
+                                  'units': rule.units,
+                                  'digits': rule.digits
+                                });
+                            }),
+                    ],
+                    TextButton(
+                        onPressed: () => save({}), child: Text(rdText('恢复默认')))
+                  ])));
+            }));
   }
 
   void _editGraph(BuildContext context, int i) {

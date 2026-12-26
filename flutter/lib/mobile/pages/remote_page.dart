@@ -126,8 +126,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final _panelKey = GlobalKey<_KeyHelpToolsState>();
   final _controlBounds = ValueNotifier<List<Rect>>(const []);
   final _panelHeight = ValueNotifier<EdgeInsets>(EdgeInsets.zero);
-  void _panelChanged(EdgeInsets height) {
+  final _inputObstacle = ValueNotifier<Rect?>(null);
+  void _panelChanged(EdgeInsets height, Rect? floating) {
     if (!mounted) return;
+    _inputObstacle.value = floating;
     _panelHeight.value = height;
     SessionOverlayState.instance.keyboardPanel.value = height;
   }
@@ -359,6 +361,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _recovery.dispose();
     _pad.panMode = false;
     _controlBounds.dispose();
+    _inputObstacle.dispose();
     _panelHeight.dispose();
     SessionOverlayState.instance.keyboardPanel.value = EdgeInsets.zero;
     SessionOverlayState.instance.updateToolbar(null, Size.zero);
@@ -975,6 +978,28 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   // also reach the canvas recognizers, which would send it to the remote as a mouse event.
   // The cursor and the touch-mode virtual mouse stay above the bar, as they were inside the canvas
   // stack. The mouse-mode virtual mouse stays inside the region: see getBodyForMobile.
+  Widget _inputControls(BuildContext context, EdgeInsets panel,
+          Widget Function(EdgeInsets, Rect?, bool) buildPad) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final media = MediaQueryData.fromView(View.of(context));
+        final ime = media.viewInsets.bottom;
+        final gap = _pad.inputGap;
+        final edge = EdgeInsets.only(
+            top: panel.top > 0 ? gap : 0,
+            bottom: ime > 0 || panel.bottom > 0 ? gap : 0,
+            left: panel.left > 0 ? gap : 0,
+            right: panel.right > 0 ? gap : 0);
+        final insets = panel + edge + EdgeInsets.only(bottom: ime);
+        final obstacle = _pad.avoidInput
+            ? _inputObstacle.value
+                ?.shift(-Offset(panel.left + edge.left, panel.top + edge.top))
+                .inflate(gap)
+            : null;
+        return Padding(
+            padding: edge,
+            child: buildPad(insets, obstacle, ime > 0 || _tuckToolbar));
+      });
+
   Widget withKeyHelpTools() => Stack(children: [
         Positioned.fill(
             child: ValueListenableBuilder<int>(
@@ -1028,35 +1053,53 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 builder: (context, height, _) => Padding(
                     padding: height,
                     child: Stack(children: [
-                      ValueListenableBuilder<int>(
-                          valueListenable: _toolbarRevision,
-                          builder: (ctx, _, __) => Consumer<FfiModel>(
-                              builder: (ctx, peer, _) => Obx(() =>
-                                  FloatingControlPad(
-                                      key: _padState,
-                                      ffi: gFFI,
-                                      available: _available,
-                                      onAction: _layoutAction,
-                                      onEdit: _editControls,
-                                      unread: gFFI.chatModel.remoteUnread.value,
-                                      collapse:
-                                          _tuckToolbar || _showGestureHelp,
-                                      toggle: _togglePanel,
-                                      onBounds: (controls, rect) {
-                                        if (!listEquals(
-                                            _controlBounds.value, controls)) {
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            if (mounted)
-                                              _controlBounds.value = controls;
-                                          });
-                                        }
-                                        final media = MediaQuery.of(ctx);
-                                        _syncFloatingOverlay(
-                                            rect?.translate(media.padding.left,
-                                                media.padding.top + height.top),
-                                            media.size);
-                                      })))),
+                      ListenableBuilder(
+                          listenable: Listenable.merge(
+                              [_toolbarRevision, _inputObstacle, _pad]),
+                          builder: (ctx, _) => Consumer<FfiModel>(
+                              builder: (ctx, peer, _) => _inputControls(
+                                  ctx,
+                                  height,
+                                  (insets, obstacle, typing) => Obx(() =>
+                                      FloatingControlPad(
+                                          inputInsets: insets,
+                                          inputObstacle: obstacle,
+                                          key: _padState,
+                                          ffi: gFFI,
+                                          available: _available,
+                                          onAction: _layoutAction,
+                                          onEdit: _editControls,
+                                          unread:
+                                              gFFI.chatModel.remoteUnread.value,
+                                          collapse: typing,
+                                          toggle: _togglePanel,
+                                          onBounds: (controls, rect) {
+                                            final shift = Offset(
+                                                insets.left - height.left,
+                                                insets.top - height.top);
+                                            if (shift != Offset.zero)
+                                              controls = controls
+                                                  .map((r) => r.shift(shift))
+                                                  .toList();
+                                            if (!listEquals(
+                                                _controlBounds.value,
+                                                controls)) {
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                if (mounted)
+                                                  _controlBounds.value =
+                                                      controls;
+                                              });
+                                            }
+                                            final media = MediaQuery.of(ctx);
+                                            _syncFloatingOverlay(
+                                                rect?.translate(
+                                                    media.padding.left +
+                                                        insets.left,
+                                                    media.padding.top +
+                                                        insets.top),
+                                                media.size);
+                                          }))))),
                       ListenableBuilder(
                           listenable: _pad,
                           builder: (context, _) => _pad.panMode
@@ -1435,7 +1478,7 @@ class KeyHelpTools extends StatefulWidget {
       required this.onHeight,
       required this.onIme});
   final bool keyboardIsVisible, showGestureHelp;
-  final ValueChanged<EdgeInsets> onHeight;
+  final void Function(EdgeInsets, Rect?) onHeight;
   final VoidCallback onIme;
   @override
   State<KeyHelpTools> createState() => _KeyHelpToolsState();
@@ -1717,7 +1760,12 @@ class _KeyHelpToolsState extends State<KeyHelpTools>
             bottom: dock == 'bottom' ? h : 0,
             left: dock == 'left' ? w : 0,
             right: dock == 'right' ? w : 0);
-        widget.onHeight(insets);
+        widget.onHeight(
+            insets,
+            floating && visible && rect != null
+                ? rect.shift(-((context.findRenderObject() as RenderBox)
+                    .localToGlobal(Offset.zero)))
+                : null);
         final canvas = gFFI.canvasModel;
         final obstacle =
             (side || (floating && pad.overlayBehavior == 'avoid')) &&

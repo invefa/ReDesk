@@ -21,6 +21,14 @@ Use a strip along the right edge, a fan in a corner or a grid for simultaneous a
 
 Controls inherit defaults until you override size, opacity or borders. Check the collapsed handle separately from the expanded members. Use layout editing to move controls that already use hold, drag or paging. Locked controls stay in place. Portrait and landscape positions are stored separately. Guides can be visible with snapping off.
 
+## Position controls while typing
+
+In Controls, open Default settings and choose Position and avoidance. Unobstructed controls keep their positions where possible. Covered controls move to free space. With Remember positions while typing enabled, dragging a control saves its distances from the nearest edges separately for portrait and landscape. Closing the keyboard restores the regular layout.
+
+Choose Simulate keyboard to adjust keyboard height, rotate the preview and drag controls. Save applies the draft. Close discards it. Reset orientation clears the typing layout for the selected orientation.
+
+The toolbar folds temporarily by default. Other groups keep their current state. Individual groups can hide or remember their expanded state separately. Group scale adjusts members and spacing. A custom folded button size takes precedence.
+
 ## Save and recover
 
 A control preset adds one control or group. A layout preset replaces the arrangement after you apply it. Rotate the preview and hold to compare with the current layout first. Preferences include global controls, keyboard and gestures. Importing preferences replaces these settings.

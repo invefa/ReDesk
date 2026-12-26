@@ -595,6 +595,16 @@ class ControlLayout {
               const ['auto', 'tr', 'tl', 'br', 'bl'].contains(e.value),
             'stackBrowse' =>
               const ['off', 'pick', 'run', 'both'].contains(e.value),
+            'inputWide' || 'inputTall' => e.value is List &&
+                e.value.length == 4 &&
+                e.value[0] is bool &&
+                e.value[1] is bool &&
+                e.value.skip(2).every(
+                    (n) => n is num && n.isFinite && n >= 0 && n <= 20000),
+            'inputMode' => const ['auto', 'keep', 'fold', 'hide', 'separate']
+                .contains(e.value),
+            'inputOpenWide' || 'inputOpenTall' => e.value is bool,
+            'groupScale' => e.value is int && e.value >= 60 && e.value <= 150,
             'ballSize' => e.value is int && e.value >= 32 && e.value <= 64,
             'ballIcon' => e.value is int && e.value >= 30 && e.value <= 80,
             'drawThreshold' ||
@@ -973,7 +983,76 @@ class ControlPadSettings extends ChangeNotifier {
     return value is int ? value.clamp(10, 100) : defaultOpacity;
   }
 
+  double groupSide(ControlPanel group) =>
+      ((group.style['size'] ?? buttonSize) as num).toDouble() *
+      (group.style['groupScale'] ?? 100) /
+      100;
+
+  bool get rememberInput => appearance['rememberInput'] != false;
+  bool get avoidInput => appearance['avoidInput'] != false;
+  double get inputGap => appearance['inputGap'] is num
+      ? (appearance['inputGap'] as num).toDouble().clamp(0, 40)
+      : 8;
+
+  String inputMode(ControlPanel panel) {
+    final value = panel.style['inputMode'];
+    if (value is String && value != 'auto') return value;
+    if (panel.style.containsKey('barMask') || panel.name == '工具栏') {
+      final mode = appearance['toolbarInput'];
+      return mode is String ? mode : 'fold';
+    }
+    return appearance['groupInput'] as String? ?? 'keep';
+  }
+
+  static String inputKey(bool wide) => wide ? 'inputWide' : 'inputTall';
+  static String openKey(bool wide) => wide ? 'inputOpenWide' : 'inputOpenTall';
+
+  Map<String, dynamic> _itemStyle(ControlLayout source, int id) =>
+      source.panel(id)?.style ?? source.key(id).style;
+  Future<void> setInputProperty(int id, String key, dynamic value) {
+    final next = layout.copy();
+    _itemStyle(next, id)[key] = value;
+    return saveLayout(next);
+  }
+
+  Future<void> resetInputPositions({bool? wide, int? component}) {
+    final next = layout.copy();
+    for (final id in next.componentIds) {
+      if (component != null && id != component) continue;
+      final style = _itemStyle(next, id);
+      for (final direction in wide == null ? [true, false] : [wide]) {
+        style.remove(inputKey(direction));
+        style.remove(openKey(direction));
+      }
+    }
+    return saveLayout(next);
+  }
+
+  // Distances are measured from the nearest visible edge, in logical pixels.
+  Future<void> rememberPosition(
+      int id, bool wide, Offset point, Offset extent) {
+    final right = point.dx > extent.dx / 2;
+    final bottom = point.dy > extent.dy / 2;
+    return setInputProperty(id, inputKey(wide), [
+      right,
+      bottom,
+      (right ? extent.dx - point.dx : point.dx).clamp(0.0, 20000.0),
+      (bottom ? extent.dy - point.dy : point.dy).clamp(0.0, 20000.0)
+    ]);
+  }
+
+  Offset? inputPosition(int id, bool wide, Offset extent) {
+    if (!rememberInput) return null;
+    final v = _itemStyle(layout, id)[inputKey(wide)];
+    if (v is! List) return null;
+    final x = (v[2] as num).toDouble(), y = (v[3] as num).toDouble();
+    return Offset(v[0] ? extent.dx - x : x, v[1] ? extent.dy - y : y);
+  }
+
   double diameter(int id) {
+    final owner = layout.owner(id);
+    if (owner != null && layout.key(id).style['size'] == null)
+      return groupSide(owner);
     final size = styleFor(id)['size'];
     return (size is num ? size : buttonSize)
         .clamp(minButtonSize, maxButtonSize)

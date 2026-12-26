@@ -31,6 +31,10 @@ In Settings > Connection monitor, enable metrics with their switches and drag th
 
 Charts share a 10, 30, 60 or 120 second window. Adjust height, grid lines, fill and value colors under Values and charts. Choose Curve > Chart settings to change a metric’s color or set a fixed upper limit. The readout still shows the actual value when the line reaches that limit. Freeze the graph in Connection info to compare samples while monitoring continues.
 
+Tap a metric name to edit its value color. Bands switch at each threshold. Gradients interpolate between stops. Receive rate thresholds use kB/s. Copy color rules between metrics that share a unit, or assign separate colors to direct, relay and unknown connections.
+
+In the session monitor settings, tap or drag across a chart to freeze it at a sample. Switch metrics to inspect the same instant. Press Play to resume live updates.
+
 Queue and conversion times are averages per sample on the phone. Gesture and dispatch times use the last input in each interval. Gaps indicate missing samples. Turning off monitoring clears history.
 
 Compact mode shows values and the lock button. Enable Separate compact metrics to choose a different set and order, initially latency and FPS. Switch back to standard mode to restore your charts.

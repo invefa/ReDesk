@@ -174,10 +174,7 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           if (size.width < 48 || size.height < 48) {
             return const SizedBox.shrink();
           }
-          final labelWidth = QualityMetric.measure(
-              context, rows.where((i) => !config.graph(i)));
-          final width = (size.width - 16).clamp(32.0,
-              config.width + (labelWidth - 42).clamp(0.0, double.infinity));
+          final width = (size.width - 16).clamp(32.0, config.widthFor(context));
           final height = config.panelHeight.clamp(32.0, size.height - 16);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
@@ -338,13 +335,17 @@ class QualityPanel extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text.rich(TextSpan(
-              style: const TextStyle(fontSize: 10, color: Colors.white70),
+              style:
+                  TextStyle(fontSize: config.fontSize, color: Colors.white70),
               children: [
                 TextSpan(text: rdText(QualityMetric.labels[i])),
                 TextSpan(
-                    text: '  ${value == null ? '—' : _reading(metric, value)}',
+                    text:
+                        '  ${value == null ? '—' : config.rule(i).reading(value)}',
                     style: TextStyle(
-                        color: config.colored ? config.color(i) : Colors.white,
+                        color: config.colored
+                            ? config.rule(i).resolve(value, config.color(i))
+                            : Colors.white,
                         fontFeatures: const [FontFeature.tabularFigures()]))
               ])));
     }
@@ -359,7 +360,7 @@ class QualityPanel extends StatelessWidget {
                       samples,
                       values,
                       config.limit(i) ?? _peak(values),
-                      config.color(i),
+                      config.lineColor(i, values.lastOrNull),
                       config.grid ? Colors.white12 : Colors.transparent,
                       seconds: config.seconds,
                       fill: config.fill))
@@ -389,7 +390,8 @@ class QualityPanel extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(rdText('连接监测'), style: caption))
                 : heading(charts.first)));
-    final labelWidth = QualityMetric.measure(context, rows.map((row) => row.i));
+    final labelWidth = QualityMetric.measure(
+        context, rows.map((row) => row.i), config.fontSize);
     final body = ListView(
         primary: false,
         physics: const ClampingScrollPhysics(),
@@ -420,10 +422,11 @@ class QualityPanel extends StatelessWidget {
                 ])),
           for (int index = 0; index < rows.length; index++)
             rows[index].aligned(
+                config,
                 labelWidth,
                 compact &&
                     (index < 2 ||
-                        rows.length * 15 + 10 >
+                        rows.length * config.rowHeight + 10 >
                             MediaQuery.sizeOf(context).height - 16))
         ]);
     // Keep the Material and scrollable out of hit testing when locked.
@@ -474,14 +477,21 @@ class QualityMetric extends StatelessWidget {
       {super.key,
       this.colored = true,
       this.lockInset = false,
+      this.config,
       this.labelWidth = 42});
   final bool lockInset;
   final double labelWidth;
-  QualityMetric aligned(double width, bool inset) => QualityMetric(i, raw,
-      colored: colored, lockInset: inset, labelWidth: width);
+  final MonitorConfig? config;
+  QualityMetric aligned(MonitorConfig config, double width, bool inset) =>
+      QualityMetric(i, raw,
+          config: config,
+          colored: colored,
+          lockInset: inset,
+          labelWidth: width);
   static String labelFor(int i) =>
       rdText(switch (i) { 1 => '帧率', 2 => '速率', 4 => '码率', _ => labels[i] });
-  static double measure(BuildContext context, Iterable<int> ids) {
+  static double measure(BuildContext context, Iterable<int> ids,
+      [double font = 10]) {
     final painter = TextPainter(
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context));
@@ -489,7 +499,7 @@ class QualityMetric extends StatelessWidget {
     for (final id in ids) {
       painter.text = TextSpan(
           text: labelFor(id),
-          style: DefaultTextStyle.of(context).style.copyWith(fontSize: 10));
+          style: DefaultTextStyle.of(context).style.copyWith(fontSize: font));
       painter.layout();
       if (painter.width > width) width = painter.width.ceilToDouble();
     }
@@ -527,7 +537,9 @@ class QualityMetric extends StatelessWidget {
             : i == 0
                 ? 'ms'
                 : '');
-    final number = match?.group(1)?.trim() ?? value;
+    final rule = config?.rule(i);
+    final font = config?.fontSize ?? 10.0;
+    var number = match?.group(1)?.trim() ?? value;
     final n = double.tryParse(number);
     Color color = Colors.white;
     if (n != null && i == 0) {
@@ -545,21 +557,31 @@ class QualityMetric extends StatelessWidget {
               : const Color(0xffff918b);
     }
     if (i == 2 || i == 4) color = const Color(0xff98ccff);
+    final sample = i == 2 ? VideoSample.receiveRate(value) ?? n : n;
+    if (rule != null) {
+      color = rule.resolve(sample, color, route: value);
+      if (n != null && rule.numeric && rule.digits != null)
+        number = n.toStringAsFixed(rule.digits!);
+    }
     final digits = TextStyle(
-        fontSize: 10,
+        fontSize: font,
         color: colored ? color : Colors.white,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    final suffix = i == 4 && unit.isEmpty && n != null ? 'kbps' : unit;
+    final suffix = rule?.units == false
+        ? ''
+        : i == 4 && unit.isEmpty && n != null
+            ? 'kbps'
+            : unit;
     return SizedBox(
-        height: 15,
+        height: font + 5,
         child: Row(children: [
           SizedBox(
               width: labelWidth,
               child: Text(labelFor(i),
                   maxLines: 1,
                   textAlign: TextAlign.right,
-                  style:
-                      const TextStyle(fontSize: 10, color: Color(0xffa6afbd)))),
+                  style: TextStyle(
+                      fontSize: font, color: const Color(0xffa6afbd)))),
           SizedBox(width: 7),
           Expanded(
               flex: 6,
@@ -574,7 +596,8 @@ class QualityMetric extends StatelessWidget {
                           TextSpan(
                               text: ' $suffix',
                               style: TextStyle(
-                                  fontSize: 9, color: const Color(0xff929ca9)))
+                                  fontSize: font - 1,
+                                  color: const Color(0xff929ca9)))
                       ])))))
         ]));
   }
@@ -590,6 +613,19 @@ class QualityHistory extends StatefulWidget {
 
 class _QualityHistoryState extends State<QualityHistory> {
   List<VideoSample>? paused;
+  int? cursorTime;
+  void inspect(List<VideoSample> samples, double x, double width, int seconds) {
+    if (samples.isEmpty || width <= 4) return;
+    final target = samples.last.timeMs -
+        (1 - ((x - 2) / (width - 4)).clamp(0, 1)) * seconds * 1000;
+    final closest = samples.reduce((a, b) =>
+        (a.timeMs - target).abs() <= (b.timeMs - target).abs() ? a : b);
+    setState(() {
+      paused ??= widget.frames.recent(120);
+      cursorTime = closest.timeMs;
+    });
+  }
+
   String metric = 'latency';
 
   @override
@@ -605,7 +641,14 @@ class _QualityHistoryState extends State<QualityHistory> {
     final id = _chartKeys.keys.firstWhere((i) => _chartKeys[i] == metric);
     final colors = Theme.of(context).colorScheme;
     final values = _series(samples, metric);
-    final latest = values.lastOrNull;
+    final index = cursorTime == null
+        ? -1
+        : samples.indexWhere((s) => s.timeMs == cursorTime);
+    final latest = index < 0 ? values.lastOrNull : values[index];
+    final age = index < 0
+        ? null
+        : ((samples.last.timeMs - samples[index].timeMs) / 1000)
+            .toStringAsFixed(1);
     final peak = config.limit(id) ?? _peak(values);
     return Material(
         color: colors.surface,
@@ -626,13 +669,18 @@ class _QualityHistoryState extends State<QualityHistory> {
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                              latest == null ? '—' : _reading(metric, latest),
+                              latest == null
+                                  ? '—'
+                                  : config.rule(id).reading(latest),
                               style: RdStyle.rowTitle))),
                 ])),
                 IconButton(
                     tooltip: rdText(paused == null ? '暂停曲线' : '继续更新'),
-                    onPressed: () => setState(() => paused =
-                        paused == null ? widget.frames.recent(120) : null),
+                    onPressed: () => setState(() {
+                          cursorTime = null;
+                          paused =
+                              paused == null ? widget.frames.recent(120) : null;
+                        }),
                     icon: Icon(
                         paused == null
                             ? Icons.pause_rounded
@@ -646,22 +694,35 @@ class _QualityHistoryState extends State<QualityHistory> {
                       ? Center(
                           child: Text(rdText('等待采样'),
                               style: RdStyle.hint(context)))
-                      : CustomPaint(
-                          painter: _TrendPainter(
-                              samples,
-                              values,
-                              peak,
-                              config.color(id),
-                              config.grid
-                                  ? colors.onSurface.withOpacity(.10)
-                                  : Colors.transparent,
-                              seconds: seconds,
-                              fill: config.fill))),
+                      : LayoutBuilder(
+                          builder: (ctx, box) => GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapUp: (d) => inspect(samples,
+                                  d.localPosition.dx, box.maxWidth, seconds),
+                              onHorizontalDragUpdate: (d) => inspect(samples,
+                                  d.localPosition.dx, box.maxWidth, seconds),
+                              child: CustomPaint(
+                                  size: Size.infinite,
+                                  painter: _TrendPainter(
+                                      samples,
+                                      values,
+                                      peak,
+                                      config.lineColor(id, latest),
+                                      config.grid
+                                          ? colors.onSurface.withOpacity(.10)
+                                          : Colors.transparent,
+                                      seconds: seconds,
+                                      fill: config.fill,
+                                      cursor: index))))),
               const SizedBox(height: 6),
               Row(children: [
                 Expanded(
                     child: Text(
-                        rdEnglish ? 'Last $seconds seconds' : '最近 $seconds 秒',
+                        age != null
+                            ? '−$age s'
+                            : rdEnglish
+                                ? 'Last $seconds seconds'
+                                : '最近 $seconds 秒',
                         style: RdStyle.hint(context))),
                 if (values.any((v) => v != null))
                   Flexible(
@@ -679,7 +740,8 @@ class _QualityHistoryState extends State<QualityHistory> {
 class _TrendPainter extends CustomPainter {
   const _TrendPainter(
       this.samples, this.values, this.peak, this.accent, this.grid,
-      {this.seconds = 60, this.fill = false});
+      {this.seconds = 60, this.fill = false, this.cursor = -1});
+  final int cursor;
   final int seconds;
   final bool fill;
   final List<VideoSample> samples;
@@ -697,6 +759,15 @@ class _TrendPainter extends CustomPainter {
       ..strokeWidth = 1.7
       ..strokeCap = StrokeCap.round;
     final shade = Paint()..color = accent.withOpacity(.13);
+    double xAt(int i) =>
+        (size.width - 4) *
+            (1 - (samples.last.timeMs - samples[i].timeMs) / (seconds * 1000)) +
+        2;
+    if (cursor >= 0 && cursor < samples.length) {
+      final x = xAt(cursor);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height),
+          Paint()..color = accent.withOpacity(.65));
+    }
     Offset? previous;
     for (var i = 0; i < samples.length; i++) {
       final value = values[i];
@@ -704,11 +775,7 @@ class _TrendPainter extends CustomPainter {
         previous = null;
         continue;
       }
-      final x = (size.width - 4) *
-              (1 -
-                  (samples.last.timeMs - samples[i].timeMs) /
-                      (seconds * 1000)) +
-          2;
+      final x = xAt(i);
       final y = size.height -
           2 -
           (peak == 0 ? 0 : (value / peak).clamp(0.0, 1.0)) * (size.height - 4);
@@ -729,6 +796,7 @@ class _TrendPainter extends CustomPainter {
       } else {
         canvas.drawCircle(point, 1.5, line);
       }
+      if (i == cursor) canvas.drawCircle(point, 4, line);
       previous = point;
     }
     if (previous != null) canvas.drawCircle(previous, 2, line);
@@ -736,6 +804,7 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrendPainter old) =>
+      cursor != old.cursor ||
       values != old.values ||
       accent != old.accent ||
       grid != old.grid ||

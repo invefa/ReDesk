@@ -106,6 +106,77 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('simulated keyboard edits commit only on save', (tester) async {
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,800);
+    addTearDown(tester.view.reset);
+    final pad=ControlPadSettings.instance;
+    final previous=pad.layout;
+    addTearDown(()=>pad.layout=previous);
+    pad.layout=ControlLayout(keys:[ControlKey(0,'left',portrait:const Offset(.25,.2))]);
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(ctx)=>TextButton(
+      onPressed:()=>showSessionControls(ctx,null,initialTab:1),child:const Text('open'))))));
+    for(final text in ['open','位置与避让','模拟键盘编辑']){
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+    final key=find.descendant(of:find.byType(FloatingControlPad),matching:find.byKey(const ValueKey(0)));
+    await tester.drag(key,const Offset(55,40));
+    await tester.pumpAndSettle();
+    expect(pad.layout.key(0).style,isEmpty);
+    await tester.tap(find.text('保存').last);
+    await tester.pumpAndSettle();
+    expect(pad.layout.key(0).style['inputTall'],isNotNull);
+    expect(pad.layout.key(0).portrait,const Offset(.25,.2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('IME moves only covered controls and restores edge distances', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390,800);
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings()..layout=ControlLayout(keys:[
+      ControlKey(0,'left',portrait:const Offset(.25,.2)),
+      ControlKey(1,'right',portrait:const Offset(.7,.95))
+    ]);
+    final ffi = _Ffi();
+    Future<void> render(double inset,{bool typing=true}) async {
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:SizedBox(
+        width:390,height:800-inset,child:Stack(children:[
+          FloatingControlPad(ffi:ffi,settings:pad,collapse:typing,inputInsets:EdgeInsets.only(bottom:inset))
+        ])))));
+      await tester.pumpAndSettle();
+    }
+    Offset origin(int id)=>tester.getTopLeft(find.byKey(ValueKey(id)));
+    await render(0,typing:false);
+    final top=origin(0), bottom=origin(1);
+    await render(300);
+    expect(origin(0),top);
+    expect(origin(1).dy,lessThan(460));
+    await pad.rememberPosition(1,false,const Offset(210,400),const Offset(330,440));
+    await render(330);
+    expect(origin(1),const Offset(220,380));
+    await render(40,typing:false);
+    expect(origin(1).dy,greaterThan(640));
+    await render(0,typing:false);
+    expect(origin(1),bottom);
+    await pad.resetInputPositions(wide:false);
+    expect(pad.inputPosition(1,false,const Offset(330,440)),isNull);
+  });
+
+  test('typing positions and scale survive serialization and undo', () async {
+    final pad=ControlPadSettings()..layout=ControlLayout.standard();
+    final group=pad.layout.panels.first;
+    await pad.setLocked(false);
+    await pad.setInputProperty(group.id,'groupScale',125);
+    await pad.rememberPosition(group.id,true,const Offset(295,17),const Offset(300,200));
+    expect(pad.groupSide(pad.layout.panels.first),50);
+    expect(pad.inputPosition(group.id,true,const Offset(400,180)),const Offset(395,17));
+    expect(pad.inputPosition(group.id,false,Offset.zero),isNull);
+    pad.rewind();
+    expect(pad.inputPosition(group.id,true,Offset.zero),isNull);
+  });
+
   testWidgets('moving a key keeps the folded toolbar at its painted origin', (tester) async {
     final pad = ControlPadSettings();
     final layout = ControlLayout.standard(mouse:true);

@@ -279,6 +279,169 @@ ControlPadSettings _groupDraft(ControlPadSettings pad) => ControlPadSettings()
   ..defaultOpacity = pad.defaultOpacity
   ..appearance = {...pad.appearance};
 
+Map<String, String> _inputModes(bool foldable) => {
+      'keep': '保持原状',
+      if (foldable) 'fold': '临时折叠',
+      'hide': '临时隐藏',
+      if (foldable) 'separate': '独立记忆',
+    };
+
+Future<void> _inputLayout(BuildContext context, ControlPadSettings pad) async {
+  await rdSheet<void>(
+      context: context,
+      kind: RdSheetKind.settings,
+      builder: (ctx) => ListenableBuilder(
+          listenable: pad,
+          builder: (ctx, _) => SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                  child: Column(children: [
+                RdSection('位置与避让', [
+                  RdSwitchTile(
+                      title: Text(rdText('避让浮动键盘')),
+                      value: pad.avoidInput,
+                      onChanged: (v) => pad.updateStyle('avoidInput', v)),
+                  RdSwitchTile(
+                      title: Text(rdText('优先保留未遮挡的位置')),
+                      value: pad.appearance['keepOrder'] != false,
+                      onChanged: (v) => pad.updateStyle('keepOrder', v)),
+                  RdSliderTile(
+                      title: '键盘间距',
+                      min: 0,
+                      max: 40,
+                      unit: 'dp',
+                      value: pad.inputGap,
+                      onChanged: (v) => pad.updateStyle('inputGap', v.round())),
+                  for (final item in {
+                    'toolbarInput': '工具栏',
+                    'groupInput': '其他组合组件'
+                  }.entries)
+                    RdSelectTile(
+                        title: item.value,
+                        value: pad.appearance[item.key] ??
+                            (item.key == 'toolbarInput' ? 'fold' : 'keep'),
+                        options: _inputModes(true),
+                        onChanged: (v) => pad.updateStyle(item.key, v)),
+                ]),
+                RdSection('输入时的布局', [
+                  RdSwitchTile(
+                      title: Text(rdText('记住键盘打开时的位置')),
+                      value: pad.rememberInput,
+                      onChanged: (v) => pad.updateStyle('rememberInput', v)),
+                  if (pad.rememberInput)
+                    RdTile(Icons.open_with, '模拟键盘编辑',
+                        () => _simulateInput(ctx, pad)),
+                  RdTile(Icons.restore, '重置输入布局', () async {
+                    if (await _confirmLayout(
+                        ctx, '重置输入布局？', '清除横竖屏的输入位置和展开状态。'))
+                      await pad.resetInputPositions();
+                  }),
+                ])
+              ])))));
+}
+
+Future<void> _simulateInput(
+    BuildContext context, ControlPadSettings pad) async {
+  final draft = _groupDraft(pad);
+  var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+  var percent = 40.0;
+  await draft.setLocked(false);
+  if (!context.mounted) return;
+  final save = await rdSheet<bool>(
+      context: context,
+      kind: RdSheetKind.editor,
+      builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => ListenableBuilder(
+              listenable: draft,
+              builder: (ctx, _) {
+                final screen = MediaQuery.sizeOf(ctx);
+                final size = wide
+                    ? Size(screen.longestSide, screen.shortestSide)
+                    : Size(screen.shortestSide, screen.longestSide);
+                final covered = size.height * percent / 100;
+                final inset = EdgeInsets.only(bottom: covered + draft.inputGap);
+                return SafeArea(
+                    top: false,
+                    child: Column(children: [
+                      Row(children: [
+                        CloseButton(onPressed: () => Navigator.pop(ctx)),
+                        IconButton(
+                            tooltip: rdText('切换预览方向'),
+                            icon: const Icon(Icons.screen_rotation_outlined),
+                            onPressed: () => update(() => wide = !wide)),
+                        IconButton(
+                            tooltip: rdText('撤销'),
+                            icon: const Icon(Icons.undo),
+                            onPressed:
+                                draft.canRewind ? () => draft.rewind() : null),
+                        IconButton(
+                            tooltip: rdText('重置当前方向'),
+                            icon: const Icon(Icons.restore),
+                            onPressed: () =>
+                                draft.resetInputPositions(wide: wide)),
+                        const Spacer(),
+                        TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: Text(rdText('保存'))),
+                      ]),
+                      Expanded(
+                          child: FittedBox(
+                              child: SizedBox.fromSize(
+                                  size: size,
+                                  child: MediaQuery(
+                                      data: MediaQuery.of(ctx).copyWith(
+                                          size: size,
+                                          padding: EdgeInsets.zero,
+                                          viewInsets: EdgeInsets.zero),
+                                      child: RdPreviewFrame(
+                                          child: Stack(children: [
+                                        Positioned.fill(
+                                            bottom: inset.bottom,
+                                            child: Stack(children: [
+                                              FloatingControlPad.preview(
+                                                  settings: draft,
+                                                  collapse: true,
+                                                  inputInsets: inset,
+                                                  onEdit: (id) async {
+                                                    if (await _confirmLayout(
+                                                        ctx,
+                                                        '重置当前位置？',
+                                                        '恢复此组件在当前方向的自动避让。'))
+                                                      await draft
+                                                          .resetInputPositions(
+                                                              wide: wide,
+                                                              component: draft
+                                                                      .layout
+                                                                      .owner(id)
+                                                                      ?.id ??
+                                                                  id);
+                                                  })
+                                            ])),
+                                        Positioned(
+                                            bottom: 0,
+                                            left: 0,
+                                            right: 0,
+                                            height: covered,
+                                            child: ColoredBox(
+                                                color: Theme.of(ctx)
+                                                    .colorScheme
+                                                    .surfaceContainerHighest,
+                                                child: const Center(
+                                                    child: Icon(Icons
+                                                        .keyboard_outlined))))
+                                      ])))))),
+                      RdSliderTile(
+                          title: '键盘占比',
+                          min: 20,
+                          max: 65,
+                          unit: '%',
+                          value: percent,
+                          onChanged: (v) => update(() => percent = v))
+                    ]));
+              })));
+  if (save == true) await pad.saveLayout(draft.layout.copy());
+}
+
 Future<void> _layoutEditor(
     BuildContext context, ControlPadSettings pad, FFI? ffi,
     {int? panelId, ControlPadSettings? createInto, int initialTab = 0}) async {
@@ -405,7 +568,8 @@ Future<void> _layoutEditor(
                             return SafeArea(
                                 child: ListView(children: [
                               ListTile(
-                                  title: Text(rdText('添加组件')), trailing: CloseButton()),
+                                  title: Text(rdText('添加组件')),
+                                  trailing: CloseButton()),
                               StatefulBuilder(
                                   builder: (_, update) => RdSwitchTile(
                                       title: Text(rdText('连续添加')),
@@ -699,7 +863,14 @@ Future<void> _layoutEditor(
                                   onPressed: () => Navigator.pop(ctx),
                                   icon: const Icon(Icons.arrow_back)),
                             Expanded(
-                                child: Text(panel == null ? rdText('控制布局') : panel.name == '工具栏' && panel.style.containsKey('barMask') ? rdText(panel.name) : panel.name,
+                                child: Text(
+                                    panel == null
+                                        ? rdText('控制布局')
+                                        : panel.name == '工具栏' &&
+                                                panel.style
+                                                    .containsKey('barMask')
+                                            ? rdText(panel.name)
+                                            : panel.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: RdStyle.panelTitle)),
@@ -787,8 +958,10 @@ Future<void> _layoutEditor(
                               horizontal: RdStyle.pageInset),
                           child: RdSegments(
                               options: (panel == null
-                                  ? const ['组件', '默认设置', '预设库']
-                                  : const ['成员', '排列与行为', '外观']).map(rdText).toList(),
+                                      ? const ['组件', '默认设置', '预设库']
+                                      : const ['成员', '排列与行为', '外观'])
+                                  .map(rdText)
+                                  .toList(),
                               index: tab,
                               select: (v) => refresh(() => tab = v))),
                       Expanded(child: Builder(builder: (ctx) {
@@ -846,7 +1019,9 @@ Future<void> _layoutEditor(
                                 ],
                                 RdSection(
                                     panel == null
-                                        ? rdText('控制组件') + ' · ' + ids.length.toString()
+                                        ? rdText('控制组件') +
+                                            ' · ' +
+                                            ids.length.toString()
                                         : '成员',
                                     [
                                       if (ids.isNotEmpty)
@@ -892,9 +1067,21 @@ Future<void> _layoutEditor(
                                                             .view_week_outlined
                                                       },
                                                       size: 20),
-                                                  title: Text(group.name == '工具栏' && group.style.containsKey('barMask') ? rdText(group.name) : group.name),
-                                                  subtitle: Text(
-                                                      rdEnglish ? (group.axis == 'stack' ? 'Stack' : 'Group') + ' · ' + group.keys.length.toString() : '${group.axis == "stack" ? "堆叠" : "组合"} · ${group.keys.length} 项'),
+                                                  title: Text(group.name ==
+                                                              '工具栏' &&
+                                                          group.style
+                                                              .containsKey(
+                                                                  'barMask')
+                                                      ? rdText(group.name)
+                                                      : group.name),
+                                                  subtitle: Text(rdEnglish
+                                                      ? (group.axis == 'stack'
+                                                              ? 'Stack'
+                                                              : 'Group') +
+                                                          ' · ' +
+                                                          group.keys.length
+                                                              .toString()
+                                                      : '${group.axis == "stack" ? "堆叠" : "组合"} · ${group.keys.length} 项'),
                                                   trailing:
                                                       ReorderableDragStartListener(
                                                           index: i,
@@ -920,10 +1107,12 @@ Future<void> _layoutEditor(
                                                         Icons.folder_open,
                                                         size: 20),
                                                     title: Text(child.name),
-                                                    subtitle: Text(rdText('子组合') + ' · ' +
-                                                        child.keys.length
-                                                            .toString() +
-                                                        ' 项'),
+                                                    subtitle: Text(
+                                                        rdText('子组合') +
+                                                            ' · ' +
+                                                            child.keys.length
+                                                                .toString() +
+                                                            ' 项'),
                                                     trailing:
                                                         ReorderableDragStartListener(
                                                             index: i,
@@ -935,8 +1124,8 @@ Future<void> _layoutEditor(
                                                                     Icons
                                                                         .drag_handle,
                                                                     size: 20))),
-                                                    onTap: () => _editGroup(ctx,
-                                                        pad, ffi, child.id));
+                                                    onTap: () => _editGroup(
+                                                        ctx, pad, ffi, child.id));
                                               return ListTile(
                                                   key: ValueKey(k.id),
                                                   dense: true,
@@ -1029,6 +1218,8 @@ Future<void> _layoutEditor(
                               ],
                               if (tab == 1 && panel == null) ...[
                                 RdSection('操作', [
+                                  RdTile(Icons.keyboard_outlined, '位置与避让',
+                                      () => _inputLayout(ctx, pad)),
                                   RdTile(
                                       Icons.touch_app_outlined,
                                       '画面手势',
@@ -1177,14 +1368,16 @@ Future<void> _layoutEditor(
                                                       'stackBrowse', v)),
                                               if (style['stackBrowse'] != 'off')
                                                 RdSwitchTile(
-                                                    title: Text(rdText('长按候选边框')),
+                                                    title:
+                                                        Text(rdText('长按候选边框')),
                                                     value: style[
                                                             'browseHighlight'] !=
                                                         false,
                                                     onChanged: (v) => property(
                                                         'browseHighlight', v)),
                                               RdExpandable('stack-feel',
-                                                  title: Text(rdText('抽叠与展开手感')),
+                                                  title:
+                                                      Text(rdText('抽叠与展开手感')),
                                                   children: [
                                                     for (final field in const [
                                                       (
@@ -1338,7 +1531,8 @@ Future<void> _layoutEditor(
                                                         property('stepMs', v),
                                                     unit: ' ms'),
                                                 RdSwitchTile(
-                                                    title: Text(rdText('中心指示条')),
+                                                    title:
+                                                        Text(rdText('中心指示条')),
                                                     value: style[
                                                             'stackIndicator'] !=
                                                         false,
@@ -1352,7 +1546,8 @@ Future<void> _layoutEditor(
                                               ].contains(style['stackEffect'] ??
                                                   'draw'))
                                                 RdSwitchTile(
-                                                    title: Text(rdText('切换强调边框')),
+                                                    title:
+                                                        Text(rdText('切换强调边框')),
                                                     value: style[
                                                             'stackHighlight'] ==
                                                         true,
@@ -1424,9 +1619,10 @@ Future<void> _layoutEditor(
                                                   'vertical'
                                                 }.contains(panel.axis)) ...[
                                               ListTile(
-                                                  title: Text(rdText('允许展开的方向')),
-                                                  subtitle:
-                                                      Text(rdText('单选固定方向，多选自动选择'))),
+                                                  title:
+                                                      Text(rdText('允许展开的方向')),
+                                                  subtitle: Text(
+                                                      rdText('单选固定方向，多选自动选择'))),
                                               Builder(builder: (_) {
                                                 final mask = style['barMask']
                                                         as int? ??
@@ -1572,12 +1768,28 @@ Future<void> _layoutEditor(
                                 ],
                                 if (!layout.childParents.containsKey(panel.id))
                                   RdSection('显示与操作', [
+                                    choice(
+                                        '键盘打开时',
+                                        _inputModes(panel.foldable)
+                                                .containsKey(style['inputMode'])
+                                            ? style['inputMode']
+                                            : 'auto',
+                                        {
+                                          'auto': '跟随默认',
+                                          ..._inputModes(panel.foldable)
+                                        },
+                                        (v) => property('inputMode', v)),
                                     RdSwitchTile(
                                         title: Text(rdText('允许折叠')),
                                         value: panel.foldable,
                                         onChanged: (v) => change((p) {
                                               p.foldable = v;
                                               if (!v) {
+                                                if (const ['fold', 'separate']
+                                                    .contains(
+                                                        p.style['inputMode']))
+                                                  p.style = Map.of(p.style)
+                                                    ..remove('inputMode');
                                                 p.visible = true;
                                                 p.dismiss = false;
                                               }
@@ -1678,6 +1890,15 @@ Future<void> _layoutEditor(
                                 ]),
                               if (tab == 2 && panel != null)
                                 RdSection('组合外观', [
+                                  slider(
+                                      '整体缩放',
+                                      60,
+                                      150,
+                                      style['groupScale'] ?? 100,
+                                      (v) => property('groupScale', v),
+                                      unit: '%',
+                                      onReset: () =>
+                                          property('groupScale', null)),
                                   if (panel.foldable &&
                                       !const {'ring', 'fan'}
                                           .contains(panel.axis)) ...[
@@ -2236,7 +2457,8 @@ Future<void> showBatchControls(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(children: [
                         Expanded(
-                            child: Text(rdText('批量编辑'), style: RdStyle.panelTitle)),
+                            child: Text(rdText('批量编辑'),
+                                style: RdStyle.panelTitle)),
                         TextButton(
                             onPressed: () => refresh(() {
                                   if (ids.length == names.length) {
@@ -2245,8 +2467,8 @@ Future<void> showBatchControls(
                                     ids.addAll(names.keys);
                                   }
                                 }),
-                            child: Text(
-                                rdText(ids.length == names.length ? '取消全选' : '全选'))),
+                            child: Text(rdText(
+                                ids.length == names.length ? '取消全选' : '全选'))),
                         TextButton(
                             onPressed: () => Navigator.pop(ctx, true),
                             child: Text(rdText('完成')))
@@ -2298,7 +2520,8 @@ Future<void> showBatchControls(
                               onChanged: (v) => change('opacity', v.round())),
                           for (final key in ['color', 'ink'])
                             ListTile(
-                                title: Text(rdText(key == 'color' ? '底色' : '图标颜色')),
+                                title: Text(
+                                    rdText(key == 'color' ? '底色' : '图标颜色')),
                                 trailing: RdSelect(
                                     value: (first[key] ??
                                             (key == 'color'
@@ -2634,7 +2857,8 @@ Future<void> showAutoArrange(
                     if (!fits(mode))
                       Padding(
                           padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(rdText('当前组件无法按此方式完整排入屏幕，请调整组件尺寸或选择其他排列方式。'))),
+                          child: Text(
+                              rdText('当前组件无法按此方式完整排入屏幕，请调整组件尺寸或选择其他排列方式。'))),
                     RdSection('', [
                       for (final item in const {
                         'right': '右侧单列',

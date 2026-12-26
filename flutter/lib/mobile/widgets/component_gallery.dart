@@ -554,7 +554,7 @@ class _DetailState extends State<_Detail> {
           '0.4 ms'
         ];
         return SizedBox(
-            width: config.width,
+            width: config.widthFor(context),
             height: config.panelHeight,
             child: QualityPanel(
               compact: enabled,

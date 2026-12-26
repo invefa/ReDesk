@@ -12,6 +12,68 @@ class _Clock extends Stopwatch {
 }
 
 void main() {
+  test('monitor thresholds include the lower bound and handle missing data',
+      () {
+    final config = MonitorConfig({
+      'value0': {
+        'mode': 'steps',
+        'limits': [30, 90],
+        'shade0': 'green',
+        'shade1': 'amber',
+        'shade2': 'rose',
+        'follow': true
+      },
+      'value1': {
+        'mode': 'gradient',
+        'limits': [10, 40],
+        'shade0': 'white',
+        'shade1': 'green',
+        'digits': 1,
+        'units': false
+      }
+    });
+    expect(config.lineColor(0, 29), const Color(0xff79dfb6));
+    expect(config.lineColor(0, 30), const Color(0xffffcb70));
+    expect(config.lineColor(0, 90), const Color(0xffff989e));
+    expect(config.lineColor(0, null), config.color(0));
+    expect(config.rule(1).resolve(25, Colors.black),
+        Color.lerp(Colors.white, const Color(0xff79dfb6), .5));
+    expect(config.rule(1).reading(30), '30.0');
+    expect(
+        MonitorConfig({
+          'value0': {
+            'mode': 'steps',
+            'limits': [2, 1]
+          }
+        }).rule(0).limits,
+        [60, 130]);
+  });
+  testWidgets('metric name opens color rules even in compact mode',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 620);
+    addTearDown(tester.view.reset);
+    var config = MonitorConfig({'compact': true});
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: MonitorEditor(config,
+                    (k, v) => config = MonitorConfig(config.updated(k, v)))))));
+    Future<void> tap(String label) async {
+      await tester.tap(label=='默认'?find.text(label).first:find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('延迟');
+    await tap('默认');
+    await tap('分段');
+    expect(config.rule(0).mode, 'steps');
+    expect(find.text('60.0 ms'), findsOneWidget);
+    await tap('添加阈值');
+    expect(config.rule(0).limits, [60, 130, 140]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test(
       'monitor migrates legacy charts and keeps compact preferences independent',
       () {
@@ -174,6 +236,13 @@ void main() {
     await tester.tap(find.byTooltip('继续更新'));
     await tester.pump();
     expect(find.text('40 ms'), findsOneWidget);
+    final graphArea = find.byWidgetPredicate((w) =>
+        w is CustomPaint &&
+        w.painter.runtimeType.toString() == '_TrendPainter');
+    await tester.drag(graphArea, const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('继续更新'), findsOneWidget);
+    expect(find.textContaining('−'), findsOneWidget);
     stats.reset();
     expect(stats.history, isEmpty);
   });

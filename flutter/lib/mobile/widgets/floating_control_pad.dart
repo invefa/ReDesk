@@ -46,6 +46,8 @@ class FloatingControlPad extends StatefulWidget {
     this.onBounds,
     this.unread = false,
     this.collapse = false,
+    this.inputInsets = EdgeInsets.zero,
+    this.inputObstacle,
     this.toggle,
   })  : ffi = ffi,
         trace = null,
@@ -55,6 +57,9 @@ class FloatingControlPad extends StatefulWidget {
       {super.key,
       required ControlPadSettings settings,
       int? previewSlot,
+      this.collapse = false,
+      this.inputInsets = EdgeInsets.zero,
+      this.inputObstacle,
       this.trace,
       this.previewIndicator,
       this.onEdit})
@@ -65,7 +70,6 @@ class FloatingControlPad extends StatefulWidget {
         onAction = null,
         onBounds = null,
         unread = false,
-        collapse = false,
         toggle = null;
   final int? previewSlot;
   final Map? previewIndicator;
@@ -75,6 +79,8 @@ class FloatingControlPad extends StatefulWidget {
   final ValueChanged<int>? onEdit;
   final void Function(List<Rect>, Rect?)? onBounds;
   final bool unread, collapse;
+  final EdgeInsets inputInsets;
+  final Rect? inputObstacle;
   final ValueNotifier<int>? toggle;
   final FFI? ffi;
   final ControlPadSettings? settings;
@@ -318,6 +324,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     _fixedGroups.addAll(_groupRects);
     _fixedGroups.remove(id);
     _obstacles = [
+      if (widget.inputObstacle != null) widget.inputObstacle!,
       for (final entry in _groupRects.entries)
         if (entry.key != id) entry.value,
       for (final entry in _positions.entries)
@@ -391,6 +398,36 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final rect = _groupRects[id];
     if (rect == null || _groupLanding == null) return current;
     return current + (_groupLanding!.topLeft - rect.topLeft);
+  }
+
+  bool get _inputActive =>
+      widget.inputInsets != EdgeInsets.zero || widget.inputObstacle != null;
+  Size _fullSize(Size viewport) => Size(
+      viewport.width + widget.inputInsets.horizontal,
+      viewport.height + widget.inputInsets.vertical);
+  Offset get _inputOrigin =>
+      Offset(widget.inputInsets.left, widget.inputInsets.top);
+  Offset _inputPoint(int id, Offset normal, Offset extent) {
+    if (widget.collapse) {
+      final saved = _settings.inputPosition(id, _wide, extent);
+      if (saved != null) return saved;
+    }
+    return normal - _inputOrigin;
+  }
+
+  void _savePoint(int id, Offset point, Offset extent) {
+    if (widget.collapse && _settings.rememberInput) {
+      _settings.rememberPosition(id, _wide, point, extent);
+      return;
+    }
+    final full = extent +
+        Offset(widget.inputInsets.horizontal, widget.inputInsets.vertical);
+    final p = point + _inputOrigin;
+    _settings.position(
+        id,
+        _wide,
+        Offset(full.dx <= 0 ? 0 : (p.dx / full.dx).clamp(0, 1),
+            full.dy <= 0 ? 0 : (p.dy / full.dy).clamp(0, 1)));
   }
 
   bool get _wide => MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -522,7 +559,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
   double _wheelPending = 0;
   bool _isWheel(int slot) => isTrack(_settings.commandAt(slot));
   final _visibility = <int, bool>{};
-  final _beforeCollapse = <int, bool>{};
+  final _toggledWhileTyping = <int>{};
   final _anchors = <int, Offset>{};
   Map<int, int> _parents = {};
   final _regions = <int, Object>{};
@@ -544,9 +581,18 @@ class FloatingControlPadState extends State<FloatingControlPad>
 
   final _drag = <int, Offset>{};
   late int _generation;
-  bool _open(ControlPanel panel) =>
-      _visibility[panel.id] ??
-      (panel.visible && !(widget.collapse && panel.foldable));
+  bool _open(ControlPanel panel) {
+    if (widget.collapse && panel.foldable && !_parents.containsKey(panel.id)) {
+      final mode = _settings.inputMode(panel);
+      if (mode == 'separate') {
+        return panel.style[ControlPadSettings.openKey(_wide)] ?? panel.visible;
+      }
+      if (mode == 'fold' && !_toggledWhileTyping.contains(panel.id))
+        return false;
+    }
+    return _visibility[panel.id] ?? panel.visible;
+  }
+
   @override
   void didUpdateWidget(FloatingControlPad oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -565,16 +611,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     if (widget.collapse != oldWidget.collapse) {
       _releaseAll();
       _visibility.removeWhere((id, _) => _parents.containsKey(id));
-      for (final p in _settings.layout.panels.where((p) => p.foldable)) {
-        if (_parents.containsKey(p.id)) continue;
-        if (widget.collapse) {
-          _beforeCollapse[p.id] = _visibility[p.id] ?? p.visible;
-          _visibility[p.id] = false;
-        } else if (_beforeCollapse.containsKey(p.id)) {
-          _visibility[p.id] = _beforeCollapse.remove(p.id)!;
-        }
-      }
-      if (!widget.collapse) _beforeCollapse.clear();
+      _toggledWhileTyping.clear();
     }
     if (_moving == null) _positions.clear();
   }
@@ -611,7 +648,14 @@ class FloatingControlPadState extends State<FloatingControlPad>
       final parent = _parents[id];
       if (open && parent != null) _closeChildren(parent);
       if (!open) _closeChildren(id);
-      _beforeCollapse.remove(id);
+      if (widget.collapse &&
+          !_parents.containsKey(id) &&
+          _settings.inputMode(panel) == 'separate') {
+        _settings.setInputProperty(id, ControlPadSettings.openKey(_wide), open);
+        _positions.clear();
+        return;
+      }
+      if (widget.collapse) _toggledWhileTyping.add(id);
       _visibility[id] = open;
       _positions.clear();
     });
@@ -656,7 +700,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
       _clearVariables();
       _pages.clear();
       _visibility.clear();
-      _beforeCollapse.clear();
+      _toggledWhileTyping.clear();
       _anchors.clear();
     }
     _visibility.removeWhere((id, _) => _settings.layout.panel(id) == null);
@@ -831,13 +875,12 @@ class FloatingControlPadState extends State<FloatingControlPad>
   final _portrait = <int, Offset>{};
   void _portraitDefaults(Size size) {
     _portrait.clear();
-    if (_wide || widget.ffi == null) return;
+    if (_wide || (widget.ffi == null && !_inputActive)) return;
     final heights = <int, double>{};
     for (final p in _settings.layout.panels) {
       if (p.dock != 'free' || p.portrait != null) continue;
       heights[p.id] =
-          (p.style['ballSize'] ?? p.style['size'] ?? _settings.buttonSize)
-              .toDouble();
+          (p.style['ballSize'] ?? _settings.groupSide(p)).toDouble();
     }
     final ids = _settings.slots
         .where((i) => _settings.savedPosition(i, false) == null)
@@ -867,6 +910,13 @@ class FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Offset _initialPosition(int slot, Size size) {
+    final normal = _normalPosition(slot, _fullSize(size));
+    return _inputPoint(
+            slot, normal - const Offset(10, 10), _extent(slot, size)) +
+        const Offset(10, 10);
+  }
+
+  Offset _normalPosition(int slot, Size size) {
     final wide = _wide;
     final saved = _settings.savedPosition(slot, wide) ?? _portrait[slot];
     final extent = _extent(slot, size);
@@ -924,13 +974,43 @@ class FloatingControlPadState extends State<FloatingControlPad>
 
   void _layout(Size viewport, List<Rect> bounds) {
     final occupied = <Rect>[...bounds];
-    final slots = _settings.slots.where(_slotVisible);
-    for (final slot in [
+    final slots = _settings.slots.where(_slotVisible).toList();
+    final targets = {
+      for (final id in slots) id: _initialPosition(id, viewport)
+    };
+    final ordered = [
       ...slots.where((id) => !_settings.movable(id)),
       ...slots.where(_settings.movable)
-    ]) {
-      final point = _nearest(slot, viewport,
-          _limit(slot, viewport, _initialPosition(slot, viewport)), occupied);
+    ];
+    final displaced = <int>[];
+    if (_inputActive && _settings.appearance['keepOrder'] != false) {
+      for (final id in ordered) {
+        final p = targets[id]!;
+        final rect = p & _size(id);
+        if ((_limit(id, viewport, p) - p).distance > .01 ||
+            occupied.any(rect.overlaps)) {
+          displaced.add(id);
+        } else {
+          _positions[id] = p;
+          occupied.add(rect);
+        }
+      }
+      final edges = widget.inputInsets;
+      double distance(int id) {
+        final p = targets[id]!;
+        if (edges.horizontal > edges.vertical) {
+          return edges.left > edges.right ? p.dx : -p.dx - _width(id);
+        }
+        return edges.top > edges.bottom ? p.dy : -p.dy - _height(id);
+      }
+
+      displaced.sort((a, b) => distance(a).compareTo(distance(b)));
+    } else {
+      displaced.addAll(ordered);
+    }
+    for (final slot in displaced) {
+      final point = _nearest(
+          slot, viewport, _limit(slot, viewport, targets[slot]!), occupied);
       if (point == null) continue;
       _positions[slot] = point;
       occupied.add(point & Size(_width(slot), _height(slot)));
@@ -971,11 +1051,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     });
     if (p == null) return;
     final extent = _extent(slot, viewport);
-    _settings.setButtonPosition(
-        slot,
-        extent.dx == 0 ? 0 : (p.dx - 10) / extent.dx,
-        extent.dy == 0 ? 0 : (p.dy - 10) / extent.dy,
-        landscape: _wide);
+    _savePoint(slot, p - const Offset(10, 10), extent);
   }
 
   void _cancelMove() {
@@ -1076,10 +1152,25 @@ class FloatingControlPadState extends State<FloatingControlPad>
       }
 
       _parents = _settings.layout.childParents;
-      _portraitDefaults(viewport);
+      _portraitDefaults(_fullSize(viewport));
       _groupRects.clear();
       final panels = <int, Widget>{};
-      final bounds = <Rect>[];
+      final bounds = <Rect>[
+        if (widget.inputObstacle != null) widget.inputObstacle!
+      ];
+      final reserved = <Rect>[];
+      if (_inputActive &&
+          _settings.appearance['keepOrder'] != false &&
+          _drag.isEmpty &&
+          _moving == null) {
+        for (final id in _settings.slots.where(_slotVisible)) {
+          final point = _initialPosition(id, viewport);
+          final area = point & _size(id);
+          if ((_limit(id, viewport, point) - point).distance < .01 &&
+              !bounds.any(area.overlaps)) reserved.add(area);
+        }
+        bounds.addAll(reserved);
+      }
       final children = <ControlPanel>[];
       void place(ControlPanel panel, List<Rect> occupied) {
         final first = occupied.length;
@@ -1093,11 +1184,16 @@ class FloatingControlPadState extends State<FloatingControlPad>
       }
 
       for (final panel in _settings.layout.panels) {
+        if (widget.collapse && _settings.inputMode(panel) == 'hide') continue;
         if (_parents.containsKey(panel.id)) {
           if (_settings.locked && _open(panel)) children.add(panel);
         } else if (panel.foldable || _open(panel) || !_settings.locked) {
           place(panel, bounds);
         }
+      }
+      if (reserved.isNotEmpty) {
+        final first = widget.inputObstacle == null ? 0 : 1;
+        bounds.removeRange(first, first + reserved.length);
       }
       if (_moving == null && _drag.isEmpty) {
         _positions.clear();
@@ -1112,6 +1208,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
         }
         bounds.addAll(occupied.skip(first));
       }
+      if (widget.inputObstacle != null) bounds.removeAt(0);
       if (!_settings.locked && widget.ffi != null) {
         _settings.editBounds
           ..clear()
@@ -1133,7 +1230,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
         });
       }
       final landing = moving == null ? null : _lastDrop;
-      return Stack(key: ValueKey(viewport), children: [
+      return Stack(key: ValueKey(_wide), children: [
         if (!_settings.locked)
           Positioned.fill(
               child: IgnorePointer(
@@ -1344,7 +1441,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
   final _pages = <int, int>{};
   Widget? _radialGroup(ControlPanel group, List<ControlKey> keys, Size viewport,
       List<Rect> bounds, double side, bool expanded) {
-    final gap = group.gap + 6.0;
+    final gap =
+        (group.gap + 6.0) * (group.style['groupScale'] as int? ?? 100) / 100;
     final saved = (_wide ? group.landscape : group.portrait) ??
         (_wide ? const Offset(1, .5) : const Offset(.5, 1));
     final available =
@@ -1363,17 +1461,29 @@ class FloatingControlPadState extends State<FloatingControlPad>
       'bottom' => const Offset(.5, 1),
       _ => saved
     };
-    final desired =
-        Offset(fraction.dx * available.dx, fraction.dy * available.dy);
+    final full = _fullSize(viewport);
+    final desired = group.dock == 'free'
+        ? _inputPoint(
+            group.id,
+            Offset(fraction.dx * (full.width - side - 8),
+                fraction.dy * (full.height - side - 8)),
+            available)
+        : Offset(fraction.dx * available.dx, fraction.dy * available.dy);
     final style = group.style;
     final heading = style['heading'] as int? ?? -1;
+    final headingOrigin = widget.collapse &&
+            group.dock == 'free' &&
+            _settings.inputPosition(group.id, _wide, available) != null
+        ? Offset((desired.dx / math.max(1, available.dx)).clamp(0, 1),
+            (desired.dy / math.max(1, available.dy)).clamp(0, 1))
+        : fraction;
     final angle = group.axis == 'ring'
         ? 270
         : heading >= 0
             ? heading
-            : expansionDirection(fraction, style['directions'] ?? 255);
-    final corner = (fraction.dx == 0 || fraction.dx == 1) &&
-        (fraction.dy == 0 || fraction.dy == 1);
+            : expansionDirection(headingOrigin, style['directions'] ?? 255);
+    final corner = (headingOrigin.dx == 0 || headingOrigin.dx == 1) &&
+        (headingOrigin.dy == 0 || headingOrigin.dy == 1);
     final arc = group.axis == 'ring'
         ? 360
         : style['autoArc'] == true
@@ -1570,15 +1680,13 @@ class FloatingControlPadState extends State<FloatingControlPad>
             (d) => _moveGroup(group.id, point, d, limit, group.snap), () {
           final dest = limit(_groupDrop(group.id, point));
           _endGroup(group.id);
-          _settings.position(
-              group.id,
-              _wide,
-              Offset(available.dx == 0 ? 0 : dest.dx / available.dx,
-                  available.dy == 0 ? 0 : dest.dy / available.dy));
+          _savePoint(group.id, dest, available);
         });
       children.add(AnimatedPositioned.fromRect(
           key: ValueKey('handle-' + group.id.toString()),
-          duration: _drag.containsKey(group.id) || _selectingGroup == group.id
+          duration: _inputActive ||
+                  _drag.containsKey(group.id) ||
+                  _selectingGroup == group.id
               ? Duration.zero
               : rdEffects.time(170),
           curve: Curves.easeOutCubic,
@@ -1697,7 +1805,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
   }
 
   Widget _panel(ControlPanel panel, Size viewport, List<Rect> bounds) {
-    final expanded = _open(panel) || !_settings.locked;
+    final expanded = _open(panel) || (!_settings.locked && !widget.collapse);
     final keys = panel.keys
         .where((key) =>
             !_settings.locked || (widget.available?.call(key.command) ?? true))
@@ -1729,15 +1837,27 @@ class FloatingControlPadState extends State<FloatingControlPad>
             : panel.axis == 'horizontal'
                 ? 17
                 : 85);
-    final direction = bar ? expansionDirection(dock, mask) : 0;
+    final remembered =
+        widget.collapse && panel.dock == 'free' && _settings.rememberInput
+            ? panel.style[ControlPadSettings.inputKey(_wide)]
+            : null;
+    final direction = bar
+        ? expansionDirection(
+            remembered == null
+                ? dock
+                : Offset(remembered[0] ? 1 : 0, remembered[1] ? 1 : 0),
+            mask)
+        : 0;
     final reverse = direction == 180 || direction == 270;
     final vertical = bar
         ? direction == 90 || direction == 270
         : panel.axis == 'vertical' || panel.axis == 'auto' && _wide;
     final segmented = panel.axis == 'segments';
-    final gap = segmented ? 0.0 : panel.gap.toDouble();
-    final side =
-        (panel.style['size'] as int? ?? _settings.buttonSize).toDouble();
+    final scale = (panel.style['groupScale'] as int? ?? 100) / 100.0;
+    final gap = segmented ? 0.0 : panel.gap * scale;
+    final side = _settings.groupSide(panel);
+    final inset = math.min(3.0 * side / ControlPadSettings.defaultButtonSize,
+        (viewport.shortestSide - 8) / 2);
     if ((panel.axis == 'ring' || panel.axis == 'fan') && keys.isNotEmpty) {
       final radial =
           _radialGroup(panel, keys, viewport, bounds, side, expanded);
@@ -1761,8 +1881,9 @@ class FloatingControlPadState extends State<FloatingControlPad>
                 : count;
     final rows = cross ? 3 : (count / columns).ceil();
     final width =
-        math.min(viewport.width - 8, columns * (side + gap) - gap + 6);
-    final height = math.min(viewport.height - 8, rows * (side + gap) - gap + 6);
+        math.min(viewport.width - 8, columns * (side + gap) - gap + 2 * inset);
+    final height =
+        math.min(viewport.height - 8, rows * (side + gap) - gap + 2 * inset);
     final ball = (panel.style['ballSize'] ?? side)
         .toDouble()
         .clamp(0.0, viewport.shortestSide - 8)
@@ -1794,15 +1915,29 @@ class FloatingControlPadState extends State<FloatingControlPad>
               : Offset(extent.dx * saved.dx, extent.dy * saved.dy))
           : anchor - Offset(width / 2 + 4, height / 2 + 4)
     };
-    final handleExtent = Offset(math.max(0, viewport.width - ball - 14),
-        math.max(0, viewport.height - ball - 14));
+    final handleExtent = Offset(
+        math.max(0, viewport.width - ball - 8 - 2 * inset),
+        math.max(0, viewport.height - ball - 8 - 2 * inset));
     final handleOrigin =
         Offset(handleExtent.dx * dock.dx, handleExtent.dy * dock.dy);
     final shift = reverse && expanded ? handleExtent - extent : Offset.zero;
-    final point = limit(_drag[panel.id] ??
-        (bar && anchor == null ? handleOrigin - shift : start));
+    final range = bar ? handleExtent : extent;
+    final normal = Offset(dock.dx * (range.dx + widget.inputInsets.horizontal),
+        dock.dy * (range.dy + widget.inputInsets.vertical));
+    final target = panel.dock == 'free' && _inputActive
+        ? _inputPoint(panel.id, normal, range) - shift
+        : bar && anchor == null
+            ? handleOrigin - shift
+            : start;
+    final point = limit(_drag[panel.id] ?? target);
     var rect = (point + const Offset(4, 4)) & displaySize;
-    if (bounds.any(rect.overlaps) && _drag.isEmpty) {
+    if (_inputActive && _drag.isEmpty) {
+      final padding = !expanded && bar ? inset : 0.0;
+      final offset = Offset(padding, padding);
+      final free = nearestOverlayPosition(rect.topLeft + offset, rect.size,
+          (Offset.zero & viewport).deflate(4 + padding), bounds);
+      if (free != null) rect = (free - offset) & rect.size;
+    } else if (bounds.any(rect.overlaps) && _drag.isEmpty) {
       final options = [
         for (final other in bounds) ...[
           Offset(rect.left, other.top - height - 6),
@@ -1829,7 +1964,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
       rect = rect.topLeft & Size.square(ball);
     }
     final dragOrigin = rect.topLeft - const Offset(4, 4);
-    if (!expanded && bar) rect = rect.shift(const Offset(3, 3));
+    if (!expanded && bar) rect = rect.shift(Offset(inset, inset));
     rect = _fixedGroups[panel.id] ?? rect;
     bounds.add(rect);
     final style = panel.style;
@@ -1841,7 +1976,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final color = Color(style['color'] ?? _padColor.value)
         .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
     final radius = BorderRadius.circular(ControlGeometry(style)
-        .radius(rect.size, fallback: expanded ? 13 : side));
+        .radius(rect.size, fallback: expanded ? 13 * scale : side));
     final looseDeck = deck != null && expanded && !panel.foldable;
     Widget body = Material(
         color: looseDeck ? Colors.transparent : color,
@@ -1862,10 +1997,10 @@ class FloatingControlPadState extends State<FloatingControlPad>
                     : Axis.horizontal,
                 child: SizedBox(
                     width: expanded
-                        ? columns * (side + gap) - gap + 6
+                        ? columns * (side + gap) - gap + 2 * inset
                         : rect.width,
                     child: Padding(
-                        padding: EdgeInsets.all(expanded ? 3 : 0),
+                        padding: EdgeInsets.all(expanded ? inset : 0),
                         child: Wrap(
                             textDirection: reverse && !vertical
                                 ? TextDirection.rtl
@@ -1983,11 +2118,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
         final dest = Offset(
             handle.dx.clamp(0.0, range.dx), handle.dy.clamp(0.0, range.dy));
         _endGroup(panel.id);
-        _settings.position(
-            panel.id,
-            _wide,
-            Offset(range.dx == 0 ? 0 : dest.dx / range.dx,
-                range.dy == 0 ? 0 : dest.dy / range.dy));
+        _savePoint(panel.id, dest, range);
       });
     if (expanded &&
         _settings.locked &&
@@ -1997,8 +2128,9 @@ class FloatingControlPadState extends State<FloatingControlPad>
     return AnimatedPositioned.fromRect(
         key: ValueKey('panel-' + panel.id.toString()),
         rect: rect,
-        duration:
-            _drag.containsKey(panel.id) ? Duration.zero : rdEffects.time(165),
+        duration: _drag.containsKey(panel.id) || _inputActive
+            ? Duration.zero
+            : rdEffects.time(165),
         curve: Curves.easeOutCubic,
         child: _fade(panel.id, body, group: panel));
   }
@@ -2354,7 +2486,13 @@ class FloatingControlPadState extends State<FloatingControlPad>
               if (!mounted || !_open(panel)) return;
               setState(() {
                 _closeChildren(panel.id);
-                _visibility[panel.id] = false;
+                if (widget.collapse &&
+                    _settings.inputMode(panel) == 'separate') {
+                  _settings.setInputProperty(
+                      panel.id, ControlPadSettings.openKey(_wide), false);
+                } else {
+                  _visibility[panel.id] = false;
+                }
                 _positions.clear();
               });
             },
