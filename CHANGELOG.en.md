@@ -7,6 +7,10 @@
 
 ## Unreleased
 
+## [1.11.1](https://github.com/invefa/ReDesk/releases/tag/v1.11.1) · 2026-12-26
+
+- Fix a layout error in 1.11.0 that could leave remote sessions unresponsive to touch.
+
 ## [1.11.0](https://github.com/invefa/ReDesk/releases/tag/v1.11.0) · 2026-12-26
 
 - Keep unobstructed controls in place when the keyboard opens. Save typing layouts separately for portrait and landscape or edit them with a simulated keyboard.
