@@ -7,6 +7,12 @@
 
 ## Unreleased
 
+## [1.10.1](https://github.com/invefa/ReDesk/releases/tag/v1.10.1) · 2026-12-26
+
+- Keep video FPS visible when latency updates arrive.
+- Preserve folded toolbars across keyboard changes and keep them still when dragging another control.
+- Remove the bounce when dismissing a sheet. Align monitor readings, preserve label sizes and round dragged rows.
+
 ## [1.10.0](https://github.com/invefa/ReDesk/releases/tag/v1.10.0) · 2026-12-23
 
 - Plot several connection metrics on a shared timeline of 10, 30, 60 or 120 seconds. Reorder readings and customize chart colors and scales.
