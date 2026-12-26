@@ -1153,13 +1153,13 @@ class FloatingControlPadState extends State<FloatingControlPad>
               ? _buildButton(slot, context, grouped: grouped)
               : _buttonFace(slot, context, grouped,
                   indicator: widget.previewIndicator);
-      final preview = ColoredBox(
-          color: grouped
-              ? Color(_settings.styleFor(slot)['color'] ?? _padColor.value)
-                  .withOpacity(_settings.opacityFor(slot) / 100)
-              : Colors.transparent,
-          child:
-              Opacity(opacity: _settings.opacityFor(slot) / 100, child: face));
+      final preview = Opacity(
+          opacity: _settings.opacityFor(slot) / 100,
+          child: ColoredBox(
+              color: grouped
+                  ? Color(_settings.styleFor(slot)['color'] ?? _padColor.value)
+                  : Colors.transparent,
+              child: face));
       // The script editor owns its ControlSurface and supplies the indicator.
       return interactive
           ? preview
@@ -1591,8 +1591,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
                 ? const BorderSide(color: Colors.white24)
                 : BorderSide.none),
         clipBehavior: Clip.antiAlias,
-        color: (highlighted ? const Color(0xff32699e) : color)
-            .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100),
+        color: highlighted ? const Color(0xff32699e) : color,
         child: child);
     final firstBound = bounds.length;
     final children = <Widget>[];
@@ -1719,7 +1718,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
               : rdEffects.time(170),
           curve: Curves.easeOutCubic,
           rect: center & Size.square(side),
-          child: handle));
+          child: Opacity(
+              opacity: _settings.opacityFor(group.id) / 100, child: handle)));
     }
     for (final entry in keys.asMap().entries) {
       final key = entry.value;
@@ -1739,7 +1739,9 @@ class FloatingControlPadState extends State<FloatingControlPad>
                 rect: offset & Size.square(side),
                 child: AbsorbPointer(
                     absorbing: selecting || progress < 1 || !expanded,
-                    child: Opacity(opacity: progress, child: child)));
+                    child: Opacity(
+                        opacity: progress * _settings.opacityFor(key.id) / 100,
+                        child: child)));
           },
           child: Builder(
               builder: (ctx) => surface(
@@ -1751,10 +1753,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
                       child: AbsorbPointer(
                           absorbing: !_settings.locked,
                           child: Center(
-                              child: Opacity(
-                                  opacity: _settings.opacityFor(key.id) / 100,
-                                  child: _buildButton(key.id, ctx,
-                                      grouped: true)))))))));
+                              child: _buildButton(key.id, ctx,
+                                  grouped: true))))))));
     }
     // Keep the handle above keys passing through it during a quick reversal.
     if (hasHandle) children.add(children.removeAt(0));
@@ -2001,8 +2001,17 @@ class FloatingControlPadState extends State<FloatingControlPad>
             (style['movable'] ??
                 (movementConflict(panel.axis, style) == null &&
                     _settings.defaultMovable)));
-    final color = Color(style['color'] ?? _padColor.value)
-        .withOpacity((style['opacity'] ?? _settings.defaultOpacity) / 100);
+    // Composite the group once so overlapping cards, borders and icons
+    // do not build up alpha. A brighter member may override its parent.
+    final groupOpacity = _settings.opacityFor(panel.id);
+    final layerOpacity = (expanded ? deck ?? keys : keys).fold<int>(
+        groupOpacity,
+        (maximum, key) =>
+            math.max(maximum, key.style['opacity'] as int? ?? groupOpacity));
+    final chrome = groupOpacity / layerOpacity;
+    final borderColor =
+        Colors.white24.withAlpha((Colors.white24.alpha * chrome).round());
+    final color = Color(style['color'] ?? _padColor.value).withOpacity(chrome);
     final radius = BorderRadius.circular(ControlGeometry(style)
         .radius(rect.size, fallback: expanded ? 13 * scale : side));
     final looseDeck = deck != null && expanded && !panel.foldable;
@@ -2015,7 +2024,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
                 borderRadius: radius,
                 border:
                     !looseDeck && (style['border'] ?? rdEffects.frame('pad'))
-                        ? Border.all(color: Colors.white24)
+                        ? Border.all(color: borderColor)
                         : null),
             child: SingleChildScrollView(
                 clipBehavior: deck != null ? Clip.none : Clip.hardEdge,
@@ -2059,7 +2068,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
                                                 : ball *
                                                     (style['ballIcon'] ?? 52) /
                                                     100,
-                                            color: Colors.white),
+                                            color: Colors.white
+                                                .withOpacity(chrome)),
                                         onPressed: () => _activate(
                                             'toggle:${panel.id}', context))),
                               for (final k in keys) ...[
@@ -2074,10 +2084,10 @@ class FloatingControlPadState extends State<FloatingControlPad>
                                             border: segmented &&
                                                     (panel.foldable ||
                                                         k != keys.first)
-                                                ? const Border(
+                                                ? Border(
                                                     left: BorderSide(
                                                         width: .5,
-                                                        color: Colors.white24))
+                                                        color: borderColor))
                                                 : null),
                                         child: Center(
                                             child: Builder(builder: (ctx) {
@@ -2100,6 +2110,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
                                                     ? _previewDeck
                                                     : ValueKey(panel.id),
                                                 cards: deck,
+                                                groupOpacity: groupOpacity,
+                                                layerOpacity: layerOpacity,
                                                 style: style,
                                                 side: side,
                                                 enabled: _settings.locked,
@@ -2130,7 +2142,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
                                                       opacity:
                                                           _settings.opacityFor(
                                                                   k.id) /
-                                                              100,
+                                                              layerOpacity,
                                                       child: button)));
                                         })))),
                                 if (cross && k == keys.first)
@@ -2160,7 +2172,9 @@ class FloatingControlPadState extends State<FloatingControlPad>
             ? Duration.zero
             : rdEffects.time(165),
         curve: Curves.easeOutCubic,
-        child: _fade(panel.id, body, group: panel));
+        child: _fade(
+            panel.id, Opacity(opacity: layerOpacity / 100, child: body),
+            group: panel));
   }
 
   Widget _fade(int slot, Widget child,
@@ -3124,6 +3138,7 @@ class _ControlDeck extends StatefulWidget {
   final Duration delay;
   final int initialIndex;
   final ValueChanged<int> onSelected;
+  final int groupOpacity, layerOpacity;
   const _ControlDeck(
       {required this.delay,
       required this.pressFeedback,
@@ -3131,6 +3146,8 @@ class _ControlDeck extends StatefulWidget {
       required this.onSelected,
       super.key,
       required this.cards,
+      required this.groupOpacity,
+      required this.layerOpacity,
       required this.style,
       required this.side,
       required this.corner,
@@ -3627,7 +3644,9 @@ class _ControlDeckState extends State<_ControlDeck>
                                   ? layers.length - 1
                                   : layers.length,
                               front);
-                          return Stack(children: layers);
+                          return Opacity(
+                              opacity: widget.layerOpacity / 100,
+                              child: Stack(children: layers));
                         })))));
     overlay.insert(browser!);
     setState(() {});
@@ -3702,7 +3721,7 @@ class _ControlDeckState extends State<_ControlDeck>
     final baseColor = style['color'] ?? _padColor.value;
     final color = Color.lerp(Color(key.style['color'] ?? baseColor),
         Color(target.style['color'] ?? baseColor), mix)!;
-    final baseOpacity = style['opacity'] ?? 100;
+    final baseOpacity = widget.groupOpacity;
     final opacity = (key.style['opacity'] ?? baseOpacity) * (1 - mix) +
         (target.style['opacity'] ?? baseOpacity) * mix;
     final border = style['border'] ?? rdEffects.frame('pad');
@@ -3722,7 +3741,8 @@ class _ControlDeckState extends State<_ControlDeck>
                 (1 +
                     (rolling ? emphasis : 0) * (style['stackZoom'] ?? 5) / 100),
             child: Opacity(
-                opacity: (1 - depth * .23 * (1 - lift)) * opacity / 100,
+                opacity: (1 - depth * .23 * (1 - lift)) *
+                    (opacity / widget.layerOpacity).clamp(0.0, 1.0),
                 child: DecoratedBox(
                     decoration: BoxDecoration(
                         color: Color.alphaBlend(

@@ -106,6 +106,53 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('group opacity covers icons, handles, borders and stacked cards',
+      (tester) async {
+    final boundaryKey = GlobalKey();
+    final pad = ControlPadSettings()..defaultOpacity = 40;
+    final ffi = _Ffi();
+    Future<int> maxAlpha() async {
+      final boundary = boundaryKey.currentContext!.findRenderObject()
+          as RenderRepaintBoundary;
+      final alpha = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        final bytes = data!.buffer.asUint8List();
+        var maximum = 0;
+        for (var i = 3; i < bytes.length; i += 4) {
+          if (bytes[i] > maximum) maximum = bytes[i];
+        }
+        return maximum;
+      });
+      return alpha!;
+    }
+
+    for (final axis in ['horizontal', 'fan', 'ring', 'grid', 'segments', 'stack']) {
+      final group = ControlPanel(0, 'Group',
+          axis: axis, foldable: axis != 'stack',
+          landscape: const Offset(.5, .5),
+          keys: [ControlKey(1, 'left'), ControlKey(2, 'right')]);
+      await pad.saveLayout(ControlLayout(panels: [group]), reset: true);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+          RepaintBoundary(key: boundaryKey, child: Stack(children: [
+        FloatingControlPad(ffi: ffi, settings: pad)
+      ])))));
+      await tester.pumpAndSettle();
+      expect(await maxAlpha(), closeTo(102, 1), reason: axis);
+      group.style = {'opacity': 60};
+      await pad.saveLayout(ControlLayout(panels: [group]));
+      await tester.pumpAndSettle();
+      expect(await maxAlpha(), closeTo(153, 1), reason: axis);
+      if (group.foldable) {
+        await tester.tap(find.byIcon(Icons.expand_more));
+        await tester.pumpAndSettle();
+        expect(await maxAlpha(), closeTo(153, 1), reason: 'folded $axis');
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('session input layer preserves control and canvas taps with keyboard padding',
       (tester) async {
     final pad = ControlPadSettings()

@@ -1944,7 +1944,8 @@ Future<void> _layoutEditor(
                                       100,
                                       style['opacity'] ?? pad.defaultOpacity,
                                       (v) => property('opacity', v),
-                                      unit: '%'),
+                                      unit: '%',
+                                      onReset: () => property('opacity', null)),
                                   choice(
                                       '底色',
                                       style['color']?.toString() ?? 'auto',

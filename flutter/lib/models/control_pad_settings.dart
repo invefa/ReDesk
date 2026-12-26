@@ -979,7 +979,8 @@ class ControlPadSettings extends ChangeNotifier {
   bool movable(int id) =>
       movesOnHold(styleFor(id)) || flag(id, 'movable', defaultMovable);
   int opacityFor(int id) {
-    final value = styleFor(id)['opacity'];
+    final style = layout.panel(id)?.style ?? styleFor(id);
+    final value = style['opacity'];
     return value is int ? value.clamp(10, 100) : defaultOpacity;
   }
 
