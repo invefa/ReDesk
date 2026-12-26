@@ -106,6 +106,52 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('keyboard shortcut, locked key and toolbar align after edge drops',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pad = ControlPadSettings();
+    final ffi = _Ffi();
+    final layout = ControlLayout.standard();
+    layout.panels.single
+      ..visible = false
+      ..portrait = const Offset(1, .15)
+      ..landscape = const Offset(1, .15)
+      ..style = {'barMask': 17, 'size': 48};
+    final keyboard = layout.nextId;
+    layout.keys.add(ControlKey(keyboard, 'session:keyboard',
+        portrait: const Offset(.5, .5), landscape: const Offset(.5, .5),
+        style: {'size': 32, 'movable': true}));
+    final fixed = layout.nextId;
+    layout.keys.add(ControlKey(fixed, 'left',
+        portrait: const Offset(1, .85), landscape: const Offset(1, .85),
+        style: {'movable': false}));
+    await pad.saveLayout(layout);
+    for (final size in [const Size(390, 800), const Size(800, 390)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
+        FloatingControlPad(ffi: ffi, settings: pad),
+      ]))));
+      await tester.pumpAndSettle();
+      final shortcut = find.byKey(ValueKey(keyboard));
+      await tester.drag(shortcut, Offset(size.width, 0));
+      await tester.pumpAndSettle();
+      for (final item in [shortcut, find.byKey(ValueKey(fixed)),
+          find.byKey(ValueKey('panel-${layout.panels.single.id}'))]) {
+        expect(tester.getRect(item).right, closeTo(size.width - 10, .01));
+      }
+      await tester.tap(find.byIcon(Icons.widgets_outlined));
+      await tester.pumpAndSettle();
+      final bar = find.byKey(ValueKey('panel-${layout.panels.single.id}'));
+      expect(tester.getRect(bar).right, closeTo(size.width - 10, .01));
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      await tester.drag(shortcut, Offset(-size.width, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(shortcut).left, closeTo(10, .01));
+    }
+  });
+
   testWidgets('group opacity covers icons, handles, borders and stacked cards',
       (tester) async {
     final boundaryKey = GlobalKey();

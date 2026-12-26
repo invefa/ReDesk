@@ -225,6 +225,7 @@ Future<void> showKeyboardEditor(
   var wide = MediaQuery.orientationOf(context) == Orientation.landscape;
   await rdSheet<void>(
       kind: RdSheetKind.editor,
+      heightId: 'keyboard-layout',
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

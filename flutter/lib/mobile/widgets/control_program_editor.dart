@@ -85,6 +85,7 @@ Future<Map?> _editProgram(BuildContext context, Map? current, String command,
   return rdSheet<Map>(
       context: context,
       kind: RdSheetKind.editor,
+      heightId: 'control-program',
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {

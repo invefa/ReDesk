@@ -232,6 +232,7 @@ class _DetailState extends State<_Detail> {
     rdSheet<void>(
         context: context,
         kind: RdSheetKind.settings,
+        heightId: 'gallery-monitor',
         builder: (ctx) => StatefulBuilder(builder: (context, refresh) {
               void update(String key, dynamic value) {
                 edit(() {
@@ -520,6 +521,7 @@ class _DetailState extends State<_Detail> {
             onPressed: () => rdSheet<void>(
                 context: ctx,
                 kind: RdSheetKind.settings,
+                heightId: 'gallery-display',
                 builder: (c) => RdSheetPage(
                         title: '画面设置',
                         close: () => Navigator.pop(c),

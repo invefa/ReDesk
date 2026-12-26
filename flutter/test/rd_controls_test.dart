@@ -38,12 +38,67 @@ void main() {
     expect(tester.getCenter(canvas).dy, lessThan(pos.dy));
   });
 
+  testWidgets('nested sheets remember separate heights and track a drag each frame',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    for (final name in ['parent', 'child']) {
+      addTearDown(() => rdEffects.set('sheet-$name-portrait', null));
+    }
+    final navigator = GlobalKey<NavigatorState>();
+    Widget button(String name, Widget content) => Builder(
+        builder: (ctx) => TextButton(
+            onPressed: () => rdSheet<void>(
+                context: ctx, kind: RdSheetKind.settings, heightId: name,
+                builder: (_) => Center(child: content)),
+            child: Text(name)));
+    await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigator,
+        home: Scaffold(body: button('parent', button('child', const Text('detail'))))));
+    Future<void> open(String name) async {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    final grip = find.byKey(const ValueKey('sheet-grip')).last;
+    double top() => tester.getTopLeft(grip).dy;
+    await open('parent');
+    final original = top();
+    await open('child');
+    final childTop = top();
+    expect(childTop, greaterThan(original));
+    final drag = await tester.startGesture(tester.getCenter(grip));
+    for (final distance in [24.0, 40.0, 60.0]) {
+      await drag.moveTo(Offset(195, childTop + 12 + distance));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(top(), closeTo(childTop + distance, 1));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    final saved = top();
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(top(), closeTo(original, 1));
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    await open('parent');
+    expect(top(), closeTo(original, 1));
+    await open('child');
+    expect(top(), closeTo(saved, 1));
+    tester.view.physicalSize = const Size(800, 390);
+    await tester.pumpAndSettle();
+    expect(top(), closeTo(390 * .04, 1));
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    expect(top(), closeTo(saved, 1));
+  });
+
   testWidgets('sheet grip resizes and toggles fullscreen without losing state',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 800);
     addTearDown(tester.view.reset);
-    addTearDown(() => rdEffects.set('sheet-settings-portrait', null));
+    addTearDown(() => rdEffects.set('sheet-test-resize-portrait', null));
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: Builder(
@@ -51,6 +106,7 @@ void main() {
                     onPressed: () => rdSheet<void>(
                         context: ctx,
                         kind: RdSheetKind.settings,
+                        heightId: 'test-resize',
                         builder: (_) => const Column(children: [TextField()])),
                     child: const Text('open'))))));
     await tester.tap(find.text('open'));

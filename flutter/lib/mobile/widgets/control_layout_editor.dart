@@ -35,6 +35,7 @@ Future<bool> previewLayoutPreset(BuildContext context,
   final result = await rdSheet<bool>(
       context: context,
       kind: RdSheetKind.editor,
+      heightId: 'preset-preview',
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
             final screen = MediaQuery.sizeOf(ctx);
             final size = wide
@@ -290,6 +291,7 @@ Future<void> _inputLayout(BuildContext context, ControlPadSettings pad) async {
   await rdSheet<void>(
       context: context,
       kind: RdSheetKind.settings,
+      heightId: 'keyboard-avoidance',
       builder: (ctx) => ListenableBuilder(
           listenable: pad,
           builder: (ctx, _) => SafeArea(
@@ -350,6 +352,7 @@ Future<void> _simulateInput(
   final save = await rdSheet<bool>(
       context: context,
       kind: RdSheetKind.editor,
+      heightId: 'typing-layout',
       builder: (ctx) => StatefulBuilder(
           builder: (ctx, update) => ListenableBuilder(
               listenable: draft,
@@ -461,6 +464,7 @@ Future<void> _layoutEditor(
   await rdSheet<void>(
       context: context,
       kind: RdSheetKind.settings,
+      heightId: panelId == null ? 'control-layout' : 'control-group',
       useSafeArea: true,
       isScrollControlled: true,
       builder: (sheet) => StatefulBuilder(
@@ -555,6 +559,7 @@ Future<void> _layoutEditor(
                   await rdSheet<void>(
                       context: ctx,
                       kind: RdSheetKind.settings,
+                      heightId: 'component-catalog',
                       builder: (sheet) => ListenableBuilder(
                           listenable: pad,
                           builder: (sheet, _) {
@@ -2018,6 +2023,7 @@ Future<void> _layoutOptions(
   var edit = !pad.locked;
   await rdSheet<void>(
       kind: RdSheetKind.settings,
+      heightId: feedback ? 'control-feedback' : 'alignment',
       context: context,
       builder: (ctx) => StatefulBuilder(
           builder: (ctx, refresh) => ListenableBuilder(
@@ -2204,6 +2210,7 @@ Future<void> _outlineStyle(BuildContext context, ControlPadSettings pad,
   final prefix = landing ? "landing" : "outline";
   await rdSheet<void>(
       kind: RdSheetKind.settings,
+      heightId: landing ? 'drop-outline' : 'contact-outline',
       context: context,
       builder: (ctx) => ListenableBuilder(
           listenable: pad,
@@ -2443,6 +2450,7 @@ Future<void> showBatchControls(
 
   final accepted = await rdSheet<bool>(
       kind: RdSheetKind.editor,
+      heightId: 'batch-controls',
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
             final first = ids.isEmpty ? <String, dynamic>{} : style(ids.first);
@@ -2777,7 +2785,7 @@ Future<void> _arrange(BuildContext context, ControlLayout layout, Set<int> ids,
   if (accept != true) return;
   for (final id in ids) {
     final p = layout.panel(id);
-    final margin = p == null ? 10.0 : 4.0;
+    const margin = ControlGeometry.edgeMargin;
     final pos = points[id]!, size = sizes[id]!;
     double fraction(double v, double extent) =>
         extent <= 0 ? 0.0 : ((v - margin) / extent).clamp(0.0, 1.0);
@@ -2816,9 +2824,7 @@ Future<void> showAutoArrange(
     final horizontal = arrangement == 'top' || arrangement == 'bottom';
     final span = horizontal ? size.width : size.height;
     final crossSpan = horizontal ? size.height : size.width;
-    final margins = ids
-        .map((id) => pad.layout.panel(id) == null ? 10.0 : 4.0)
-        .fold<double>(0, (a, b) => a > b ? a : b);
+    const margins = ControlGeometry.edgeMargin;
     for (final id in ids) {
       final rect = bounds[id]!;
       if ((horizontal ? rect.height : rect.width) > crossSpan - 2 * margins)
@@ -2841,6 +2847,7 @@ Future<void> showAutoArrange(
 
   final ok = await rdSheet<bool>(
       kind: RdSheetKind.editor,
+      heightId: 'auto-arrange',
       context: context,
       builder: (ctx) => StatefulBuilder(
           builder: (ctx, refresh) => SafeArea(
@@ -2908,13 +2915,10 @@ Future<void> showAutoArrange(
     final total = list.fold<double>(0, (v, id) => v + length(id)) +
         gap * (list.length - 1);
     final span = horizontal ? size.width : size.height;
-    final margin = list
-        .map((id) => pad.layout.panel(id) == null ? 10.0 : 4.0)
-        .fold<double>(0, (a, b) => a > b ? a : b);
+    const margin = ControlGeometry.edgeMargin;
     var start = (span * center / 100 - total / 2)
         .clamp(margin, (span - total - margin).clamp(margin, span));
     for (final id in list) {
-      final margin = pad.layout.panel(id) == null ? 10.0 : 4.0;
       final range = span - length(id) - 2 * margin;
       final value =
           range <= 0 ? 0.0 : ((start - margin) / range).clamp(0.0, 1.0);

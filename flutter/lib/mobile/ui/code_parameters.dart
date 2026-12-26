@@ -141,6 +141,7 @@ extension _ParameterEditor on _CodeState {
     final apply = await rdSheet<bool>(
         context: context,
         kind: RdSheetKind.settings,
+        heightId: 'code-fields',
         builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
               Widget field(int i) {
                 final (kind, title, _, _, min, max) = fields[i];

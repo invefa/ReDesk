@@ -14,6 +14,7 @@ Future<void> _viewDefinition(BuildContext context, ControlShare share,
   final accepted = await rdSheet<bool>(
       context: context,
       kind: RdSheetKind.editor,
+      heightId: 'control-share',
       useSafeArea: true,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {

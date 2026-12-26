@@ -75,6 +75,7 @@ Future<String?> _chooseAction(BuildContext context,
   final keys = padKeyCatalog;
   return rdSheet<String>(
       kind: RdSheetKind.editor,
+      heightId: 'control-action',
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -493,6 +494,7 @@ Future<void> editControlKey(
   String snapshot() => jsonEncode([command, style, size, icon, label, mode]);
   final result = await rdSheet<bool>(
       kind: RdSheetKind.editor,
+      heightId: 'control-key',
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
             void refresh(VoidCallback edit) {

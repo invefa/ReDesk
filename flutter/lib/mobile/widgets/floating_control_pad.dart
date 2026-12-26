@@ -31,7 +31,8 @@ const layoutIcons = {
   'touchArea': Icons.touch_app,
   'wheel': Icons.swap_vert
 };
-const _padMargin = 10.0;
+const _padMargin = ControlGeometry.edgeMargin;
+const _padOrigin = Offset(_padMargin, _padMargin);
 const _padColor = Color(0xFF20262E);
 const _padActiveColor = Color(0xFFF4B95F);
 
@@ -260,14 +261,15 @@ class FloatingControlPadState extends State<FloatingControlPad>
         ? 1.0
         : 1.0 - .85 * ((_speed - 100) / 800).clamp(0.0, 1.0);
     final threshold = _option('snapDistance', 6) * scale;
+    final endEdge =
+        (horizontal ? _viewport!.width : _viewport!.height) - length - edge;
+    if (position <= edge || position >= endEdge) {
+      return _dragStyle['edges'] == false ? null : position;
+    }
     if (previous != null && (previous - position).abs() <= threshold + 4)
       return previous;
     final candidates = <double>{};
-    if (_dragStyle['edges'] != false)
-      candidates.addAll([
-        edge,
-        (horizontal ? _viewport!.width : _viewport!.height) - length - edge
-      ]);
+    if (_dragStyle['edges'] != false) candidates.addAll([edge, endEdge]);
     final intervals = <(double, double)>[];
     for (final rect in _obstacles) {
       final start = horizontal ? rect.left : rect.top;
@@ -309,7 +311,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
   void _notifyDrag() {
     final rect = _requested;
     if (rect == null || _dragStyle['dragHaptics'] != true) return;
-    final margin = _moving == null ? 4.0 : _padMargin;
+    const margin = _padMargin;
     final gap = _option('spacing', 4);
     final contact =
         _obstacles.any((other) => rect.overlaps(other.inflate(gap))) ||
@@ -370,7 +372,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
     _sampleSpeed(update);
     final next = limit((_drag[id] ?? origin) + update.delta);
     final moved = rect.shift(next - (_drag[id] ?? origin));
-    final landing = _resolveDrop(moved, 4, edgeSnap: snap) ?? rect.topLeft;
+    final landing =
+        _resolveDrop(moved, _padMargin, edgeSnap: snap) ?? rect.topLeft;
     setState(() {
       _drag[id] = next;
       _notifyDrag();
@@ -921,17 +924,12 @@ class FloatingControlPadState extends State<FloatingControlPad>
     }
     final total = heights.values.fold<double>(0, (a, b) => a + b) +
         math.max(0, order.length - 1) * 6;
-    var y = math.max(10.0, size.height * .43 - total / 2);
+    var y = math.max(_padMargin, size.height * .43 - total / 2);
     for (final id in order) {
       final h = heights[id]!;
-      final p = _settings.layout.panel(id);
-      final w = p == null ? _width(id) : h;
-      final margin = p == null ? 10.0 : 7.0;
-      final x = size.width - 10 - _settings.buttonSize / 2 - w / 2;
       _portrait[id] = Offset(
-          ((x - margin) / math.max(1.0, size.width - w - 2 * margin))
-              .clamp(0.0, 1.0),
-          ((y - margin) / math.max(1.0, size.height - h - 2 * margin))
+          1,
+          ((y - _padMargin) / math.max(1.0, size.height - h - 2 * _padMargin))
               .clamp(0.0, 1.0));
       y += h + 6;
     }
@@ -939,9 +937,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
 
   Offset _initialPosition(int slot, Size size) {
     final normal = _normalPosition(slot, _fullSize(size));
-    return _inputPoint(
-            slot, normal - const Offset(10, 10), _extent(slot, size)) +
-        const Offset(10, 10);
+    return _inputPoint(slot, normal - _padOrigin, _extent(slot, size)) +
+        _padOrigin;
   }
 
   Offset _normalPosition(int slot, Size size) {
@@ -967,7 +964,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
           ? size.height * .52 - wheelHeight * .65
           : mouseY - wheelHeight - _width(slot) - 22;
       final scrollSide = command == 'middle' || command == 'wheel';
-      final x = wide && scrollSide ? 10.0 : extent.dx + 10;
+      final x = wide && scrollSide ? _padMargin : extent.dx + _padMargin;
       return Offset(
           x,
           switch (command) {
@@ -979,11 +976,11 @@ class FloatingControlPadState extends State<FloatingControlPad>
     }
     if (ControlLayout.target(_settings.commandAt(slot)) != null)
       return wide
-          ? Offset(extent.dx + 10, extent.dy / 2)
-          : Offset(extent.dx / 2, extent.dy + 10);
+          ? Offset(extent.dx + _padMargin, extent.dy / 2)
+          : Offset(extent.dx / 2, extent.dy + _padMargin);
     final index = _settings.slots.toList().indexOf(slot);
-    return Offset(
-        extent.dx + 10, extent.dy / 2 + (index - 1) * (_width(slot) + 8));
+    return Offset(extent.dx + _padMargin,
+        extent.dy / 2 + (index - 1) * (_width(slot) + 8));
   }
 
   Offset? _nearest(
@@ -1079,7 +1076,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     });
     if (p == null) return;
     final extent = _extent(slot, viewport);
-    _savePoint(slot, p - const Offset(10, 10), extent);
+    _savePoint(slot, p - _padOrigin, extent);
   }
 
   void _cancelMove() {
@@ -1321,7 +1318,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
                     moving == null || landing == null
                         ? _groupLanding
                         : landing & Size(_width(moving), _height(moving)),
-                    moving != null ? _padMargin : 4))),
+                    _padMargin))),
       ]);
     }));
   }
@@ -1471,17 +1468,18 @@ class FloatingControlPadState extends State<FloatingControlPad>
       List<Rect> bounds, double side, bool expanded) {
     final gap =
         (group.gap + 6.0) * (group.style['groupScale'] as int? ?? 100) / 100;
-    final saved = (_wide ? group.landscape : group.portrait) ??
-        (_wide ? const Offset(1, .5) : const Offset(.5, 1));
-    final available =
-        Offset(viewport.width - side - 8, viewport.height - side - 8);
+    final saved =
+        (_wide ? group.landscape : group.portrait ?? _portrait[group.id]) ??
+            (_wide ? const Offset(1, .5) : const Offset(.5, 1));
+    final available = Offset(viewport.width - side - 2 * _padMargin,
+        viewport.height - side - 2 * _padMargin);
     if (available.dx < 0 || available.dy < 0) return null;
     final anchor = _anchors[group.id];
     final fraction = switch (group.dock) {
       'anchor' when anchor != null => Offset(
-          ((anchor.dx - side / 2 - 4) / math.max(1.0, available.dx))
+          ((anchor.dx - side / 2 - _padMargin) / math.max(1.0, available.dx))
               .clamp(0.0, 1.0),
-          ((anchor.dy - side / 2 - 4) / math.max(1.0, available.dy))
+          ((anchor.dy - side / 2 - _padMargin) / math.max(1.0, available.dy))
               .clamp(0.0, 1.0)),
       'left' => const Offset(0, .5),
       'right' => const Offset(1, .5),
@@ -1493,8 +1491,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final desired = group.dock == 'free'
         ? _inputPoint(
             group.id,
-            Offset(fraction.dx * (full.width - side - 8),
-                fraction.dy * (full.height - side - 8)),
+            Offset(fraction.dx * (full.width - side - 2 * _padMargin),
+                fraction.dy * (full.height - side - 2 * _padMargin)),
             available)
         : Offset(fraction.dx * available.dx, fraction.dy * available.dy);
     final style = group.style;
@@ -1521,7 +1519,8 @@ class FloatingControlPadState extends State<FloatingControlPad>
         count: keys.length,
         side: side,
         gap: gap,
-        viewport: Size(viewport.width - 8, viewport.height - 8),
+        viewport: Size(
+            viewport.width - 2 * _padMargin, viewport.height - 2 * _padMargin),
         degrees: arc,
         heading: angle,
         mode: style['distribution'] ?? 'single',
@@ -1536,35 +1535,34 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final footprint =
         expanded ? layout.bounds : Offset.zero & Size.square(side);
     final min = Offset(-footprint.left, -footprint.top);
-    final max = Offset(viewport.width - 8 - footprint.right,
-        viewport.height - 8 - footprint.bottom);
+    final max = Offset(viewport.width - 2 * _padMargin - footprint.right,
+        viewport.height - 2 * _padMargin - footprint.bottom);
     Offset limit(Offset p) =>
         Offset(p.dx.clamp(min.dx, max.dx), p.dy.clamp(min.dy, max.dy));
     final resting = _drag[group.id] ?? desired;
     var point = limit(resting);
     if (bounds.isNotEmpty && _drag.isEmpty) {
-      final origin = footprint.topLeft + const Offset(4, 4);
+      final origin = footprint.topLeft + _padOrigin;
       final free = nearestOverlayPosition(point + origin, footprint.size,
-          (Offset.zero & viewport).deflate(4), bounds);
+          (Offset.zero & viewport).deflate(_padMargin), bounds);
       if (free != null) point = limit(free - origin);
     }
     final fused = !expanded && style['fuse'] == true;
     final frozen = _fixedGroups[group.id];
-    if (frozen != null)
-      point = frozen.topLeft - footprint.topLeft - const Offset(4, 4);
+    if (frozen != null) point = frozen.topLeft - footprint.topLeft - _padOrigin;
     final center = fused
         ? Offset(
             point.dx == 0
                 ? 0
                 : point.dx == available.dx
                     ? viewport.width - side
-                    : point.dx + 4,
+                    : point.dx + _padMargin,
             point.dy == 0
                 ? 0
                 : point.dy == available.dy
                     ? viewport.height - side
-                    : point.dy + 4)
-        : point + const Offset(4, 4);
+                    : point.dy + _padMargin)
+        : point + _padOrigin;
     final round = Radius.circular(side / 2);
     final handleRadius = BorderRadius.only(
         topLeft:
@@ -1884,8 +1882,15 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final scale = (panel.style['groupScale'] as int? ?? 100) / 100.0;
     final gap = segmented ? 0.0 : panel.gap * scale;
     final side = _settings.groupSide(panel);
-    final inset = math.min(3.0 * side / ControlPadSettings.defaultButtonSize,
-        (viewport.shortestSide - 8) / 2);
+    // Toolbar cells already include icon padding. An extra frame would
+    // move the handle when the toolbar opens against an edge.
+    final inset = bar
+        ? 0.0
+        : math.min(3.0 * side / ControlPadSettings.defaultButtonSize,
+            (viewport.shortestSide - 2 * _padMargin) / 2);
+    const margin = _padMargin;
+    final usable =
+        Size(viewport.width - 2 * margin, viewport.height - 2 * margin);
     if ((panel.axis == 'ring' || panel.axis == 'fan') && keys.isNotEmpty) {
       final radial =
           _radialGroup(panel, keys, viewport, bounds, side, expanded);
@@ -1894,7 +1899,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     final cross = panel.axis == 'cross' &&
         keys.length == 5 &&
         !panel.foldable &&
-        viewport.width >= side * 3 + gap * 2 + 14;
+        usable.width >= side * 3 + gap * 2 + 2 * inset;
     final columns = cross
         ? 3
         : panel.axis == 'grid'
@@ -1902,23 +1907,25 @@ class FloatingControlPadState extends State<FloatingControlPad>
                 count,
                 math.min(
                     4,
-                    math.max(1,
-                        ((viewport.width - 14 + gap) / (side + gap)).floor())))
+                    math.max(
+                        1,
+                        ((usable.width - 2 * inset + gap) / (side + gap))
+                            .floor())))
             : vertical
                 ? 1
                 : count;
     final rows = cross ? 3 : (count / columns).ceil();
     final width =
-        math.min(viewport.width - 8, columns * (side + gap) - gap + 2 * inset);
+        math.min(usable.width, columns * (side + gap) - gap + 2 * inset);
     final height =
-        math.min(viewport.height - 8, rows * (side + gap) - gap + 2 * inset);
+        math.min(usable.height, rows * (side + gap) - gap + 2 * inset);
     final ball = (panel.style['ballSize'] ?? side)
         .toDouble()
-        .clamp(0.0, viewport.shortestSide - 8)
+        .clamp(0.0, viewport.shortestSide - 2 * _padMargin)
         .toDouble();
     final displaySize = expanded ? Size(width, height) : Size.square(ball);
-    final extent = Offset(viewport.width - displaySize.width - 8,
-        viewport.height - displaySize.height - 8);
+    final extent = Offset(
+        usable.width - displaySize.width, usable.height - displaySize.height);
     final trigger = _settings.layout.keys
         .where((k) => ControlLayout.target(k.command) == panel.id)
         .firstOrNull;
@@ -1938,14 +1945,14 @@ class FloatingControlPadState extends State<FloatingControlPad>
       'right' => Offset(extent.dx, extent.dy / 2),
       _ => anchor == null
           ? ((_wide ? panel.landscape : panel.portrait) == null
-              ? Offset((viewport.width - width - 8) * saved.dx,
-                  (viewport.height - height - 8) * saved.dy)
+              ? Offset((usable.width - width) * saved.dx,
+                  (usable.height - height) * saved.dy)
               : Offset(extent.dx * saved.dx, extent.dy * saved.dy))
-          : anchor - Offset(width / 2 + 4, height / 2 + 4)
+          : anchor - Offset(width / 2 + margin, height / 2 + margin)
     };
     final handleExtent = Offset(
-        math.max(0, viewport.width - ball - 8 - 2 * inset),
-        math.max(0, viewport.height - ball - 8 - 2 * inset));
+        math.max(0, viewport.width - ball - 2 * _padMargin),
+        math.max(0, viewport.height - ball - 2 * _padMargin));
     final handleOrigin =
         Offset(handleExtent.dx * dock.dx, handleExtent.dy * dock.dy);
     final shift = reverse && expanded ? handleExtent - extent : Offset.zero;
@@ -1958,13 +1965,11 @@ class FloatingControlPadState extends State<FloatingControlPad>
             ? handleOrigin - shift
             : start;
     final point = limit(_drag[panel.id] ?? target);
-    var rect = (point + const Offset(4, 4)) & displaySize;
+    var rect = (point + _padOrigin) & displaySize;
     if (_inputActive && _drag.isEmpty) {
-      final padding = !expanded && bar ? inset : 0.0;
-      final offset = Offset(padding, padding);
-      final free = nearestOverlayPosition(rect.topLeft + offset, rect.size,
-          (Offset.zero & viewport).deflate(4 + padding), bounds);
-      if (free != null) rect = (free - offset) & rect.size;
+      final free = nearestOverlayPosition(rect.topLeft, rect.size,
+          (Offset.zero & viewport).deflate(margin), bounds);
+      if (free != null) rect = free & rect.size;
     } else if (bounds.any(rect.overlaps) && _drag.isEmpty) {
       final options = [
         for (final other in bounds) ...[
@@ -1974,25 +1979,21 @@ class FloatingControlPadState extends State<FloatingControlPad>
           Offset(other.right + 6, rect.top)
         ]
       ];
-      for (final origin in options) {
-        final candidate = origin & rect.size;
-        if (candidate.left >= 0 &&
-            candidate.top >= 0 &&
-            candidate.right <= viewport.width &&
-            candidate.bottom <= viewport.height &&
+      for (final option in options) {
+        final candidate = option & rect.size;
+        if (candidate.left >= margin &&
+            candidate.top >= margin &&
+            candidate.right <= viewport.width - margin &&
+            candidate.bottom <= viewport.height - margin &&
             !bounds.any(candidate.overlaps)) {
           rect = candidate;
           break;
         }
       }
     }
-    // A collapsed control uses only the handle for docking.
-    if (!expanded) {
-      keys.clear();
-      rect = rect.topLeft & Size.square(ball);
-    }
-    final dragOrigin = rect.topLeft - const Offset(4, 4);
-    if (!expanded && bar) rect = rect.shift(Offset(inset, inset));
+    if (!expanded) keys.clear();
+    final dragOrigin = rect.topLeft - _padOrigin;
+
     rect = _fixedGroups[panel.id] ?? rect;
     bounds.add(rect);
     final style = panel.style;

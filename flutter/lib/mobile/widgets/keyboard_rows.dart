@@ -469,6 +469,7 @@ class _KeyboardRowsState extends State<_KeyboardRows>
 Future<void> _previewLayout(BuildContext context, Map data, bool wide) async {
   await rdSheet<void>(
       kind: RdSheetKind.editor,
+      heightId: 'keyboard-preview',
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
             final profile = data['profiles'][data[panelSlot(data, wide)]];

@@ -414,6 +414,7 @@ class MonitorEditor extends StatelessWidget {
     rdSheet<void>(
         context: context,
         kind: RdSheetKind.settings,
+        heightId: 'metric-value-$i',
         builder: (ctx) => StatefulBuilder(builder: (context, refresh) {
               void save(Map<String, dynamic> data) {
                 refresh(() => rule = MetricValueRule(i, data));
@@ -555,6 +556,7 @@ class MonitorEditor extends StatelessWidget {
     rdSheet<void>(
         context: context,
         kind: RdSheetKind.settings,
+        heightId: 'metric-graph-$i',
         builder: (ctx) => StatefulBuilder(
             builder: (context, refresh) => SafeArea(
                 top: false,

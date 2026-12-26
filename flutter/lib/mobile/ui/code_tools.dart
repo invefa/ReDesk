@@ -517,6 +517,7 @@ extension _CodeTools on _CodeState {
     final code = await rdSheet<String>(
         context: context,
         kind: RdSheetKind.editor,
+        heightId: snippets ? 'code-snippets' : 'code-reference',
         builder: (ctx) => StatefulBuilder(builder: (_, update) {
               final entries = [
                 if (snippets) ...[
@@ -618,6 +619,7 @@ extension _CodeTools on _CodeState {
                                                         context: ctx,
                                                         kind:
                                                             RdSheetKind.editor,
+                                                        heightId: 'code-arguments',
                                                         builder: (_) =>
                                                             _CodeParameters(e));
                                                 if (source != null &&

@@ -4,7 +4,8 @@ import 'package:flutter_hbb/mobile/ui/strings.dart';
 import 'package:flutter_hbb/mobile/ui/effects.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart' show DeviceGestureSettings;
+import 'package:flutter/gestures.dart'
+    show DeviceGestureSettings, DragStartBehavior;
 
 import '../ui/controls.dart';
 export 'component_gallery.dart' show RdPreview;
@@ -315,9 +316,14 @@ Future<T?> rdSheet<T>(
     {required BuildContext context,
     required WidgetBuilder builder,
     RdSheetKind kind = RdSheetKind.quick,
+    // Stable page identity. Anonymous sheets only retain their in-route size.
+    String? heightId,
     bool isScrollControlled = true,
     bool useSafeArea = true}) {
   final colors = Theme.of(context).colorScheme;
+  final parent = context.findAncestorStateOfType<_SheetFrameState>();
+  final parentSize = parent?.context.size;
+  final parentOrientation = MediaQuery.orientationOf(context);
   return showModalBottomSheet<T>(
       sheetAnimationStyle: rdEffects.animation,
       context: context,
@@ -329,6 +335,9 @@ Future<T?> rdSheet<T>(
       elevation: 0,
       builder: (ctx) => _SheetFrame(
           kind: kind,
+          heightId: heightId,
+          parentHeight: parentSize?.height,
+          parentOrientation: parentOrientation,
           child: Theme(
               data: Theme.of(ctx).copyWith(
                   visualDensity: VisualDensity.compact,
@@ -353,20 +362,37 @@ Future<T?> rdSheet<T>(
 }
 
 class _SheetFrame extends StatefulWidget {
-  const _SheetFrame({required this.kind, required this.child});
+  const _SheetFrame(
+      {required this.kind,
+      required this.child,
+      required this.heightId,
+      required this.parentHeight,
+      required this.parentOrientation});
+  final String? heightId;
+  final double? parentHeight;
+  final Orientation parentOrientation;
   final RdSheetKind kind;
   final Widget child;
   @override
   State<_SheetFrame> createState() => _SheetFrameState();
 }
 
-class _SheetFrameState extends State<_SheetFrame> {
+class _SheetFrameState extends State<_SheetFrame>
+    with SingleTickerProviderStateMixin {
+  late final motion = AnimationController(vsync: this);
+  Orientation? activeOrientation;
+
+  @override
+  void dispose() {
+    motion.dispose();
+    super.dispose();
+  }
+
   final ratios = <Orientation, double>{};
   final previous = <Orientation, double>{};
   double? start;
   double initial = 0;
   double rawHeight = 0;
-  bool settling = false;
   double oldRatio = 0;
 
   @override
@@ -379,58 +405,74 @@ class _SheetFrameState extends State<_SheetFrame> {
             : widget.kind == RdSheetKind.editor
                 ? .83
                 : .76;
-        final pref = 'sheet-${widget.kind.name}-${orientation.name}';
-        final ratio = ratios[orientation] ??
-            (rdEffects.option(pref) as num?)?.toDouble() ??
-            base;
+        final pref = widget.heightId == null
+            ? null
+            : 'sheet-${widget.heightId}-${orientation.name}';
         final maxHeight = box.maxHeight;
         final minimum =
             (wide ? 270.0 : 330.0).clamp(maxHeight * .48, maxHeight);
-        final height = (ratio * maxHeight).clamp(minimum, maxHeight);
         final keyboard = MediaQuery.viewInsetsOf(ctx).bottom;
-        final full = !quick && (height >= maxHeight - 1 || keyboard > 0);
+        final outline = Theme.of(ctx).brightness == Brightness.dark
+            ? _SheetOutline(MediaQuery.sizeOf(ctx).width,
+                MediaQueryData.fromView(View.of(ctx)).padding)
+            : null;
         final colors = Theme.of(ctx).colorScheme;
-        void save(double value) {
-          setState(() => ratios[orientation] = value);
-          rdEffects.set(pref, value);
+        if (activeOrientation != orientation) {
+          activeOrientation = orientation;
+          start = null;
+          final stored = pref == null ? null : rdEffects.option(pref);
+          final parent = widget.parentHeight;
+          final initialRatio = parent != null &&
+                  widget.parentOrientation == orientation &&
+                  maxHeight > 0
+              ? ((parent - (wide ? 12 : 18)) / maxHeight).clamp(0.0, base)
+              : base;
+          motion.value = ratios[orientation] ??
+              (stored is num ? stored.toDouble() : initialRatio);
+        }
+        double currentHeight() =>
+            (motion.value * maxHeight).clamp(minimum, maxHeight);
+        void settle(double value, {bool remember = false}) {
+          ratios[orientation] = value;
+          motion.animateTo(value,
+              duration: rdEffects.time(165), curve: Curves.easeOutCubic);
+          if (remember && pref != null && rdEffects.option(pref) != value)
+            rdEffects.set(pref, value);
         }
 
         void toggle() {
-          settling = true;
-          if (!full) previous[orientation] = ratio;
-          setState(() =>
-              ratios[orientation] = full ? previous[orientation] ?? base : 1.0);
+          final full = currentHeight() >= maxHeight - 1;
+          if (!full) previous[orientation] = motion.value;
+          settle(full ? previous[orientation] ?? base : 1.0);
         }
 
         void begin(Offset p) {
-          settling = false;
+          motion.stop();
           start = p.dy;
-          oldRatio = ratio;
-          initial = rawHeight = height;
+          oldRatio = motion.value;
+          initial = rawHeight = currentHeight();
         }
 
         void move(Offset p) {
           if (start == null || maxHeight == 0) return;
           rawHeight = initial + start! - p.dy;
-          setState(() => ratios[orientation] =
-              rawHeight.clamp(minimum, maxHeight) / maxHeight);
+          final next = rawHeight.clamp(minimum, maxHeight) / maxHeight;
+          if (next != motion.value) motion.value = next;
         }
 
         void cancel() {
           if (start == null) return;
           start = null;
-          setState(() => ratios[orientation] = oldRatio);
+          settle(oldRatio);
         }
 
         void finish(double speed) {
           if (start == null) return;
-          settling = true;
           if (speed > 750 || rawHeight < minimum - 56) {
             start = null;
-            settling = false;
             Navigator.of(ctx).maybePop().then((popped) {
               if (!popped && mounted) {
-                setState(() => ratios[orientation] = oldRatio);
+                settle(oldRatio);
               }
             });
             return;
@@ -438,83 +480,79 @@ class _SheetFrameState extends State<_SheetFrame> {
           start = null;
           if (speed < -750) {
             if (oldRatio < 1) previous[orientation] = oldRatio;
-            setState(() => ratios[orientation] = 1.0);
+            settle(1.0);
             return;
           }
-          var value = ratios[orientation] ?? ratio;
+          var value = motion.value;
           for (final stop in [1.0, base, .5]) {
             if ((value - stop).abs() * maxHeight <= 12) {
               value = stop;
               break;
             }
           }
-          save(value);
+          settle(value, remember: true);
         }
 
-        return Material(
-            color: colors.surfaceContainerLow,
-            borderRadius: full ? BorderRadius.zero : RdStyle.sheetRadius,
-            clipBehavior: Clip.antiAlias,
-            child: CustomPaint(
-                foregroundPainter: !full && colors.brightness == Brightness.dark
-                    ? _SheetOutline(MediaQuery.sizeOf(ctx).width,
-                        MediaQueryData.fromView(View.of(ctx)).padding)
-                    : null,
-                child: quick
-                    ? Padding(
-                        padding: EdgeInsets.symmetric(vertical: wide ? 4 : 8),
-                        child: widget.child)
-                    : AnimatedContainer(
-                        duration: settling && keyboard == 0
-                            ? rdEffects.time(175)
-                            : Duration.zero,
-                        curve: Curves.easeOutCubic,
-                        height: full ? maxHeight : height,
-                        child: Stack(fit: StackFit.expand, children: [
-                          Padding(
-                              padding: EdgeInsets.only(
-                                  top: wide ? 6 : 9, bottom: wide ? 0 : 4),
-                              child: widget.child),
-                          if (keyboard == 0)
-                            Align(
-                                alignment: Alignment.topCenter,
-                                child: Semantics(
-                                    key: const ValueKey("sheet-grip"),
-                                    label: '调整抽屉高度',
-                                    button: true,
-                                    onTap: toggle,
-                                    onIncrease: () =>
-                                        save((ratio + .1).clamp(.5, 1.0)),
-                                    onDecrease: () =>
-                                        save((ratio - .1).clamp(.5, 1.0)),
-                                    child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onDoubleTap: toggle,
-                                        onVerticalDragStart: (d) =>
-                                            begin(d.globalPosition),
-                                        onVerticalDragUpdate: (d) =>
-                                            move(d.globalPosition),
-                                        onVerticalDragEnd: (d) =>
-                                            finish(d.primaryVelocity ?? 0),
-                                        onVerticalDragCancel: cancel,
-                                        onLongPressStart: (d) =>
-                                            begin(d.globalPosition),
-                                        onLongPressMoveUpdate: (d) =>
-                                            move(d.globalPosition),
-                                        onLongPressEnd: (d) => finish(
-                                            d.velocity.pixelsPerSecond.dy),
-                                        child: SizedBox(
-                                            width: 140,
-                                            height: 24,
-                                            child: Align(
-                                                alignment: Alignment.topCenter,
-                                                child: Container(
-                                                    width: 32,
-                                                    height: 3,
-                                                    margin:
-                                                        const EdgeInsets.only(top: 4),
-                                                    decoration: BoxDecoration(color: colors.onSurfaceVariant.withOpacity(.36), borderRadius: BorderRadius.circular(3))))))))
-                        ]))));
+        return AnimatedBuilder(
+            animation: motion,
+            child: RepaintBoundary(child: widget.child),
+            builder: (context, content) {
+              final height = currentHeight();
+              final full = !quick && (height >= maxHeight - 1 || keyboard > 0);
+              return Material(
+                  animationDuration: Duration.zero,
+                  color: colors.surfaceContainerLow,
+                  borderRadius: full ? BorderRadius.zero : RdStyle.sheetRadius,
+                  clipBehavior: Clip.antiAlias,
+                  child: CustomPaint(
+                      foregroundPainter: full ? null : outline,
+                      child: quick
+                          ? Padding(
+                              padding:
+                                  EdgeInsets.symmetric(vertical: wide ? 4 : 8),
+                              child: content)
+                          : SizedBox(
+                              height: full ? maxHeight : height,
+                              child: Stack(fit: StackFit.expand, children: [
+                                Padding(
+                                    padding: EdgeInsets.only(
+                                        top: wide ? 6 : 9,
+                                        bottom: wide ? 0 : 4),
+                                    child: content),
+                                if (keyboard == 0)
+                                  Align(
+                                      alignment: Alignment.topCenter,
+                                      child: Semantics(
+                                          key: const ValueKey("sheet-grip"),
+                                          label: '调整抽屉高度',
+                                          button: true,
+                                          onTap: toggle,
+                                          onIncrease: () =>
+                                              settle((motion.value + .1).clamp(.5, 1.0),
+                                                  remember: true),
+                                          onDecrease: () =>
+                                              settle((motion.value - .1).clamp(.5, 1.0),
+                                                  remember: true),
+                                          child: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              dragStartBehavior:
+                                                  DragStartBehavior.down,
+                                              onDoubleTap: toggle,
+                                              onVerticalDragStart: (d) =>
+                                                  begin(d.globalPosition),
+                                              onVerticalDragUpdate: (d) =>
+                                                  move(d.globalPosition),
+                                              onVerticalDragEnd: (d) => finish(
+                                                  d.primaryVelocity ?? 0),
+                                              onVerticalDragCancel: cancel,
+                                              onLongPressStart: (d) =>
+                                                  begin(d.globalPosition),
+                                              onLongPressMoveUpdate: (d) =>
+                                                  move(d.globalPosition),
+                                              onLongPressEnd: (d) => finish(d.velocity.pixelsPerSecond.dy),
+                                              child: SizedBox(width: 140, height: 24, child: Align(alignment: Alignment.topCenter, child: Container(width: 32, height: 3, margin: const EdgeInsets.only(top: 4), decoration: BoxDecoration(color: colors.onSurfaceVariant.withOpacity(.36), borderRadius: BorderRadius.circular(3))))))))
+                              ]))));
+            });
       });
 }
 
@@ -546,6 +584,7 @@ Future<void> rdDisplaySheet(
   await rdSheet<void>(
       context: context,
       kind: RdSheetKind.settings,
+      heightId: 'remote-display',
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
             void back() => refresh(() => detail = null);
             void close() => Navigator.of(ctx).pop();

@@ -4,6 +4,7 @@ import 'dart:ui';
 /// Shared by rendering, placement, editing and drag feedback.
 class ControlGeometry {
   const ControlGeometry(this.style);
+  static const edgeMargin = 10.0;
   final Map<String, dynamic> style;
   static const shapes = {
     'auto': '跟随默认',

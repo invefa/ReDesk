@@ -43,6 +43,7 @@ mixin class MonitorOptions {
 
     rdSheet<void>(
         kind: RdSheetKind.settings,
+        heightId: monitor == null ? 'connection-monitor' : 'session-monitor',
         context: context,
         builder: (ctx) => SafeArea(
             top: false,
