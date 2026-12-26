@@ -7,6 +7,12 @@
 
 ## Unreleased
 
+## [1.11.0](https://github.com/invefa/ReDesk/releases/tag/v1.11.0) · 2026-12-26
+
+- Keep unobstructed controls in place when the keyboard opens. Save typing layouts separately for portrait and landscape or edit them with a simulated keyboard.
+- Scale control groups and choose whether they stay visible, fold, hide or remember a separate state while typing.
+- Set colors, thresholds and precision for individual monitor readings. Tap or drag a chart to compare metrics at the same instant.
+
 ## [1.10.1](https://github.com/invefa/ReDesk/releases/tag/v1.10.1) · 2026-12-26
 
 - Keep video FPS visible when latency updates arrive.

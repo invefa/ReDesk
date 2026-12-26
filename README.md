@@ -24,8 +24,8 @@
 
 | Android 设备 | 下载 |
 | --- | --- |
-| 大多数手机和平板 | [ARM64 安装包](https://github.com/invefa/ReDesk/releases/download/v1.10.1/ReDesk-1.10.1-arm64.apk) |
-| x86_64 设备和模拟器 | [x86_64 安装包](https://github.com/invefa/ReDesk/releases/download/v1.10.1/ReDesk-1.10.1-x86_64.apk) |
+| 大多数手机和平板 | [ARM64 安装包](https://github.com/invefa/ReDesk/releases/download/v1.11.0/ReDesk-1.11.0-arm64.apk) |
+| x86_64 设备和模拟器 | [x86_64 安装包](https://github.com/invefa/ReDesk/releases/download/v1.11.0/ReDesk-1.11.0-x86_64.apk) |
 
 在电脑上打开 RustDesk。手机「设备」页点 **＋**，输入电脑的设备 ID。由电脑端接受请求，或在手机上输入连接密码。使用自建服务时，两端需要配置相同的服务器地址和公钥。
 

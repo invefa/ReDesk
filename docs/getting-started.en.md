@@ -10,11 +10,11 @@ Open [Releases](https://github.com/invefa/ReDesk/releases/latest). Most Android 
 Compare the result with the matching SHA-256 file. Substitute the actual filename when using another version or architecture.
 
 ```powershell
-Get-FileHash ./ReDesk-1.10.1-arm64.apk -Algorithm SHA256
+Get-FileHash ./ReDesk-1.11.0-arm64.apk -Algorithm SHA256
 ```
 
 ```sh
-sha256sum ReDesk-1.10.1-arm64.apk
+sha256sum ReDesk-1.11.0-arm64.apk
 ```
 
 Install over the previous official build to retain data. A build signed with a different key cannot replace it. Export preferences before uninstalling, which clears app data.
@@ -31,7 +31,7 @@ The ID server helps peers find one another. Check Connection monitor to see if v
 
 ## Update installed copies
 
-If you use 1.8.0, install 1.10.1 manually. From 1.9.0 onward, open **Software update** under About ReDesk. The system handles background downloads. Return to check progress, cancel a download or remove a package. ReDesk verifies the digest, package name, architecture, version and signer before handing the APK to Android. If asked, allow installation from ReDesk and tap Install update again. Android asks for confirmation.
+If you use 1.8.0, install 1.11.0 manually. From 1.9.0 onward, open **Software update** under About ReDesk. The system handles background downloads. Return to check progress, cancel a download or remove a package. ReDesk verifies the digest, package name, architecture, version and signer before handing the APK to Android. If asked, allow installation from ReDesk and tap Install update again. Android asks for confirmation.
 
 Starting with 1.9.1, Software update also contains the update preferences. If the system queue stalls, choose Download in this page and keep the page open until verification finishes.
 

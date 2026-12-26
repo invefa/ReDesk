@@ -3,7 +3,7 @@
 [简体中文](PRIVACY.md) · [Handbook](README.en.md)
 
 
-Applies to ReDesk Android 1.10.1, December 26, 2026.
+Applies to ReDesk Android 1.11.0, December 26, 2026.
 
 - Device history, favorites, preferences, layouts, scripts and saved credentials can be stored on the device. Exported presets can include code. The UI gallery stores the last 20 local errors with their types and locations. You can clear them.
 - Default discovery uses RustDesk services. Connections involve device IDs, network addresses and connection state. A relay may carry session data. Check the operator and public key of any self-hosted service.

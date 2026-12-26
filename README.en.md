@@ -24,8 +24,8 @@ Use your phone as a trackpad, keep a mouse button under your thumb and put short
 
 | Android device | Download |
 | --- | --- |
-| Most phones and tablets | [ARM64 APK](https://github.com/invefa/ReDesk/releases/download/v1.10.1/ReDesk-1.10.1-arm64.apk) |
-| x86_64 devices and emulators | [x86_64 APK](https://github.com/invefa/ReDesk/releases/download/v1.10.1/ReDesk-1.10.1-x86_64.apk) |
+| Most phones and tablets | [ARM64 APK](https://github.com/invefa/ReDesk/releases/download/v1.11.0/ReDesk-1.11.0-arm64.apk) |
+| x86_64 devices and emulators | [x86_64 APK](https://github.com/invefa/ReDesk/releases/download/v1.11.0/ReDesk-1.11.0-x86_64.apk) |
 
 Open RustDesk on the computer. Tap **+** on the Devices page and enter its ID. Accept the connection on the computer or enter its password. If you run your own server, configure the same address and public key on both devices.
 
