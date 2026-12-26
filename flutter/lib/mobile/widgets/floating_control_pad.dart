@@ -522,6 +522,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
   double _wheelPending = 0;
   bool _isWheel(int slot) => isTrack(_settings.commandAt(slot));
   final _visibility = <int, bool>{};
+  final _beforeCollapse = <int, bool>{};
   final _anchors = <int, Offset>{};
   Map<int, int> _parents = {};
   final _regions = <int, Object>{};
@@ -565,8 +566,15 @@ class FloatingControlPadState extends State<FloatingControlPad>
       _releaseAll();
       _visibility.removeWhere((id, _) => _parents.containsKey(id));
       for (final p in _settings.layout.panels.where((p) => p.foldable)) {
-        _visibility[p.id] = !widget.collapse && p.visible;
+        if (_parents.containsKey(p.id)) continue;
+        if (widget.collapse) {
+          _beforeCollapse[p.id] = _visibility[p.id] ?? p.visible;
+          _visibility[p.id] = false;
+        } else if (_beforeCollapse.containsKey(p.id)) {
+          _visibility[p.id] = _beforeCollapse.remove(p.id)!;
+        }
       }
+      if (!widget.collapse) _beforeCollapse.clear();
     }
     if (_moving == null) _positions.clear();
   }
@@ -603,6 +611,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
       final parent = _parents[id];
       if (open && parent != null) _closeChildren(parent);
       if (!open) _closeChildren(id);
+      _beforeCollapse.remove(id);
       _visibility[id] = open;
       _positions.clear();
     });
@@ -647,6 +656,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
       _clearVariables();
       _pages.clear();
       _visibility.clear();
+      _beforeCollapse.clear();
       _anchors.clear();
     }
     _visibility.removeWhere((id, _) => _settings.layout.panel(id) == null);
@@ -1813,7 +1823,6 @@ class FloatingControlPadState extends State<FloatingControlPad>
         }
       }
     }
-    rect = _fixedGroups[panel.id] ?? rect;
     // A collapsed control uses only the handle for docking.
     if (!expanded) {
       keys.clear();
@@ -1821,6 +1830,7 @@ class FloatingControlPadState extends State<FloatingControlPad>
     }
     final dragOrigin = rect.topLeft - const Offset(4, 4);
     if (!expanded && bar) rect = rect.shift(const Offset(3, 3));
+    rect = _fixedGroups[panel.id] ?? rect;
     bounds.add(rect);
     final style = panel.style;
     final movable = panel.dock == 'free' &&

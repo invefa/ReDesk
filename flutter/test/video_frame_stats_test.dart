@@ -87,11 +87,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.byTooltip('帧率'));
+    await tap(find.byTooltip('视频帧率'));
     await tap(find.text('曲线').last);
     expect(config.graph(1), isTrue);
     expect(config.graph(0), isTrue);
-    await tap(find.byTooltip('帧率'));
+    await tap(find.byTooltip('视频帧率'));
     await tap(find.text('曲线设置'));
     await tap(find.text('自动').last);
     await tap(find.text('固定').last);

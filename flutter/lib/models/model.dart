@@ -4360,29 +4360,49 @@ class QualityMonitorModel with ChangeNotifier {
     }
   }
 
+  int? _display;
+  final _videoAge = Stopwatch();
+  final _networkAge = Stopwatch();
+
+  void resetSamples() {
+    frames.reset();
+    _display = null;
+    _videoAge.stop();
+    _networkAge.stop();
+    _data.fps = _data.speed = _data.delay = _data.targetBitrate = null;
+  }
+
   updateQualityStatus(Map<String, dynamic> evt) {
     try {
       if (evt.containsKey('speed') && (evt['speed'] as String).isNotEmpty) {
         _data.speed = evt['speed'];
       }
-      if (evt.containsKey('fps') && (evt['fps'] as String).isNotEmpty) {
-        final fps = jsonDecode(evt['fps']) as Map<String, dynamic>;
-        final pi = parent.target?.ffiModel.pi;
-        if (pi != null) {
-          final currentDisplay = pi.currentDisplay;
-          if (currentDisplay != kAllDisplayValue) {
-            final fps2 = fps[currentDisplay.toString()];
-            _data.fps = fps2?.toString();
-          } else if (fps.isNotEmpty) {
-            final fpsList = [];
-            for (var i = 0; i < pi.displays.length; i++) {
-              fpsList.add((fps[i.toString()] ?? 0).toString());
-            }
-            _data.fps = fpsList.join(' ');
-          }
-        } else {
-          _data.fps = null;
+      final raw = evt['fps'];
+      final fps = raw is String && raw.isNotEmpty
+          ? jsonDecode(raw) as Map<String, dynamic>
+          : const <String, dynamic>{};
+      // Delay-only packets also carry an empty FPS map.
+      final videoTick = fps.isNotEmpty || (evt['speed'] as String?)?.isNotEmpty == true;
+      final pi = parent.target?.ffiModel.pi;
+      if (pi != null && _display != pi.currentDisplay) {
+        _display = pi.currentDisplay;
+        _data.fps = null;
+        frames.reset();
+      }
+      if (fps.isNotEmpty && pi != null) {
+        final values = pi.currentDisplay == kAllDisplayValue
+            ? [for (var i = 0; i < pi.displays.length; i++) fps['$i']]
+            : [fps['${pi.currentDisplay}']];
+        if (values.any((v) => v is num)) {
+          _data.fps = values.map((v) => v ?? '—').join(' ');
+          _videoAge..reset()..start();
         }
+      }
+      if (_videoAge.elapsed.inSeconds >= 5) _data.fps = null;
+      if ((evt['delay'] as String?)?.isNotEmpty == true) {
+        _networkAge..reset()..start();
+      } else if (_networkAge.elapsed.inSeconds >= 5) {
+        _data.delay = _data.targetBitrate = null;
       }
       if (evt.containsKey('delay') && (evt['delay'] as String).isNotEmpty) {
         _data.delay = evt['delay'];
@@ -4398,10 +4418,7 @@ class QualityMonitorModel with ChangeNotifier {
       if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
         _data.chroma = evt['chroma'];
       }
-      if (isAndroid &&
-          show &&
-          evt['fps'] is String &&
-          (evt['fps'] as String).isNotEmpty) {
+      if (isAndroid && show && videoTick) {
         frames.sample(
             receiveKB: VideoSample.receiveRate(_data.speed),
             bitrate: int.tryParse(_data.targetBitrate ?? '')?.toDouble(),

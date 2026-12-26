@@ -106,6 +106,55 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('moving a key keeps the folded toolbar at its painted origin', (tester) async {
+    final pad = ControlPadSettings();
+    final layout = ControlLayout.standard(mouse:true);
+    layout.panels.single.visible = false;
+    layout.keys.first.style = {'movable':true};
+    await pad.saveLayout(layout.copy());
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Stack(children:[
+      FloatingControlPad(ffi:_Ffi(),settings:pad)
+    ]))));
+    await tester.pumpAndSettle();
+    final ball = find.byIcon(Icons.widgets_outlined);
+    final origin = tester.getCenter(ball);
+    final key = find.byKey(ValueKey(layout.keys.first.id));
+    final start = tester.getCenter(key);
+    final gesture = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_indicator).first));
+    await gesture.moveBy(const Offset(-38,0));
+    await gesture.moveBy(const Offset(-40,0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(key),isNot(start));
+    expect(tester.getCenter(ball),origin);
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a manually folded toolbar survives keyboard transitions', (tester) async {
+    final pad = ControlPadSettings();
+    await pad.saveLayout(ControlLayout.standard());
+    final ffi = _Ffi();
+    final toggle = ValueNotifier(0);
+    addTearDown(toggle.dispose);
+    Future<void> render(bool keyboard) async {
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:Stack(children:[
+        FloatingControlPad(ffi:ffi,settings:pad,collapse:keyboard,toggle:toggle)
+      ]))));
+      await tester.pumpAndSettle();
+    }
+    await render(false);
+    toggle.value++;
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
+    await render(true);
+    await render(false);
+    expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
+    await render(true);
+    toggle.value++;
+    await render(false);
+    expect(find.byIcon(Icons.widgets_outlined), findsNothing);
+  });
+
   testWidgets(
       'single editor previews accept scaled track drags, ends and joystick input',
       (tester) async {

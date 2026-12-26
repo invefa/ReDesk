@@ -168,6 +168,12 @@ class MonitorEditor extends StatelessWidget {
     return Column(children: [
       RdSection(config.separate ? '紧凑模式指标' : '显示指标', [
         ReorderableListView.builder(
+            proxyDecorator: (child, index, animation) => Material(
+                elevation: 3,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: RdStyle.controlRadius,
+                clipBehavior: Clip.antiAlias,
+                child: child),
             buildDefaultDragHandles: false,
             primary: false,
             shrinkWrap: true,

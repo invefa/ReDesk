@@ -174,7 +174,10 @@ class _QualityFloatState extends State<QualityFloat> with MonitorOptions {
           if (size.width < 48 || size.height < 48) {
             return const SizedBox.shrink();
           }
-          final width = (size.width - 16).clamp(32.0, config.width);
+          final labelWidth = QualityMetric.measure(
+              context, rows.where((i) => !config.graph(i)));
+          final width = (size.width - 16).clamp(32.0,
+              config.width + (labelWidth - 42).clamp(0.0, double.infinity));
           final height = config.panelHeight.clamp(32.0, size.height - 16);
           final dx = size.width - width - 16, dy = size.height - height - 16;
           final saved = options[key];
@@ -339,7 +342,7 @@ class QualityPanel extends StatelessWidget {
               children: [
                 TextSpan(text: rdText(QualityMetric.labels[i])),
                 TextSpan(
-                    text: '   ${value == null ? '—' : _reading(metric, value)}',
+                    text: '  ${value == null ? '—' : _reading(metric, value)}',
                     style: TextStyle(
                         color: config.colored ? config.color(i) : Colors.white,
                         fontFeatures: const [FontFeature.tabularFigures()]))
@@ -386,6 +389,7 @@ class QualityPanel extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(rdText('连接监测'), style: caption))
                 : heading(charts.first)));
+    final labelWidth = QualityMetric.measure(context, rows.map((row) => row.i));
     final body = ListView(
         primary: false,
         physics: const ClampingScrollPhysics(),
@@ -415,13 +419,12 @@ class QualityPanel extends StatelessWidget {
                           child: Text(rdText('现在'), style: caption)))
                 ])),
           for (int index = 0; index < rows.length; index++)
-            if (compact &&
-                (index < 2 ||
-                    rows.length * 15 + 10 >
-                        MediaQuery.sizeOf(context).height - 16))
-              rows[index].withLockInset()
-            else
-              rows[index]
+            rows[index].aligned(
+                labelWidth,
+                compact &&
+                    (index < 2 ||
+                        rows.length * 15 + 10 >
+                            MediaQuery.sizeOf(context).height - 16))
         ]);
     // Keep the Material and scrollable out of hit testing when locked.
     // The buttons are siblings so they stay interactive.
@@ -468,16 +471,38 @@ class QualityPanel extends StatelessWidget {
 
 class QualityMetric extends StatelessWidget {
   const QualityMetric(this.i, this.raw,
-      {super.key, this.colored = true, this.lockInset = false});
+      {super.key,
+      this.colored = true,
+      this.lockInset = false,
+      this.labelWidth = 42});
   final bool lockInset;
-  QualityMetric withLockInset() =>
-      QualityMetric(i, raw, colored: colored, lockInset: true);
+  final double labelWidth;
+  QualityMetric aligned(double width, bool inset) => QualityMetric(i, raw,
+      colored: colored, lockInset: inset, labelWidth: width);
+  static String labelFor(int i) =>
+      rdText(switch (i) { 1 => '帧率', 2 => '速率', 4 => '码率', _ => labels[i] });
+  static double measure(BuildContext context, Iterable<int> ids) {
+    final painter = TextPainter(
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context));
+    var width = 24.0;
+    for (final id in ids) {
+      painter.text = TextSpan(
+          text: labelFor(id),
+          style: DefaultTextStyle.of(context).style.copyWith(fontSize: 10));
+      painter.layout();
+      if (painter.width > width) width = painter.width.ceilToDouble();
+    }
+    painter.dispose();
+    return width + 2;
+  }
+
   final bool colored;
   final int i;
   final String? raw;
   static const labels = [
     '延迟',
-    '帧率',
+    '视频帧率',
     '接收速率',
     '编码',
     '目标码率',
@@ -524,23 +549,17 @@ class QualityMetric extends StatelessWidget {
         fontSize: 10,
         color: colored ? color : Colors.white,
         fontFeatures: const [FontFeature.tabularFigures()]);
-    final label = switch (i) {
-      2 => '速率',
-      4 => '码率',
-      _ => labels[i],
-    };
     final suffix = i == 4 && unit.isEmpty && n != null ? 'kbps' : unit;
     return SizedBox(
         height: 15,
         child: Row(children: [
-          Expanded(
-              flex: 4,
-              child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(rdText(label),
-                      style: TextStyle(
-                          fontSize: 10, color: const Color(0xffa6afbd))))),
+          SizedBox(
+              width: labelWidth,
+              child: Text(labelFor(i),
+                  maxLines: 1,
+                  textAlign: TextAlign.right,
+                  style:
+                      const TextStyle(fontSize: 10, color: Color(0xffa6afbd)))),
           SizedBox(width: 7),
           Expanded(
               flex: 6,
@@ -596,16 +615,20 @@ class _QualityHistoryState extends State<QualityHistory> {
             child: Column(children: [
               Row(children: [
                 Expanded(
-                    child: RdSelect(
-                        value: metric,
-                        options: timelineMetrics,
-                        onChanged: (v) => setState(() => metric = v))),
-                Flexible(
-                    child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                            latest == null ? '—' : _reading(metric, latest),
-                            style: RdStyle.rowTitle))),
+                    child: Row(children: [
+                  Flexible(
+                      child: RdSelect(
+                          value: metric,
+                          options: timelineMetrics,
+                          onChanged: (v) => setState(() => metric = v))),
+                  const SizedBox(width: 5),
+                  Flexible(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                              latest == null ? '—' : _reading(metric, latest),
+                              style: RdStyle.rowTitle))),
+                ])),
                 IconButton(
                     tooltip: rdText(paused == null ? '暂停曲线' : '继续更新'),
                     onPressed: () => setState(() => paused =
@@ -642,10 +665,12 @@ class _QualityHistoryState extends State<QualityHistory> {
                         style: RdStyle.hint(context))),
                 if (values.any((v) => v != null))
                   Flexible(
-                      child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('0 – ${_reading(metric, peak)}',
-                              style: RdStyle.hint(context))))
+                      child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('0 – ${_reading(metric, peak)}',
+                                  style: RdStyle.hint(context)))))
               ])
             ])));
   }

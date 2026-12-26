@@ -81,6 +81,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(grip).dy, closeTo(0, 1));
     await tester.fling(grip, const Offset(0, 120), 1500);
+    await tester.pump();
+    final released = tester.getTopLeft(grip).dy;
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.getTopLeft(grip).dy, greaterThanOrEqualTo(released));
     await tester.pumpAndSettle();
     expect(grip, findsNothing);
     await tester.tap(find.text('open'));

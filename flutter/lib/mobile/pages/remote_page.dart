@@ -236,6 +236,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     gFFI.ffiModel.mobileFailure = (message) {
       if (!mounted) return;
       if (!_recovery.active) {
+        gFFI.qualityMonitorModel.resetSamples();
         gFFI.dialogManager.dismissAll();
         final c = gFFI.canvasModel;
         if (_hasFrame)
@@ -266,7 +267,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _physicalFocusNode.requestFocus();
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
-    gFFI.qualityMonitorModel.frames.reset();
+    gFFI.qualityMonitorModel.resetSamples();
     gFFI.qualityMonitorModel.checkShowQualityMonitor(sessionId);
     keyboardSubscription =
         keyboardVisibilityController.onChange.listen(onSoftKeyboardChanged);

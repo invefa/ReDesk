@@ -11,6 +11,7 @@ void setRdLanguage(String preference, String system) {
 String rdText(String label) => _english ? _labels[label] ?? label : label;
 
 const _labels = <String, String>{
+  '视频帧率': 'Video FPS',
   '数值': 'Value',
   '数值与曲线': 'Values and charts',
   '紧凑模式独立指标': 'Separate compact metrics',

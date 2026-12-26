@@ -426,8 +426,13 @@ class _SheetFrameState extends State<_SheetFrame> {
           if (start == null) return;
           settling = true;
           if (speed > 750 || rawHeight < minimum - 56) {
-            cancel();
-            Navigator.of(ctx).maybePop();
+            start = null;
+            settling = false;
+            Navigator.of(ctx).maybePop().then((popped) {
+              if (!popped && mounted) {
+                setState(() => ratios[orientation] = oldRatio);
+              }
+            });
             return;
           }
           start = null;

@@ -17,6 +17,20 @@ class _FakeFFI implements FFI {
 }
 
 void main() {
+  test('delay-only packets preserve video FPS including real zero', () {
+    final ffi = _FakeFFI();
+    final monitor = QualityMonitorModel(WeakReference(ffi));
+    monitor.updateQualityStatus({'fps': '{"0":29}', 'speed': '20kB/s'});
+    monitor.updateQualityStatus({'fps': '{}', 'delay': '7'});
+    expect(monitor.data.fps, '29');
+    expect(monitor.data.delay, '7');
+    monitor.updateQualityStatus({'fps': '{"0":0}'});
+    monitor.updateQualityStatus({'fps': '{}', 'delay': '4'});
+    expect(monitor.data.fps, '0');
+    ffi.ffiModel.pi.currentDisplay = 1;
+    monitor.updateQualityStatus({'fps': '{}', 'delay': '3'});
+    expect(monitor.data.fps, isNull);
+  });
   test('the quality monitor names the WebRTC transport only on web', () {
     final ffi = _FakeFFI();
     ffi.ffiModel.cachedPeerData.streamType = 'WebRTC';
