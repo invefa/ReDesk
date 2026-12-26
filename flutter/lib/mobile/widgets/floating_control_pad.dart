@@ -35,6 +35,34 @@ const _padMargin = 10.0;
 const _padColor = Color(0xFF20262E);
 const _padActiveColor = Color(0xFFF4B95F);
 
+Widget inputControlLayer(
+        ControlPadSettings settings,
+        EdgeInsets panel,
+        Rect? floating,
+        bool keyboardVisible,
+        Widget Function(EdgeInsets, Rect?, bool) buildPad) =>
+    LayoutBuilder(builder: (context, constraints) {
+      final media = MediaQueryData.fromView(View.of(context));
+      final ime = media.viewInsets.bottom;
+      final gap = settings.inputGap;
+      final edge = EdgeInsets.only(
+          top: panel.top > 0 ? gap : 0,
+          bottom: ime > 0 || panel.bottom > 0 ? gap : 0,
+          left: panel.left > 0 ? gap : 0,
+          right: panel.right > 0 ? gap : 0);
+      final insets = panel + edge + EdgeInsets.only(bottom: ime);
+      final obstacle = settings.avoidInput
+          ? floating
+              ?.shift(-Offset(panel.left + edge.left, panel.top + edge.top))
+              .inflate(gap)
+          : null;
+      return Padding(
+          padding: edge,
+          child: Stack(fit: StackFit.expand, children: [
+            buildPad(insets, obstacle, ime > 0 || keyboardVisible)
+          ]));
+    });
+
 class FloatingControlPad extends StatefulWidget {
   const FloatingControlPad({
     super.key,

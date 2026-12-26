@@ -978,28 +978,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   // also reach the canvas recognizers, which would send it to the remote as a mouse event.
   // The cursor and the touch-mode virtual mouse stay above the bar, as they were inside the canvas
   // stack. The mouse-mode virtual mouse stays inside the region: see getBodyForMobile.
-  Widget _inputControls(BuildContext context, EdgeInsets panel,
-          Widget Function(EdgeInsets, Rect?, bool) buildPad) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final media = MediaQueryData.fromView(View.of(context));
-        final ime = media.viewInsets.bottom;
-        final gap = _pad.inputGap;
-        final edge = EdgeInsets.only(
-            top: panel.top > 0 ? gap : 0,
-            bottom: ime > 0 || panel.bottom > 0 ? gap : 0,
-            left: panel.left > 0 ? gap : 0,
-            right: panel.right > 0 ? gap : 0);
-        final insets = panel + edge + EdgeInsets.only(bottom: ime);
-        final obstacle = _pad.avoidInput
-            ? _inputObstacle.value
-                ?.shift(-Offset(panel.left + edge.left, panel.top + edge.top))
-                .inflate(gap)
-            : null;
-        return Padding(
-            padding: edge,
-            child: buildPad(insets, obstacle, ime > 0 || _tuckToolbar));
-      });
-
   Widget withKeyHelpTools() => Stack(children: [
         Positioned.fill(
             child: ValueListenableBuilder<int>(
@@ -1057,9 +1035,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           listenable: Listenable.merge(
                               [_toolbarRevision, _inputObstacle, _pad]),
                           builder: (ctx, _) => Consumer<FfiModel>(
-                              builder: (ctx, peer, _) => _inputControls(
-                                  ctx,
+                              builder: (ctx, peer, _) => inputControlLayer(
+                                  _pad,
                                   height,
+                                  _inputObstacle.value,
+                                  _tuckToolbar,
                                   (insets, obstacle, typing) => Obx(() =>
                                       FloatingControlPad(
                                           inputInsets: insets,

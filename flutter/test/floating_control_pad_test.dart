@@ -106,6 +106,36 @@ class _Ffi extends Fake implements FFI {
 }
 
 void main() {
+  testWidgets('session input layer preserves control and canvas taps with keyboard padding',
+      (tester) async {
+    final pad = ControlPadSettings()
+      ..layout = ControlLayout(keys: [ControlKey(0, 'left')]);
+    final ffi = _Ffi();
+    var canvasTaps = 0;
+    for (final bottom in [0.0, 90.0, 0.0]) {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: Stack(children: [
+        Positioned.fill(
+            child: GestureDetector(
+                behavior: HitTestBehavior.opaque, onTap: () => canvasTaps++)),
+        inputControlLayer(pad, EdgeInsets.only(bottom: bottom), null, bottom > 0,
+            (insets, obstacle, typing) => FloatingControlPad(
+                ffi: ffi, settings: pad, inputInsets: insets, collapse: typing))
+      ]))));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(50, 50));
+      await tester.tap(find.byKey(const ValueKey(0)));
+      await tester.pumpAndSettle();
+    }
+    expect(canvasTaps, 3);
+    expect(ffi.input.mouseEvents, [
+      for (var i = 0; i < 3; i++) ...[
+        ('down', MouseButtons.left),
+        ('up', MouseButtons.left),
+      ]
+    ]);
+  });
+
   testWidgets('simulated keyboard edits commit only on save', (tester) async {
     tester.view.devicePixelRatio=1;
     tester.view.physicalSize=const Size(390,800);
